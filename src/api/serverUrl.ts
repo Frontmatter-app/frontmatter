@@ -6,9 +6,9 @@
  *   1. What the user typed in Settings. Pointing the app at your own server is
  *      a UI action, not a rebuild — that is the whole point of self-hosting.
  *   2. `VITE_SERVER_URL` from the build environment.
- *   3. Nothing. The app runs fully local: editor, workflow, prose linting, git
- *      and publishing all work with no server at all. Only collaboration and
- *      accounts need one.
+ *   3. Nothing. The app runs fully local: editor, workflow, prose linting, and
+ *      git all work with no server at all. Only collaboration and accounts
+ *      need one.
  *
  * Returning `null` rather than throwing is deliberate. The previous code threw
  * `VITE_MODAL_BASE_URL is not configured` from module scope, which turned "no

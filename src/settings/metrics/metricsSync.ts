@@ -52,7 +52,6 @@ export interface SaveOptions {
 // Save metrics to SQLite via Tauri backend, and sync to Firestore when applicable
 export async function saveAndSyncMetrics(
   uid: string,
-  teamId: string | null,
   data: UserMetricsData,
   options: SaveOptions = {},
 ): Promise<void> {
@@ -93,15 +92,14 @@ export async function saveAndSyncMetrics(
     }
   }
 
-  // Metrics stay on this machine. `forceCloudSync` and `teamId` are still in
-  // the signature because roughly a dozen call sites pass them; both are now
-  // inert rather than worth threading a removal through all of them.
+  // Metrics stay on this machine. `forceCloudSync` survives in the options
+  // type because callers still pass it; `teamId` did not, because there turned
+  // out to be two call sites rather than the dozen this comment once claimed.
   void forceCloudSync;
-  void teamId;
 }
 
 // Record a completed Focus Session
-export async function recordFocusSession(uid: string, teamId: string | null, durationMinutes: number) {
+export async function recordFocusSession(uid: string, durationMinutes: number) {
   if (!uid || durationMinutes <= 0) return;
 
   const todayStr = dayKey();
@@ -148,7 +146,7 @@ export async function recordFocusSession(uid: string, teamId: string | null, dur
       lastSync: Date.now(),
     };
 
-    await saveAndSyncMetrics(uid, teamId, updatedData, { dirtyDates: [todayStr] });
+    await saveAndSyncMetrics(uid, updatedData, { dirtyDates: [todayStr] });
   } catch (e) {
     console.error('Failed to record focus session:', e);
   }

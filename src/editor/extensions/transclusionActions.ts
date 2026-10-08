@@ -1,54 +1,77 @@
 import { EditorView } from '@codemirror/view';
-import * as Y from 'yjs';
 import { invoke } from '../../filesystem/tauriCommands';
-import { setTransclusionObjectEffect } from './transclusionRenderer';
+import { setTransclusionObjectEffect, resolveMarkerObject } from './transclusionRenderer';
+import { referenceContextField } from './referenceContext';
 import { executeBlockAndGetOutput } from './transclusionExecution';
-import { buildRefContent, buildExecContent, replaceTransclusionBlock } from './shared/transclusionUtils';
+import {
+  buildRefContent,
+  buildExecContent,
+  replaceTransclusionBlock,
+  type TransclusionType,
+} from './shared/transclusionUtils';
 import { mapToResolvedObject } from './transclusionTypes';
 
-// Persists a transclusion hash both locally (SQLite) and in the shared Yjs doc
-// so that all peers in a team workspace see the correct sync/out-of-sync state.
-function recordTransclusionHash(uuid: string, hash: string, ydoc?: Y.Doc | null) {
-  invoke('set_transclusion_hash', { objectUuid: uuid, hash }).catch(() => {});
-  if (ydoc) {
-    ydoc.getMap('transclusion_hashes').set(uuid, hash);
+async function report(title: string, description: string) {
+  try {
+    await invoke('show_alert_dialog', { title, description });
+  } catch {
+    // The dialog is the message; if even that fails there is nowhere to say so.
+    console.error(`${title}: ${description}`);
   }
+}
+
+/**
+ * Records a transclusion hash locally and, when the document is shared, for
+ * every peer.
+ *
+ * The `Y.Doc` used to arrive as an optional parameter that the status bar's
+ * button never passed, so a sync recorded in SQLite never reached the shared
+ * map and collaborators went on seeing "out of sync" indefinitely. Reading it
+ * from editor state removes the opportunity to forget.
+ */
+function recordTransclusionHash(view: EditorView, id: string, hash: string) {
+  invoke('set_transclusion_hash', { objectUuid: id, hash }).catch(() => {});
+  const { ydoc } = view.state.field(referenceContextField);
+  if (ydoc) ydoc.getMap('transclusion_hashes').set(id, hash);
 }
 
 export async function handleTransclusionAction(
   view: EditorView,
-  type: 'ref' | 'exec',
-  uuid: string,
-  ydoc?: Y.Doc | null,
+  type: TransclusionType,
+  id: string,
 ) {
   try {
-    const wsObj = await invoke<any>('get_object_by_uuid', { objectUuid: uuid });
+    const wsObj = await resolveMarkerObject(id);
     if (!wsObj) {
-      console.error('Transclusion source object not found:', uuid);
+      await report(
+        'Source Not Found',
+        `No block with reference "${id}" exists in this workspace. It may have been renamed or its \`ref\` attribute removed.`,
+      );
       return;
     }
 
+    let content: string;
     if (type === 'ref') {
-      const contentToInsert = buildRefContent(wsObj);
-      replaceTransclusionBlock(view, uuid, contentToInsert);
-      recordTransclusionHash(uuid, wsObj.content_hash || '', ydoc);
-
-      view.dispatch({
-        effects: setTransclusionObjectEffect.of({ uuid, object: mapToResolvedObject(uuid, wsObj) }),
-      });
-    } else if (type === 'exec') {
-      const outputText = await executeBlockAndGetOutput(uuid, wsObj);
+      content = buildRefContent(wsObj);
+    } else {
+      const outputText = await executeBlockAndGetOutput(view, id, wsObj);
       if (outputText === null) return;
-
-      const contentToInsert = buildExecContent(uuid, outputText);
-      replaceTransclusionBlock(view, uuid, contentToInsert);
-      recordTransclusionHash(uuid, wsObj.content_hash || '', ydoc);
-
-      view.dispatch({
-        effects: setTransclusionObjectEffect.of({ uuid, object: mapToResolvedObject(uuid, wsObj) }),
-      });
+      content = buildExecContent(id, outputText);
     }
-  } catch (e) {
-    console.error('Failed to execute transclusion action:', e);
+
+    if (!replaceTransclusionBlock(view, type, id, content)) {
+      await report(
+        'Could Not Update Reference',
+        `The <!-- ${type}: ${id} --> block is missing its closing marker, so there is no region to replace.`,
+      );
+      return;
+    }
+
+    recordTransclusionHash(view, id, wsObj.content_hash || '');
+    view.dispatch({
+      effects: setTransclusionObjectEffect.of({ id, object: mapToResolvedObject(id, wsObj) }),
+    });
+  } catch (e: any) {
+    await report('Reference Action Failed', typeof e === 'string' ? e : e?.message || String(e));
   }
 }

@@ -16,11 +16,11 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) })
 vi.mock('../filesystem/tauriCommands', () => ({ invoke: vi.fn(async () => null) }));
 vi.mock('../settings/settingsStore', () => ({ getSettings: () => settings }));
 vi.mock('../billing/PlanProvider', () => ({
-  usePlanStore: { getState: () => ({ activeContext: { type: 'personal' } }), subscribe: vi.fn() },
+  usePlanStore: { getState: () => ({}), subscribe: vi.fn() },
 }));
 vi.mock('../auth/session', () => ({ getCurrentUser: () => null }));
 vi.mock('../cloud/syncStatusStore', () => ({
-  useSyncStatusStore: { getState: () => ({ cloudDocumentIds: new Set<string>() }) },
+  useSyncStatusStore: { getState: () => ({}) },
 }));
 vi.mock('../collab/RoomProvider', () => ({ RoomProvider: class {} }));
 vi.mock('../images/assetGc', () => ({ sweepLocalAssets: vi.fn(async () => ({ trashed: [] })) }));
@@ -29,7 +29,6 @@ vi.mock('./documentSync', () => ({
   applyDocData: vi.fn(),
   saveToLocalDb: vi.fn(async () => {}),
   syncDraftNodesToDb: vi.fn(async () => {}),
-  syncToCloud: vi.fn(async () => {}),
   buildDocSavePayload: vi.fn(),
 }));
 

@@ -10,13 +10,20 @@
 import type { ForgePort } from './ports';
 import {
   ForgeConflictError,
+  ForgeUserNotFoundError,
   type Branch,
   type Collaborator,
   type CommitRequest,
   type CommitResult,
+  type CreateRepoRequest,
   type FileContent,
   type ForgeAccount,
+  type ForgeOrganization,
+  type ForgeUser,
+  type Invitation,
+  type InviteOutcome,
   type Repo,
+  type RepoPermission,
   type TreeEntry,
 } from './types';
 
@@ -40,6 +47,23 @@ export class FakeForge implements ForgePort {
   collaborators: Collaborator[] = [
     { login: 'testuser', id: '1', permission: 'admin', avatarUrl: null },
   ];
+
+  /**
+   * Accounts this fake provider knows about.
+   *
+   * `searchUsers` and `inviteCollaborator` both read it, so a test that invites
+   * somebody who does not exist gets the same refusal a real provider would
+   * give rather than quietly succeeding.
+   */
+  users: ForgeUser[] = [
+    { login: 'testuser', id: '1', name: 'Test User', avatarUrl: null },
+    { login: 'ada', id: '2', name: 'Ada Lovelace', avatarUrl: null },
+    { login: 'grace', id: '3', name: 'Grace Hopper', avatarUrl: null },
+  ];
+
+  invitations: Invitation[] = [];
+
+  organizations: ForgeOrganization[] = [];
 
   readonly commits: Array<{ repo: string; request: CommitRequest; sha: string }> = [];
 
@@ -150,15 +174,123 @@ export class FakeForge implements ForgePort {
     }
 
     for (const change of request.changes) {
-      if (change.content === null) target.files.delete(change.path);
-      else target.files.set(change.path, change.content);
+      if (change.content === null) {
+        target.files.delete(change.path);
+        continue;
+      }
+      // Decoded on the way in, exactly as the provider does. A fake that stored
+      // the base64 verbatim would let a caller commit an image as `utf-8` — a
+      // file full of base64 text that no viewer can open — and still pass.
+      target.files.set(
+        change.path,
+        change.encoding === 'base64' ? atob(change.content) : change.content,
+      );
     }
     target.sha = this.nextSha();
     this.commits.push({ repo: fullName, request, sha: target.sha });
     return { sha: target.sha, url: `https://example.test/${fullName}/commit/${target.sha}` };
   }
 
-  async listCollaborators(): Promise<Collaborator[]> {
-    return this.collaborators;
+  // Copied, not handed out. A real adapter parses a fresh array per response,
+  // so a caller that treats the identity of the result as meaningful — React's
+  // `useMemo`, for one — behaves the same against both. Returning the internal
+  // array instead makes a mutation invisible to anything comparing references.
+  async listCollaborators(_fullName: string): Promise<Collaborator[]> {
+    return [...this.collaborators];
+  }
+
+  async createRepo(request: CreateRepoRequest): Promise<Repo> {
+    const fullName = `${request.owner ?? this.account?.login ?? 'testuser'}/${request.name}`;
+    if (this.repos.has(fullName)) {
+      throw new Error(`${fullName} already exists.`);
+    }
+
+    // Populated, exactly as the real adapter does it — a fake that hands back
+    // a branchless repository would let a caller pass here and fail in
+    // production against the one state the port promises never to produce.
+    this.addRepo(fullName, 'main', { 'README.md': `# ${request.name}\n` });
+
+    const created = this.repos.get(fullName)!;
+    created.private = request.private;
+    created.description = request.description ?? null;
+    created.permission = 'admin';
+    return created;
+  }
+
+  async listOrganizations(): Promise<ForgeOrganization[]> {
+    return [...this.organizations];
+  }
+
+  async inviteCollaborator(
+    _fullName: string,
+    login: string,
+    permission: RepoPermission,
+  ): Promise<InviteOutcome> {
+    const user = this.users.find((candidate) => candidate.login === login);
+    if (!user) throw new ForgeUserNotFoundError(login);
+
+    if (this.collaborators.some((collaborator) => collaborator.login === login)) {
+      return { status: 'already-collaborator', login };
+    }
+
+    const existing = this.invitations.find((invitation) => invitation.login === login);
+    if (existing) {
+      existing.permission = permission;
+      return { status: 'invited', invitation: existing };
+    }
+
+    const invitation: Invitation = {
+      id: String(++this.counter),
+      login,
+      userId: user.id,
+      avatarUrl: user.avatarUrl,
+      permission,
+      createdAt: new Date().toISOString(),
+      url: `https://example.test/invitations/${login}`,
+    };
+    this.invitations.push(invitation);
+    return { status: 'invited', invitation };
+  }
+
+  async listInvitations(_fullName: string): Promise<Invitation[]> {
+    return [...this.invitations];
+  }
+
+  async cancelInvitation(_fullName: string, invitationId: string): Promise<void> {
+    this.invitations = this.invitations.filter((invitation) => invitation.id !== invitationId);
+  }
+
+  async removeCollaborator(_fullName: string, login: string): Promise<void> {
+    this.collaborators = this.collaborators.filter(
+      (collaborator) => collaborator.login !== login,
+    );
+  }
+
+  async searchUsers(query: string, options: { limit?: number } = {}): Promise<ForgeUser[]> {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return [];
+    return this.users
+      .filter(
+        (user) =>
+          user.login.toLowerCase().includes(needle) ||
+          (user.name ?? '').toLowerCase().includes(needle),
+      )
+      .slice(0, options.limit ?? 8);
+  }
+
+  /** Simulates the invitee clicking accept, which no API call of ours can do. */
+  acceptInvitation(login: string): void {
+    const invitation = this.invitations.find((candidate) => candidate.login === login);
+    if (!invitation) throw new Error(`no invitation for ${login}`);
+    this.invitations = this.invitations.filter((candidate) => candidate.login !== login);
+    this.collaborators = [
+      ...this.collaborators,
+      {
+        login,
+        id: invitation.userId ?? login,
+        permission: invitation.permission,
+        avatarUrl: invitation.avatarUrl,
+      },
+    ];
   }
 }

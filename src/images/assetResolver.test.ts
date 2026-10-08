@@ -10,14 +10,20 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
 }));
 
 const cached = new Map<string, string>();
+const cacheAsset = vi.fn(async (digest: string, extension: string) => {
+  const path = `/cache/${digest}.${extension}`;
+  cached.set(digest, path);
+  return path;
+});
 vi.mock('./assetCache', () => ({
   cachedAssetPath: async (digest: string) => cached.get(digest) ?? null,
+  cacheAsset: (...args: any[]) => cacheAsset(...(args as [string, string])),
 }));
 
-const signAssets = vi.fn();
+const fetchAsset = vi.fn();
 vi.mock('./cloud/assetClient', () => ({
   DIGEST_LENGTH: 16,
-  signAssets: (...args: unknown[]) => signAssets(...args),
+  fetchAsset: (...args: unknown[]) => fetchAsset(...args),
 }));
 
 import {
@@ -40,8 +46,9 @@ beforeEach(() => {
   __resetAssetResolver();
   existingFiles.clear();
   cached.clear();
-  signAssets.mockReset();
-  signAssets.mockResolvedValue({ urls: {}, expiresAt: 0 });
+  cacheAsset.mockClear();
+  fetchAsset.mockReset();
+  fetchAsset.mockResolvedValue(null);
 });
 
 describe('reference parsing', () => {
@@ -96,93 +103,85 @@ describe('resolveImageUrl', () => {
 });
 
 describe('prepareAssets', () => {
-  it('prefers a local file and never asks the server for it', async () => {
+  it('prefers a local file and never asks the room for it', async () => {
     existingFiles.add(ABS);
 
-    const changed = await prepareAssets([REF], {
-      documentId: 'doc1',
-      isCloud: true,
-      docDir: DOC_DIR,
-    });
+    const changed = await prepareAssets([REF], { documentId: 'doc1', docDir: DOC_DIR });
 
     expect(changed).toBe(true);
-    expect(signAssets).not.toHaveBeenCalled();
+    expect(fetchAsset).not.toHaveBeenCalled();
     expect(resolveImageUrl(REF)).toContain(encodeURIComponent(ABS));
   });
 
-  it('uses the on-disk cache before signing', async () => {
+  it('uses the on-disk cache before the room', async () => {
     const cachePath = `/cache/${DIGEST}.webp`;
     cached.set(DIGEST, cachePath);
 
-    await prepareAssets([REF], { documentId: 'doc1', isCloud: true, docDir: DOC_DIR });
+    await prepareAssets([REF], { documentId: 'doc1', docDir: DOC_DIR });
 
-    expect(signAssets).not.toHaveBeenCalled();
+    expect(fetchAsset).not.toHaveBeenCalled();
     expect(resolveImageUrl(REF)).toContain(encodeURIComponent(cachePath));
   });
 
-  it('signs what is missing, batched into one call', async () => {
+  it('fetches what is missing from the room and caches it', async () => {
+    // The case the whole blob path exists for: a co-author pasted this a
+    // moment ago and nobody has committed anything yet.
+    const bytes = new Uint8Array([1, 2, 3]);
+    fetchAsset.mockResolvedValue(bytes);
+
+    const changed = await prepareAssets([REF], { documentId: 'doc1', docDir: DOC_DIR });
+
+    expect(changed).toBe(true);
+    expect(fetchAsset).toHaveBeenCalledWith('doc1', DIGEST);
+    expect(cacheAsset).toHaveBeenCalledWith(DIGEST, 'webp', bytes);
+    // Cached, so it resolves locally from here on and outlives the room.
+    expect(resolveImageUrl(REF)).toContain(encodeURIComponent(`/cache/${DIGEST}.webp`));
+  });
+
+  it('does not ask the room again for something it did not have', async () => {
+    // Otherwise a reference nobody has uploaded is re-requested on every
+    // debounce for as long as the document stays open.
+    await prepareAssets([REF], { documentId: 'doc1', docDir: DOC_DIR });
+    await prepareAssets([REF], { documentId: 'doc1', docDir: DOC_DIR });
+
+    expect(fetchAsset).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again once anything at all arrives', async () => {
+    // One asset arriving is good evidence a peer is uploading, so the others
+    // are worth another try.
     const second = 'aaaabbbbccccdddd';
     const refB = `./.assets/imgs/other-${second}.webp`;
-    signAssets.mockResolvedValue({
-      urls: { [DIGEST]: 'https://r2/signed-a', [second]: 'https://r2/signed-b' },
-      expiresAt: Math.floor(Date.now() / 1000) + 3600,
-    });
 
-    await prepareAssets([REF, refB], { documentId: 'doc1', isCloud: true, docDir: DOC_DIR });
+    await prepareAssets([REF], { documentId: 'doc1', docDir: DOC_DIR });
+    expect(fetchAsset).toHaveBeenCalledTimes(1);
 
-    expect(signAssets).toHaveBeenCalledTimes(1);
-    expect(signAssets).toHaveBeenCalledWith('doc1', expect.arrayContaining([DIGEST, second]));
-    expect(resolveImageUrl(REF)).toBe('https://r2/signed-a');
-    expect(resolveImageUrl(refB)).toBe('https://r2/signed-b');
+    fetchAsset.mockResolvedValueOnce(new Uint8Array([9]));
+    await prepareAssets([refB], { documentId: 'doc1', docDir: DOC_DIR });
+
+    await prepareAssets([REF], { documentId: 'doc1', docDir: DOC_DIR });
+    expect(fetchAsset).toHaveBeenCalledWith('doc1', DIGEST);
+    expect(fetchAsset).toHaveBeenCalledTimes(3);
   });
 
-  it('never signs for a local document', async () => {
-    // A document with no cloud home has nothing on the server to authorize.
-    await prepareAssets([REF], { documentId: 'doc1', isCloud: false, docDir: DOC_DIR });
-    expect(signAssets).not.toHaveBeenCalled();
+  it('never touches the room when the caller asked it not to', async () => {
+    await prepareAssets([REF], { documentId: 'doc1', docDir: DOC_DIR, useRoom: false });
+    expect(fetchAsset).not.toHaveBeenCalled();
   });
 
-  it('ignores a signature the server withheld', async () => {
-    // The backend drops digests the document does not reference, and answers a
-    // document the caller cannot read the same way as one that does not exist.
-    signAssets.mockResolvedValue({
-      urls: {},
-      expiresAt: Math.floor(Date.now() / 1000) + 3600,
-    });
-
-    await prepareAssets([REF], { documentId: 'doc1', isCloud: true, docDir: DOC_DIR });
-
-    expect(resolveImageUrl(REF)).not.toContain('https://r2/');
-  });
-
-  it('stops using a signed URL once the window has closed', async () => {
-    signAssets.mockResolvedValue({
-      urls: { [DIGEST]: 'https://r2/signed' },
-      expiresAt: Math.floor(Date.now() / 1000) - 1, // already expired
-    });
-
-    await prepareAssets([REF], { documentId: 'doc1', isCloud: true, docDir: DOC_DIR });
-
-    expect(resolveImageUrl(REF)).not.toBe('https://r2/signed');
-  });
-
-  it('survives a signing failure without throwing', async () => {
-    signAssets.mockRejectedValue(new Error('offline'));
+  it('survives the room being unreachable without throwing', async () => {
+    fetchAsset.mockResolvedValue(null);
 
     await expect(
-      prepareAssets([REF], { documentId: 'doc1', isCloud: true, docDir: DOC_DIR }),
+      prepareAssets([REF], { documentId: 'doc1', docDir: DOC_DIR }),
     ).resolves.toBe(false);
   });
 
-  it('does not try to sign a reference with no digest', async () => {
+  it('does not ask the room about a reference with no digest', async () => {
     // Pre-existing images keep working through the local path; there is no
-    // content address to authorize them by.
-    await prepareAssets(['./images/legacy.png'], {
-      documentId: 'doc1',
-      isCloud: true,
-      docDir: DOC_DIR,
-    });
+    // content address to fetch them by.
+    await prepareAssets(['./images/legacy.png'], { documentId: 'doc1', docDir: DOC_DIR });
 
-    expect(signAssets).not.toHaveBeenCalled();
+    expect(fetchAsset).not.toHaveBeenCalled();
   });
 });

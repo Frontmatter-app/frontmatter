@@ -44,6 +44,14 @@ export function CommitDocumentSection({ workspacePath, documentId, filePath, ydo
     (state) => (documentId ? state.rooms[documentId]?.access === 'read' : false),
   );
 
+  // Everybody in this room has read access, so the writing accumulating in it
+  // has no way to reach the repository. Under the old scheme this failed
+  // silently — the last person to leave tried to commit, the forge refused,
+  // and nothing said so.
+  const noWriterInRoom = useRoomStore(
+    (state) => (documentId ? state.rooms[documentId]?.noWriter === true : false),
+  );
+
   const target = binding?.status === 'bound' ? binding.target : null;
   // An empty box commits under the same name an automatic flush would use, so
   // the button never refuses to work over a message nobody wanted to write.
@@ -101,6 +109,8 @@ export function CommitDocumentSection({ workspacePath, documentId, filePath, ydo
         <p className="commit-doc__hint">
           You have read access to {target.repo}, so this document cannot be committed to it. Ask an
           administrator for write access.
+          {noWriterInRoom && ' Nobody else here can commit it either — this session’s changes ' +
+            'are not reaching the repository.'}
         </p>
       )}
 

@@ -1,39 +1,72 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Terminal, ShieldCheck, ShieldAlert, Search } from 'lucide-react';
 import { invoke } from '../../../filesystem/tauriCommands';
 import { RuntimeListItem } from '../../../types';
-import { useSettingsStore } from '../../settingsStore';
-import { SettingRow } from '../SettingRow';
+import { DsButton, DsInput, DsSurface } from '../../../design/components';
 
 interface CodeSettingsProps {
   matches: (label: string, desc: string, key?: string) => boolean;
 }
 
+interface DetectedRuntime {
+  language: string;
+  executable_path: string;
+}
+
+interface LanguageInfo {
+  id: string;
+  aliases: string[];
+  extension: string;
+  kind: string;
+  executables: string[];
+}
+
 export function CodeSettings({ matches }: CodeSettingsProps) {
   const [runtimes, setRuntimes] = useState<RuntimeListItem[]>([]);
+  const [languages, setLanguages] = useState<LanguageInfo[]>([]);
+  const [trusted, setTrusted] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [detecting, setDetecting] = useState(false);
   const [newLanguage, setNewLanguage] = useState('');
   const [newPath, setNewPath] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const loadRuntimes = async () => {
+  const load = useCallback(async () => {
     try {
-      const data = await invoke<RuntimeListItem[]>('list_runtimes');
-      setRuntimes(data);
-    } catch (e) {
-      console.error('Failed to load runtimes:', e);
+      const [installed, catalog, isTrusted] = await Promise.all([
+        invoke('list_runtimes'),
+        invoke('list_languages'),
+        invoke('is_workspace_trusted'),
+      ]);
+      setRuntimes(installed as RuntimeListItem[]);
+      setLanguages(catalog as LanguageInfo[]);
+      setTrusted(isTrusted as boolean);
+    } catch (e: any) {
+      setError(e?.message || 'Failed to load code execution settings');
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadRuntimes();
   }, []);
 
-  const addRuntime = async () => {
-    if (!newLanguage.trim() || !newPath.trim()) return;
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const act = async (work: () => Promise<unknown>, failure: string) => {
     setError(null);
+    setNotice(null);
     try {
+      await work();
+      await load();
+    } catch (e: any) {
+      setError(e?.message || (typeof e === 'string' ? e : failure));
+    }
+  };
+
+  const addRuntime = () =>
+    act(async () => {
+      if (!newLanguage.trim() || !newPath.trim()) return;
       await invoke('add_runtime', {
         language: newLanguage.trim(),
         executablePath: newPath.trim(),
@@ -41,115 +74,243 @@ export function CodeSettings({ matches }: CodeSettingsProps) {
       });
       setNewLanguage('');
       setNewPath('');
-      await loadRuntimes();
+    }, 'Failed to add runtime');
+
+  // Removal is keyed by the row's id. It used to send `{ language }` to a
+  // command taking `runtimeId`, so the call was rejected and Remove had never
+  // worked; the typed IPC layer now rejects that mismatch at compile time.
+  const removeRuntime = (runtimeId: string) =>
+    act(() => invoke('remove_runtime', { runtimeId }), 'Failed to remove runtime');
+
+  const setDefault = (language: string, executablePath: string) =>
+    act(() => invoke('set_default_runtime', { language, executablePath }), 'Failed to set default');
+
+  /** Fills the empty list from what is already installed on this machine. */
+  const detect = async () => {
+    setDetecting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const found = (await invoke('detect_runtimes')) as DetectedRuntime[];
+      const known = new Set(runtimes.map((r) => r.language));
+      const missing = found.filter((f) => !known.has(f.language));
+
+      for (const runtime of missing) {
+        await invoke('add_runtime', {
+          language: runtime.language,
+          executablePath: runtime.executable_path,
+          runtimeType: 'system',
+        });
+      }
+
+      setNotice(
+        missing.length === 0
+          ? `Found ${found.length} runtime${found.length === 1 ? '' : 's'}, all already configured.`
+          : `Added ${missing.length} runtime${missing.length === 1 ? '' : 's'}.`,
+      );
+      await load();
     } catch (e: any) {
-      setError(e.message || 'Failed to add runtime');
+      setError(e?.message || 'Failed to detect runtimes');
+    } finally {
+      setDetecting(false);
     }
   };
 
-  const removeRuntime = async (language: string) => {
-    try {
-      await invoke('remove_runtime', { language });
-      await loadRuntimes();
-    } catch (e: any) {
-      setError(e.message || 'Failed to remove runtime');
-    }
-  };
-
-  const setDefault = async (language: string, executablePath: string) => {
-    try {
-      await invoke('set_default_runtime', { language, executablePath });
-      await loadRuntimes();
-    } catch (e: any) {
-      setError(e.message || 'Failed to set default');
-    }
-  };
+  const toggleTrust = () =>
+    act(
+      () => (trusted ? invoke('revoke_workspace_trust') : invoke('trust_workspace')),
+      'Failed to change workspace trust',
+    );
 
   if (!matches('Code Execution', 'Runtime settings for code blocks')) return null;
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="text-lg font-semibold text-[var(--editor-text-color)]">Code Execution</div>
-      <p className="text-sm text-[var(--editor-muted-color,#6a737d)]">
-        Configure runtimes for executing code blocks. Provide the path to the executable, or use a system-installed runtime.
-      </p>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ds-space-5)' }}>
+      <header>
+        <h3
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 'var(--ds-space-2)',
+            font: 'inherit',
+            fontSize: 'var(--ds-text-lg)',
+            fontWeight: 600,
+            color: 'var(--ds-fg)',
+          }}
+        >
+          <Terminal size={18} aria-hidden="true" />
+          Code Execution
+        </h3>
+        <p style={{ marginTop: 'var(--ds-space-2)', fontSize: 'var(--ds-text-sm)', color: 'var(--ds-fg-muted)' }}>
+          Run code blocks in place. A block is runnable once its language has a configured
+          runtime and the workspace is trusted.
+        </p>
+      </header>
 
-      {error && (
-        <div className="text-sm text-red-400 bg-red-400/10 rounded-lg px-3 py-2">
-          {error}
+      {error && <Banner tone="var(--ds-danger)">{error}</Banner>}
+      {notice && <Banner tone="var(--ds-success)">{notice}</Banner>}
+
+      {/* Trust ---------------------------------------------------------- */}
+      <DsSurface
+        variant="sunken"
+        style={{
+          display: 'flex',
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+          gap: 'var(--ds-space-4)',
+          padding: 'var(--ds-space-4)',
+        }}
+      >
+        <div style={{ display: 'flex', gap: 'var(--ds-space-3)' }}>
+          <span style={{ color: trusted ? 'var(--ds-success)' : 'var(--ds-warning)', flex: 'none' }}>
+            {trusted ? <ShieldCheck size={18} aria-hidden="true" /> : <ShieldAlert size={18} aria-hidden="true" />}
+          </span>
+          <div>
+            <div style={{ fontSize: 'var(--ds-text-base)', fontWeight: 500, color: 'var(--ds-fg)' }}>
+              {trusted ? 'This workspace is trusted' : 'This workspace is not trusted'}
+            </div>
+            <p style={{ marginTop: 'var(--ds-space-1)', fontSize: 'var(--ds-text-sm)', color: 'var(--ds-fg-muted)' }}>
+              {/* Anyone with write access to a shared document can add a code
+                  block, and running one executes it on this machine as you. */}
+              Code blocks run as you, with your files and network. Trust a workspace only if you
+              trust everyone who can write to its documents.
+            </p>
+          </div>
         </div>
-      )}
+        <DsButton variant={trusted ? 'default' : 'primary'} size="sm" onClick={toggleTrust}>
+          {trusted ? 'Revoke trust' : 'Trust workspace'}
+        </DsButton>
+      </DsSurface>
 
-      <div className="flex flex-col gap-3">
+      {/* Configured runtimes -------------------------------------------- */}
+      <section style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ds-space-3)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--ds-space-3)' }}>
+          <h4 style={{ fontSize: 'var(--ds-text-base)', fontWeight: 600, color: 'var(--ds-fg)' }}>Runtimes</h4>
+          <DsButton size="sm" onClick={detect} disabled={detecting}>
+            <Search size={13} aria-hidden="true" style={{ marginRight: 'var(--ds-space-1)' }} />
+            {detecting ? 'Detecting…' : 'Detect installed'}
+          </DsButton>
+        </div>
+
         {runtimes.map((rt) => (
-          <div key={rt.language} className="flex items-center justify-between rounded-xl border border-[var(--editor-border,#e1e4e8)] bg-[var(--editor-bg-color)] px-4 py-3">
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-2">
-                <span className="font-medium text-[var(--editor-text-color)]">{rt.language}</span>
+          <DsSurface
+            key={rt.id}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 'var(--ds-space-3)',
+              padding: 'var(--ds-space-3) var(--ds-space-4)',
+            }}
+          >
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--ds-space-2)' }}>
+                <span style={{ fontWeight: 500, color: 'var(--ds-fg)' }}>{rt.language}</span>
                 {rt.is_default && (
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400">Default</span>
+                  <span
+                    style={{
+                      fontSize: 'var(--ds-text-xs)',
+                      padding: '1px var(--ds-space-2)',
+                      borderRadius: 'var(--ds-radius-pill)',
+                      background: 'color-mix(in srgb, var(--ds-accent) 14%, transparent)',
+                      color: 'var(--ds-accent)',
+                    }}
+                  >
+                    Default
+                  </span>
                 )}
               </div>
-              <div className="text-xs text-[var(--editor-muted-color,#6a737d)]">
-                {rt.runtime_type} · {rt.executable_path}
+              <div
+                style={{
+                  fontSize: 'var(--ds-text-xs)',
+                  color: 'var(--ds-fg-meta)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {rt.executable_path}
                 {rt.version && ` · ${rt.version}`}
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div style={{ display: 'flex', gap: 'var(--ds-space-2)', flex: 'none' }}>
               {!rt.is_default && (
-                <button
-                  onClick={() => setDefault(rt.language, rt.executable_path)}
-                  className="text-xs px-3 py-1.5 rounded-lg bg-[var(--editor-code-bg,#f6f8fa)] hover:bg-[var(--editor-border,#e1e4e8)] transition-colors"
-                >
-                  Set Default
-                </button>
+                <DsButton size="sm" onClick={() => setDefault(rt.language, rt.executable_path)}>
+                  Set default
+                </DsButton>
               )}
-              <button
-                onClick={() => removeRuntime(rt.language)}
-                className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
-              >
+              <DsButton size="sm" variant="danger" onClick={() => removeRuntime(rt.id)}>
                 Remove
-              </button>
+              </DsButton>
             </div>
-          </div>
+          </DsSurface>
         ))}
 
         {runtimes.length === 0 && !loading && (
-          <div className="text-sm text-[var(--editor-muted-color,#6a737d)] italic">
-            No runtimes configured. Add one below to enable code execution.
-          </div>
+          <p style={{ fontSize: 'var(--ds-text-sm)', color: 'var(--ds-fg-muted)' }}>
+            No runtimes configured. <strong>Detect installed</strong> finds the ones already on this
+            machine, or add one below.
+          </p>
         )}
-      </div>
+      </section>
 
-      <div className="flex flex-col gap-3 pt-4 border-t border-[var(--editor-border,#e1e4e8)]">
-        <div className="text-sm font-medium text-[var(--editor-text-color)]">Add Runtime</div>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <input
-            type="text"
-            placeholder="Language (e.g. python, node)"
+      {/* Add ------------------------------------------------------------ */}
+      <section
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 'var(--ds-space-3)',
+          paddingTop: 'var(--ds-space-4)',
+          borderTop: '1px solid var(--ds-border)',
+        }}
+      >
+        <h4 style={{ fontSize: 'var(--ds-text-base)', fontWeight: 600, color: 'var(--ds-fg)' }}>Add a runtime</h4>
+        <div style={{ display: 'flex', gap: 'var(--ds-space-3)', flexWrap: 'wrap' }}>
+          <DsInput
+            list="frontmatter-known-languages"
+            placeholder="Language (e.g. python, go)"
             value={newLanguage}
+            aria-label="Language"
             onChange={(e) => setNewLanguage(e.target.value)}
-            className="flex-1 px-3 py-2 rounded-lg border border-[var(--editor-border,#e1e4e8)] bg-[var(--editor-bg-color)] text-sm text-[var(--editor-text-color)] focus:outline-none focus:border-blue-500"
+            style={{ flex: '1 1 12rem' }}
           />
-          <input
-            type="text"
+          {/* The catalog comes from Rust, so this offers exactly the languages
+              that can actually be run. */}
+          <datalist id="frontmatter-known-languages">
+            {languages.map((lang) => (
+              <option key={lang.id} value={lang.id} />
+            ))}
+          </datalist>
+          <DsInput
             placeholder="Executable path (e.g. /usr/bin/python3)"
             value={newPath}
+            aria-label="Executable path"
             onChange={(e) => setNewPath(e.target.value)}
-            className="flex-1 px-3 py-2 rounded-lg border border-[var(--editor-border,#e1e4e8)] bg-[var(--editor-bg-color)] text-sm text-[var(--editor-text-color)] focus:outline-none focus:border-blue-500"
+            style={{ flex: '2 1 18rem' }}
           />
-          <button
-            onClick={addRuntime}
-            disabled={!newLanguage.trim() || !newPath.trim()}
-            className="px-4 py-2 rounded-lg bg-blue-500 text-white text-sm font-medium hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
+          <DsButton variant="primary" onClick={addRuntime} disabled={!newLanguage.trim() || !newPath.trim()}>
             Add
-          </button>
+          </DsButton>
         </div>
-        <p className="text-xs text-[var(--editor-muted-color,#6a737d)]">
-          Provide the path to the runtime executable. Frontmatter will use this to run code blocks.
-        </p>
-      </div>
+      </section>
+    </div>
+  );
+}
+
+function Banner({ tone, children }: { tone: string; children: React.ReactNode }) {
+  return (
+    <div
+      role="status"
+      style={{
+        fontSize: 'var(--ds-text-sm)',
+        color: tone,
+        background: `color-mix(in srgb, ${tone} 10%, transparent)`,
+        border: `1px solid color-mix(in srgb, ${tone} 35%, transparent)`,
+        borderRadius: 'var(--ds-radius-md)',
+        padding: 'var(--ds-space-2) var(--ds-space-3)',
+      }}
+    >
+      {children}
     </div>
   );
 }

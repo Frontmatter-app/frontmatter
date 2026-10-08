@@ -1,17 +1,39 @@
 /**
- * The provider sign-in block on the account panel.
+ * The provider sign-in block on the team collaboration panel.
  *
- * Scoped to the part this change adds. The rest of the panel has never had a
- * stylesheet of its own, which is a separate thing to fix — restyling it from
- * here would bury a visual rewrite of the whole sign-in screen inside a change
- * about identity.
+ * Uses kami design system tokens exclusively.
  */
+@import '../design/tokens.css';
+
+.signin-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+  font-family: var(--ds-font);
+}
+
+.signin-panel__title {
+  font-size: var(--ds-text-lg);
+  font-weight: 500;
+  color: var(--ds-fg);
+  margin: 0;
+  letter-spacing: var(--ds-tracking-heading);
+}
+
+.signin-panel__server {
+  font-size: var(--ds-text-xs);
+  color: var(--ds-fg-meta);
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  margin: 0;
+}
 
 .signin-panel__forge {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-3);
-  margin-bottom: var(--ds-space-4);
+  margin-bottom: var(--ds-space-2);
 }
 
 .signin-panel__hint {
@@ -25,20 +47,19 @@
   font-size: var(--ds-text-sm);
   color: var(--ds-danger);
   background: color-mix(in srgb, var(--ds-danger) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ds-danger) 25%, transparent);
   border-radius: var(--ds-radius-md);
   padding: var(--ds-space-2) var(--ds-space-3);
   margin: 0;
 }
 
-/* A rule with the label sitting in the gap, so the email form below reads as
-   the alternative rather than as the primary path. */
 .signin-panel__divider {
   display: flex;
   align-items: center;
   gap: var(--ds-space-3);
   font-size: var(--ds-text-xs);
   color: var(--ds-fg-meta);
-  margin: var(--ds-space-1) 0 0;
+  margin: var(--ds-space-2) 0 0;
 }
 
 .signin-panel__divider::before,
@@ -47,4 +68,39 @@
   flex: 1;
   height: 1px;
   background: var(--ds-border);
+}
+
+.signin-panel__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.signin-panel__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  margin-top: var(--ds-space-2);
+}
+
+.signin-panel__link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--ds-primary);
+  cursor: pointer;
+  font-size: var(--ds-text-xs);
+  font-family: var(--ds-font);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.signin-panel__link:hover:not(:disabled) {
+  color: var(--ds-primary-active);
+}
+
+.signin-panel__link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

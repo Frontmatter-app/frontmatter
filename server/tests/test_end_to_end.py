@@ -22,7 +22,7 @@ from server.collab.protocol import (
     read_var_uint,
 )
 from server.collab.room import registry
-from server.db import create_all
+from server.tests.conftest import reset_schema
 from server.ports.access import GrantResolver, set_access_resolver
 from server.ports.snapshots import FilesystemSnapshotStore, set_snapshot_store
 
@@ -45,11 +45,7 @@ async def client(tmp_path, request):
     # Drop and recreate rather than just create: the tests share one SQLite
     # file, so without this an account registered by one test still exists in
     # the next and every registration after the first returns 400.
-    from server.db import Base, engine
-
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.drop_all)
-    await create_all()
+    await reset_schema()
 
     global _current_repo
     _current_repo = f"acme/{request.node.name.replace('_', '-')}"

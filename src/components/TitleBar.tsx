@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { usePlan } from '../billing/PlanProvider';
 import { useSyncStatusStore } from '../cloud/syncStatusStore';
+import { useRoomStore } from '../collab/roomStore';
 import { useSettingsStore } from '../settings/settingsStore';
 import { useWorkspace } from '../workspace/WorkspaceProvider';
 import { CollaborationBar } from './CollaborationBar';
@@ -118,10 +119,10 @@ function UserAvatarMenu() {
     window.dispatchEvent(new CustomEvent('open-activity-monitor'));
   }, []);
 
-  const handleAccount = useCallback(() => {
+  const handleCollaboratorProfile = useCallback(() => {
     setIsOpen(false);
-    window.dispatchEvent(new CustomEvent('open-account-switcher'));
-  }, []);
+    openSettings('teamSync');
+  }, [openSettings]);
 
   const handleKeyboardShortcuts = useCallback(() => {
     setIsOpen(false);
@@ -162,10 +163,10 @@ function UserAvatarMenu() {
             </div>
             <div className="p-1">
               <button
-                onClick={handleAccount}
+                onClick={handleCollaboratorProfile}
                 className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 text-gray-700 dark:text-gray-200 text-xs flex items-center gap-2 transition cursor-pointer"
               >
-                <User className="w-3.5 h-3.5" /> Account
+                <Users className="w-3.5 h-3.5" /> Collaborator Profile
               </button>
               <button
                 onClick={handlePreferences}
@@ -253,7 +254,6 @@ function WindowControls({
 }
 
 export function TitleBar() {
-  const { isTeamOwner, activeContext } = usePlan();
   const { currentDocumentId, documents } = useWorkspace();
   const syncStatus = useSyncStatusStore((state) => state.status);
   const lastSyncedAt = useSyncStatusStore((state) => state.lastSyncedAt);
@@ -263,19 +263,22 @@ export function TitleBar() {
 
   const [isMaximized, setIsMaximized] = useState(false);
   const [showSyncPopover, setShowSyncPopover] = useState(false);
-  const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
-
-  // Listen for open-account-switcher event from UserAvatarMenu
-  useEffect(() => {
-    const handler = () => setIsAccountModalOpen(true);
-    window.addEventListener('open-account-switcher', handler);
-    return () => window.removeEventListener('open-account-switcher', handler);
-  }, []);
 
   const currentDoc = documents.find((d) => d.id === currentDocumentId);
-  const isCloudDoc = currentDoc
-    ? currentDoc.is_cloud || currentDoc.cloud_synced || !!currentDoc.cloud_id
-    : false;
+
+  /**
+   * Whether there is a connection worth reporting on.
+   *
+   * This was `is_cloud || cloud_synced || cloud_id` — three columns describing a
+   * Firestore mirror, all of them permanently absent, so the indicator below
+   * was permanently hidden. Meanwhile `useSyncStatusStore` had a real answer in
+   * it the whole time: `RoomProvider` writes the room socket's status to it on
+   * every connect and disconnect. A document in a room is exactly the case
+   * where "are we connected" is a question the user can act on.
+   */
+  const inRoom = useRoomStore((state) =>
+    currentDocumentId ? !!state.rooms[currentDocumentId] : false,
+  );
 
   const docTitle = currentDoc?.title || 'Untitled Document';
   const menuTitle = currentDocumentId ? `${docTitle} - ${APP_NAME}` : APP_NAME;
@@ -369,12 +372,12 @@ export function TitleBar() {
       <div className="flex items-center gap-1 relative flex-shrink-0 ml-auto">
         <CollaborationBar documentId={currentDocumentId} />
 
-        {isCloudDoc && (
+        {inRoom && (
           <div className="relative">
             <button
               onClick={() => setShowSyncPopover((v) => !v)}
               className="p-1.5 rounded-lg hover:bg-black/5 transition relative cursor-pointer text-[var(--editor-text-color)]"
-              title="Cloud sync status"
+              title="Collaboration status"
             >
               {syncStatus === 'synced' && (
                 <Cloud className="w-4 h-4 text-green-500" />

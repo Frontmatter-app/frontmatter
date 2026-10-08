@@ -22,7 +22,7 @@
       "digestAlgorithm": "sha256",
       "timestampUrl": ""
     },
-    "longDescription": "Frontmatter is a markdown writing app built around a draft/write/revise workflow, with live preview, math, diagrams, prose linting, real-time collaboration, and static site publishing. Your documents stay plain markdown files in your own git repository.",
+    "longDescription": "Frontmatter is a markdown writing app built around a draft/write/revise workflow, with live preview, math, diagrams, prose linting, and real-time collaboration. Your documents stay plain markdown files in your own git repository.",
     "macOS": {
       "entitlements": null,
       "exceptionDomain": "",
@@ -30,9 +30,7 @@
       "providerShortName": null,
       "signingIdentity": null
     },
-    "resources": [
-      "binaries/*"
-    ],
+    "resources": [],
     "shortDescription": "Markdown writing, backed by your own git repository.",
     "linux": {
       "deb": {

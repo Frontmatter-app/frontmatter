@@ -12,11 +12,6 @@ pub struct DocumentMeta {
     pub stage: String,
     pub file_path: Option<String>,
     pub focus_mode: bool,
-    pub cloud_id: Option<String>,
-    pub cloud_synced: bool,
-    pub cloud_path: Option<String>,
-    pub offline_enabled: bool,
-    pub last_cloud_sync: Option<String>,
     pub created_at: String,
     pub updated_at: String,
     pub word_count: i32,
@@ -30,39 +25,20 @@ pub struct WorkspaceMeta {
     pub is_valid: bool,
 }
 
-#[derive(serde::Deserialize)]
-struct WorkspaceContext {
-    #[serde(rename = "type")]
-    context_type: String,
-    #[serde(rename = "teamId")]
-    team_id: Option<String>,
-}
-
-fn safe_path_segment(value: &str) -> String {
-    value.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
-}
-
-pub fn default_local_folder_for_context_json(
-    workspace_context_json: Option<&str>,
-) -> Result<std::path::PathBuf, String> {
+/// Where a window opens when nobody has said otherwise.
+///
+/// This used to take a JSON "workspace context" from the frontend and choose
+/// between `Frontmatter/Personal` and `Frontmatter/Teams/<teamId>`. Teams are
+/// not a thing the app has any more — a team is a repository, and a workspace
+/// is a folder containing one — so every caller was passing `{"type":
+/// "personal"}` and the branch could only produce one answer.
+///
+/// The parameter is gone rather than ignored. Left in place it would have been
+/// a lie in three command signatures, and the next person to see it would have
+/// reasonably assumed the app still had a notion of a team workspace.
+pub fn default_local_folder() -> Result<std::path::PathBuf, String> {
     let home = dirs::home_dir().ok_or("Could not determine home directory")?;
-    let root = home.join("Frontmatter");
-
-    let Some(context_json) = workspace_context_json else {
-        return Ok(root.join("Personal"));
-    };
-
-    let context: WorkspaceContext = serde_json::from_str(context_json)
-        .map_err(|e| format!("Invalid workspace context: {e}"))?;
-
-    if context.context_type == "team" {
-        let team_id = context.team_id.as_deref()
-            .filter(|id| !id.trim().is_empty())
-            .ok_or("Team workspace context is missing a teamId")?;
-        return Ok(root.join("Teams").join(safe_path_segment(team_id)));
-    }
-
-    Ok(root.join("Personal"))
+    Ok(home.join("Frontmatter").join("Personal"))
 }
 
 #[tauri::command]
@@ -150,7 +126,7 @@ pub async fn get_documents(
     let pool = match db_guard.get(&path) { Some(p) => p, None => return Ok(vec![]) };
 
     let rows = sqlx::query(
-        "SELECT id, title, content, stage, file_path, focus_mode, cloud_id, cloud_synced, cloud_path, offline_enabled, last_cloud_sync, created_at, updated_at, word_count, excerpt, file_created_at FROM documents ORDER BY updated_at DESC"
+        "SELECT id, title, content, stage, file_path, focus_mode, created_at, updated_at, word_count, excerpt, file_created_at FROM documents ORDER BY updated_at DESC"
     ).fetch_all(pool).await.map_err(|e| e.to_string())?;
 
     Ok(rows.iter().map(|row| {
@@ -158,9 +134,6 @@ pub async fn get_documents(
             id: row.get("id"), title: row.get("title"), content: row.get("content"),
             stage: row.get("stage"), file_path: row.get("file_path"),
             focus_mode: row.get::<i32, _>("focus_mode") != 0,
-            cloud_id: row.get("cloud_id"), cloud_synced: row.get::<i32, _>("cloud_synced") != 0,
-            cloud_path: row.get("cloud_path"), offline_enabled: row.get::<i32, _>("offline_enabled") != 0,
-            last_cloud_sync: row.get("last_cloud_sync"),
             created_at: row.get("created_at"), updated_at: row.get("updated_at"),
             word_count: row.get::<Option<i32>, _>("word_count").unwrap_or(0),
             excerpt: row.get("excerpt"),
@@ -170,14 +143,14 @@ pub async fn get_documents(
 }
 
 #[tauri::command]
-pub fn get_default_workspace(workspace_context_json: Option<String>) -> Result<String, String> {
-    let default_path = default_local_folder_for_context_json(workspace_context_json.as_deref())?;
+pub fn get_default_workspace() -> Result<String, String> {
+    let default_path = default_local_folder()?;
     Ok(default_path.to_string_lossy().to_string())
 }
 
 #[tauri::command]
-pub async fn get_last_workspace(workspace_context_json: Option<String>) -> Result<Option<String>, String> {
-    let default_path = default_local_folder_for_context_json(workspace_context_json.as_deref())?;
+pub async fn get_last_workspace() -> Result<Option<String>, String> {
+    let default_path = default_local_folder()?;
     let app_dir = default_path.join(".app");
     if !app_dir.exists() { return Ok(None); }
 
@@ -193,8 +166,8 @@ pub async fn get_last_workspace(workspace_context_json: Option<String>) -> Resul
 }
 
 #[tauri::command]
-pub async fn save_last_workspace(workspace_context_json: Option<String>, path: String) -> Result<(), String> {
-    let default_path = default_local_folder_for_context_json(workspace_context_json.as_deref())?;
+pub async fn save_last_workspace(path: String) -> Result<(), String> {
+    let default_path = default_local_folder()?;
     let app_dir = default_path.join(".app");
     if !app_dir.exists() { std::fs::create_dir_all(&app_dir).map_err(|e| e.to_string())?; }
 

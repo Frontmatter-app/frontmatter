@@ -87,7 +87,18 @@ export async function exportAndSaveImage(
   return saved.url;
 }
 
-/** Empties the shared scene. Elements are per-id entries now, not one blob. */
+/**
+ * Empties the shared scene.
+ *
+ * **This is not undo.** The maps are shared, so clearing them is a CRDT
+ * operation that reaches every peer: with one person at the canvas it looks
+ * like reverting your own work, and with three it deletes theirs. Revert used
+ * to call this unconditionally, which made a button labelled as a personal
+ * action into a way to destroy other people's drawing without warning.
+ *
+ * `canClear` is therefore not a convenience — it is the guard. Callers pass the
+ * number of other peers present, and a scene with anybody else in it refuses.
+ */
 export function clearSceneState(ydoc: Y.Doc): void {
   ydoc.transact(() => {
     ydoc.getMap(ELEMENTS_MAP_KEY).clear();
@@ -96,20 +107,11 @@ export function clearSceneState(ydoc: Y.Doc): void {
   }, 'excalidraw-clear');
 }
 
-export function getContextFromYdoc(ydoc: Y.Doc, isCloud: boolean, teamId?: string, uid?: string): ImageContext {
-  const filePath = ydoc.getMap('meta').get('file_path') as string | undefined;
-  const docDir = filePath ? filePath.substring(0, filePath.lastIndexOf('/')) : undefined;
-  const documentId = ydoc.guid;
-  return { docDir, documentId, isCloud, teamId, uid };
-}
+// The guard lives in `sceneGuards.ts`, which imports nothing — this module
+// reaches `@excalidraw/excalidraw`, and a decision worth testing should not
+// need the whole canvas library loaded to reach it.
+export { clearBlocker } from './sceneGuards';
 
-export function getContextFromDocumentId(
-  documentId: string,
-  filePath?: string,
-  isCloud: boolean = false,
-  teamId?: string,
-  uid?: string,
-): ImageContext {
-  const docDir = filePath ? filePath.substring(0, filePath.lastIndexOf('/')) : undefined;
-  return { docDir, documentId, isCloud, teamId, uid };
-}
+// Image-context helpers now live with the image code; re-exported here for
+// the Excalidraw callers that already import them from this module.
+export { getContextFromYdoc, getContextFromDocumentId } from '../images/imageContext';

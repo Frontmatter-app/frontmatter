@@ -21,11 +21,14 @@ interface VersionControlPanelProps {
 export function VersionControlPanel({ ydoc, currentDocumentId }: VersionControlPanelProps) {
   const { documents } = useWorkspace();
   const currentDocument = documents.find(d => d.id === currentDocumentId) ?? null;
-  const isCloudDocument = !!currentDocument && !currentDocument.file_path;
+  // A document with no file on disk. It used to mean "a cloud document"; it
+  // now means one created without a save path, which is the only kind left
+  // whose history has nowhere but the checkpoint store to live.
+  const hasNoFileOnDisk = !!currentDocument && !currentDocument.file_path;
 
   return (
     <>
-      {isCloudDocument && (
+      {hasNoFileOnDisk && (
         <CheckpointsPanel ydoc={ydoc} documentId={currentDocumentId} title={currentDocument.title} />
       )}
       {/* The document is handed down because committing it writes the live Yjs

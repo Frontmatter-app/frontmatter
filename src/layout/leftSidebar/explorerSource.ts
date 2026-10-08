@@ -25,10 +25,6 @@ export interface ExplorerCapabilities {
   /** Drag-and-drop within this source. */
   move: boolean;
   revealInFinder: boolean;
-  /** Per-file team access lists. Team owners only. */
-  managePermissions: boolean;
-  /** Pin a cloud document for offline use. */
-  offlineToggle: boolean;
 }
 
 export const NO_CAPABILITIES: ExplorerCapabilities = {
@@ -40,22 +36,7 @@ export const NO_CAPABILITIES: ExplorerCapabilities = {
   deleteFolder: false,
   move: false,
   revealInFinder: false,
-  managePermissions: false,
-  offlineToggle: false,
 };
-
-/**
- * Accepts a node dragged in from the other source.
- *
- * Cross-source drops are conversions, not moves: local to cloud publishes a
- * copy to the team, cloud to local pulls one down to disk. Both keep the
- * original, which is why neither is expressed as `move`.
- */
-export interface ExplorerTransfer {
-  /** Verb shown while dragging, e.g. "Add to team". */
-  label: string;
-  accept: (node: ExplorerNode, targetFolder: ExplorerNode | null) => Promise<void>;
-}
 
 export interface ExplorerSource {
   id: ExplorerSourceId;
@@ -85,9 +66,5 @@ export interface ExplorerSource {
   remove: (node: ExplorerNode) => Promise<void>;
   move: (node: ExplorerNode, targetFolder: ExplorerNode | null) => Promise<void>;
 
-  transfer?: ExplorerTransfer;
   revealInFinder?: (node: ExplorerNode) => Promise<void>;
-  setOffline?: (node: ExplorerNode, enabled: boolean) => Promise<void>;
-  /** Detaches a document from the cloud without deleting the local file. */
-  unsync?: (node: ExplorerNode) => Promise<void>;
 }

@@ -275,7 +275,7 @@ export function HistoryPanel({
               </button>
             )}
             {/* This callback was accepted, destructured and never rendered, so
-                naming a version was only ever possible for cloud documents —
+                naming a version was only ever possible from the other panel —
                 and named versions are the ones automatic pruning spares. */}
             {onCreateSnapshot && (
               <button

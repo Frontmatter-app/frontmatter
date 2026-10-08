@@ -1,4 +1,0 @@
-[submodule "themes"]
-	path = themes
-	url = https://github.com/frontmatter-app/themes.git
-	branch = main

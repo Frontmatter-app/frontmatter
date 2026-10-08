@@ -1,48 +1,22 @@
+//! The `execute_block` command.
+//!
+//! Everything this used to do inline — language dispatch, chain walking,
+//! process spawning, temp files, output capture — now lives in `crate::execution`
+//! so each part can be tested without a running app. What is left here is the
+//! Tauri surface: resolve the workspace, check it is trusted, run, persist.
+
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
 use std::path::PathBuf;
 use std::time::Duration;
-use std::time::SystemTime;
-use tokio::process::Command as AsyncCommand;
-use tokio::time::timeout;
 
-const EXECUTION_TIMEOUT_SECS: u64 = 30;
+use crate::execution::languages::{self, LanguageInfo};
+use crate::execution::sandbox::{StreamKind, StreamSink};
+use crate::execution::{chain, kernel, script, trust};
 
-static COMPILED_LANGUAGES: &[&str] = &[
-    "rust", "rs", "c", "c++", "cpp", "cxx", "d", "nim",
-];
-
-static RUNNER_LANGUAGES: &[&str] = &[
-    "go", "zig", "crystal",
-];
-
-fn detect_language_from_content(code: &str) -> Option<String> {
-    let candidates: &[(&str, &str)] = &[
-        ("test.py", "python"),
-        ("test.js", "javascript"),
-        ("test.sh", "bash"),
-        ("test.rb", "ruby"),
-        ("test.rs", "rust"),
-        ("test.go", "go"),
-        ("test.php", "php"),
-    ];
-    for &(filename, lang) in candidates {
-        if let Ok(langs) = linguist::disambiguate(filename, code) {
-            if !langs.is_empty() {
-                return Some(lang.to_string());
-            }
-        }
-    }
-    let t = code.trim();
-    if t.contains("print(") || t.contains("def ") || t.contains("import ") {
-        return Some("python".into());
-    }
-    if t.contains("console.log") || t.contains("const ") || t.contains("let ") {
-        return Some("javascript".into());
-    }
-    None
-}
+/// How long a single run may take before its process group is killed.
+const DEFAULT_TIMEOUT_SECS: u64 = 30;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExecutionRequest {
@@ -53,6 +27,8 @@ pub struct ExecutionRequest {
     pub session_id: Option<String>,
     pub continue_of: Option<String>,
     pub working_dir: Option<String>,
+    /// Seconds before the run is killed. Falls back to the default.
+    pub timeout_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -62,6 +38,12 @@ pub struct ExecutionResult {
     pub stderr: String,
     pub exit_code: i32,
     pub duration_ms: u64,
+    /// Whether output hit the size ceiling and was cut.
+    pub truncated: bool,
+    /// Rich output a kernel produced — images, HTML, JSON. Always empty for the
+    /// script engine, which only ever sees bytes on stdout and stderr.
+    #[serde(default)]
+    pub outputs: Vec<kernel::RichOutput>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -75,386 +57,408 @@ pub struct OutputQueryResult {
     pub updated_at: String,
 }
 
+/// Output produced while a block is still running.
+///
+/// Emitted as it arrives so a long run shows progress instead of looking hung.
+/// The document itself is written once, when the run finishes — streaming into
+/// it would flood a shared room with updates and leave partial output in
+/// everyone's file.
+#[derive(Debug, Clone, Serialize)]
+pub struct OutputChunk {
+    pub object_uuid: String,
+    pub stream: String,
+    pub text: String,
+}
+
+/// The event carrying `OutputChunk` to the editor.
+pub const OUTPUT_EVENT: &str = "execution-output";
+
+/// Builds the sink that forwards a run's output to the window that asked for it.
+fn output_sink(window: &tauri::Window, object_uuid: &str) -> StreamSink {
+    use tauri::Emitter;
+
+    let window = window.clone();
+    let object_uuid = object_uuid.to_string();
+
+    std::sync::Arc::new(move |kind: StreamKind, text: &str| {
+        // A closed window is not an error worth failing a run over.
+        let _ = window.emit(
+            OUTPUT_EVENT,
+            OutputChunk {
+                object_uuid: object_uuid.clone(),
+                stream: kind.as_str().to_string(),
+                text: text.to_string(),
+            },
+        );
+    })
+}
+
+/// The languages this build knows how to run.
+///
+/// The frontend kept a second, narrower copy of this mapping, so a language it
+/// accepted could still be unknown to Rust. It reads this instead.
+#[tauri::command]
+pub fn list_languages() -> Vec<LanguageInfo> {
+    languages::language_catalog()
+}
+
+/// Languages whose runtime is already installed on this machine.
+///
+/// Runtime configuration started empty and had to be typed in by hand — path
+/// included — which is why code execution looked broken on a fresh install.
+#[tauri::command]
+pub fn detect_runtimes() -> Vec<languages::DetectedRuntime> {
+    languages::detect_installed()
+}
+
+#[tauri::command]
+pub async fn is_workspace_trusted(
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+) -> Result<bool, String> {
+    let ws_guard = state.window_workspaces.lock().await;
+    Ok(ws_guard
+        .get(window.label())
+        .map(|path| trust::is_trusted(path))
+        .unwrap_or(false))
+}
+
+#[tauri::command]
+pub async fn trust_workspace(
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+) -> Result<(), String> {
+    let workspace = current_workspace(&window, &state).await?;
+    trust::trust(&workspace)
+}
+
+#[tauri::command]
+pub async fn revoke_workspace_trust(
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+) -> Result<(), String> {
+    let workspace = current_workspace(&window, &state).await?;
+    trust::revoke(&workspace)
+}
+
+#[tauri::command]
+pub fn list_trusted_workspaces() -> Vec<String> {
+    trust::list()
+}
+
+async fn current_workspace(
+    window: &tauri::Window,
+    state: &tauri::State<'_, crate::AppState>,
+) -> Result<String, String> {
+    let ws_guard = state.window_workspaces.lock().await;
+    ws_guard.get(window.label()).cloned().ok_or_else(|| "No workspace open".to_string())
+}
+
 #[tauri::command]
 pub async fn execute_block(
     window: tauri::Window,
     state: tauri::State<'_, crate::AppState>,
     request: ExecutionRequest,
 ) -> Result<ExecutionResult, String> {
-    let start = SystemTime::now();
-    let workspace_path = {
-        let ws_guard = state.window_workspaces.lock().await;
-        let label = window.label();
-        ws_guard
-            .get(label)
-            .cloned()
-            .ok_or("No workspace open")?
-    };
+    let started = std::time::Instant::now();
+    let workspace_path = current_workspace(&window, &state).await?;
+
+    // Nothing runs from a workspace the user has not vouched for. A block can
+    // arrive from a collaborator, so this gate comes before any process work.
+    if !trust::is_trusted(&workspace_path) {
+        return Err(trust::UNTRUSTED_ERROR.to_string());
+    }
 
     let db_guard = state.dbs.lock().await;
-    let pool = db_guard
-        .get(&workspace_path)
-        .ok_or("No database pool")?;
+    let pool = db_guard.get(&workspace_path).ok_or("No database pool")?;
 
     let object_row = sqlx::query(
-        "SELECT uuid, name, document_path, start_line, end_line, content_hash, object_type FROM objects WHERE uuid = ?",
+        "SELECT name, object_type FROM objects WHERE uuid = ?",
     )
     .bind(&request.object_uuid)
     .fetch_optional(pool)
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string())?
+    .ok_or("Object not found")?;
 
-    let object_row = object_row.ok_or("Object not found")?;
     let object_name: String = object_row.get("name");
     let object_type_str: String = object_row.get("object_type");
 
-    // Parse before_line / after_line from the current block's metadata
     let (before_line, after_line) = serde_json::from_str::<serde_json::Value>(&object_type_str)
         .ok()
-        .map(|v| (
-            v.get("before_line").and_then(|x| x.as_i64()).map(|x| x as i32),
-            v.get("after_line").and_then(|x| x.as_i64()).map(|x| x as i32),
-        ))
+        .map(|v| {
+            (
+                v.get("before_line").and_then(|x| x.as_i64()).map(|x| x as i32),
+                v.get("after_line").and_then(|x| x.as_i64()).map(|x| x as i32),
+            )
+        })
         .unwrap_or((None, None));
 
     let mut code = request.code.clone();
-    let mut language = request.language.trim().to_lowercase();
+    let mut language = sanitise_language(&request.language);
 
-    eprintln!("[execute_block] object_uuid={} name={} continue_of={:?} language={} code_len={}", 
-        request.object_uuid, object_name, request.continue_of, language, code.len());
+    tracing::debug!(
+        object = %request.object_uuid,
+        language = %language,
+        bytes = code.len(),
+        "executing block"
+    );
 
-    if language.contains('=')
-        || language.starts_with("continue")
-        || language.starts_with("anchor")
-        || language.starts_with("title")
-    {
-        language.clear();
+    // Chain: prepend the source of every block this one continues from.
+    if let Some(anchor) = request.continue_of.as_deref().filter(|a| !a.trim().is_empty()) {
+        if let Some((uuid, object_type)) = chain::resolve_object_by_id(pool, anchor).await? {
+            if language.is_empty() {
+                language = inherited_language(&object_type);
+            }
+
+            let ancestors = chain::ancestry(pool, uuid, object_type).await?;
+            let mut prefix = String::new();
+            for ancestor in &ancestors {
+                let source = chain::source_of(pool, &workspace_path, ancestor).await?;
+                if !source.trim().is_empty() {
+                    prefix.push_str(&source);
+                    prefix.push_str("\n\n");
+                }
+            }
+
+            if !prefix.is_empty() {
+                // The separator has to be a comment in *this* language; it was
+                // hardcoded to `#`, which broke every language that does not
+                // use it.
+                let comment = languages::lookup(&language)
+                    .map(|spec| spec.comment)
+                    .unwrap_or(languages::Comment { prefix: "#", suffix: "" });
+
+                code = chain::splice(&code, &prefix, &object_name, comment, before_line, after_line);
+            }
+        }
     }
 
-    // Walk continuation chain and prepend ancestor code (concatenation approach)
-    if let Some(ref continue_of) = request.continue_of {
-        if continue_of.trim().is_empty() {
-            eprintln!("continue_of is empty string — skipping chain walk");
+    let spec = languages::lookup(&language).ok_or_else(|| {
+        if language.is_empty() {
+            "This block does not declare a language. Add one to the code fence.".to_string()
         } else {
-            match resolve_object_by_id(pool, continue_of).await {
-                Ok(Some((first_uuid, first_type))) => {
-                    eprintln!("Chain ancestor found: uuid={first_uuid}, continue_of={continue_of}");
-                    if language.is_empty() || language == "text" {
-                        if let Ok(pj) = serde_json::from_str::<serde_json::Value>(&first_type) {
-                            if let Some(pl) = pj.get("language").and_then(|l| l.as_str()) {
-                                let clean = pl.trim().to_lowercase();
-                                if !clean.is_empty() && clean != "text" && !clean.contains('=') {
-                                    language = clean;
-                                }
-                            }
-                        }
-                    }
-
-                    // Walk the full ancestor chain oldest → newest
-                    let mut chain: Vec<String> = Vec::new();
-                    let mut current_uuid = first_uuid;
-                    let mut current_type = first_type;
-                    let mut visited = std::collections::HashSet::new();
-
-                    loop {
-                        if !visited.insert(current_uuid.clone()) {
-                            break;
-                        }
-                        chain.push(current_uuid.clone());
-
-                        let grandparent = serde_json::from_str::<serde_json::Value>(&current_type)
-                            .ok()
-                            .and_then(|v| {
-                                v.get("continue_of")
-                                    .and_then(|c| c.as_str())
-                                    .map(|s| s.to_string())
-                            });
-
-                        if let Some(gp_ref) = grandparent {
-                            if gp_ref.is_empty() {
-                                break;
-                            }
-                            match resolve_object_by_id(pool, &gp_ref).await {
-                                Ok(Some((gp_uuid, gp_type))) => {
-                                    current_uuid = gp_uuid;
-                                    current_type = gp_type;
-                                    continue;
-                                }
-                                Ok(None) => {
-                                    eprintln!("Grandparent id '{gp_ref}' not found — end of chain");
-                                    break;
-                                }
-                                Err(e) => {
-                                    eprintln!("Grandparent id '{gp_ref}' error: {e}");
-                                    return Err(format!("Failed to resolve continuation '{gp_ref}': {e}"));
-                                }
-                            }
-                        } else {
-                            break;
-                        }
-                    }
-
-                    // Prepend ancestor code in chronological order (oldest first)
-                    chain.reverse();
-                    let mut prefix = String::new();
-                    for ancestor_uuid in &chain {
-                        let ancestor_code =
-                            get_object_source_code(pool, &workspace_path, ancestor_uuid).await?;
-                        if !ancestor_code.trim().is_empty() {
-                            prefix.push_str(&ancestor_code);
-                            prefix.push_str("\n\n");
-                        }
-                    }
-
-                    code = {
-                        let lines: Vec<&str> = code.lines().collect();
-                        let total = lines.len();
-                        let pos = if let Some(n) = before_line {
-                            ((n - 1).max(0) as usize).min(total)
-                        } else if let Some(n) = after_line {
-                            (n as usize).min(total)
-                        } else {
-                            0
-                        };
-
-                        let before_part = if pos > 0 {
-                            lines[..pos].join("\n") + "\n"
-                        } else {
-                            String::new()
-                        };
-                        let after_part = if pos < total {
-                            lines[pos..].join("\n")
-                        } else {
-                            String::new()
-                        };
-
-                        format!(
-                            "{}{}# --- continuation of {} ---\n{}",
-                            before_part, prefix, object_name, after_part
-                        )
-                    };
-                    eprintln!("[DEBUG] prefix ({}) bytes: |{}|", prefix.len(), prefix);
-                    eprintln!("[DEBUG] code after chain = |{}|", code);
-                    eprintln!("Chain walker prepended {} ancestors for continue_of={continue_of}", chain.len());
-                }
-                Ok(None) => {
-                    eprintln!("resolve_object_by_id returned None for continue_of={continue_of}");
-                }
-                Err(e) => {
-                    eprintln!("resolve_object_by_id error for continue_of={continue_of}: {e}");
-                    return Err(format!("Failed to resolve continuation anchor '{continue_of}': {e}"));
-                }
-            }
+            format!("No runner is configured for \"{language}\".")
         }
-    }
+    })?;
 
-    if language.is_empty() || language == "text" {
-        language = detect_language_from_content(&code).unwrap_or_else(|| "python".into());
-    }
+    let working_dir = crate::execution::sandbox::resolve_working_dir(
+        request.working_dir.as_deref(),
+        std::path::Path::new(&workspace_path),
+    )?;
 
-    let runtime_path = PathBuf::from(&request.runtime_path);
-    if !runtime_path.exists() {
-        return Err(format!("Runtime not found at path: {}", request.runtime_path));
-    }
+    let timeout = Duration::from_secs(request.timeout_secs.unwrap_or(DEFAULT_TIMEOUT_SECS).clamp(1, 3600));
 
-    let normalized_lang = language.as_str();
-    let ext = match normalized_lang {
-        "python" | "py" => "py",
-        "javascript" | "js" | "node" => "js",
-        "typescript" | "ts" => "ts",
-        "bash" | "sh" | "zsh" | "shell" => "sh",
-        "ruby" | "rb" => "rb",
-        "go" => "go",
-        "rust" | "rs" => "rs",
-        "c" => "c",
-        "c++" | "cpp" | "cxx" => "cpp",
-        "php" => "php",
-        "perl" | "pl" => "pl",
-        "zig" => "zig",
-        "d" => "d",
-        "nim" => "nim",
-        "crystal" => "cr",
-        _ => "tmp",
-    };
+    // A block naming a session wants state carried between runs, which only a
+    // kernel can do. Without one — or without a kernel installed for the
+    // language — it falls back to the script engine, so a machine with no
+    // Jupyter behaves exactly as it did before.
+    let session_name = request.session_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
 
-    let temp_name = format!(".__exec_tmp_{}.{}", request.object_uuid, ext);
-    let temp_path = PathBuf::from(&workspace_path).join(&temp_name);
-    eprintln!("[execute_block] writing temp file '{}' with code ({} bytes):\n---\n{}\n---", temp_name, code.len(), code);
-    std::fs::write(&temp_path, &code)
-        .map_err(|e| format!("Failed to write temp execution file: {}", e))?;
+    let sink = output_sink(&window, &request.object_uuid);
 
-    let working_dir = request.working_dir.as_deref().unwrap_or(&workspace_path);
-
-    let is_compiled = COMPILED_LANGUAGES.contains(&normalized_lang);
-    let has_runner = RUNNER_LANGUAGES.contains(&normalized_lang);
-
-    let output = if is_compiled {
-        // Two-step: compile then run
-        let binary_name = format!(
-            ".__exec_tmp_{}_bin{}",
-            request.object_uuid,
-            std::env::consts::EXE_SUFFIX
-        );
-        let binary_path = PathBuf::from(&workspace_path).join(&binary_name);
-
-        // Step 1: Compile
-        let compile_result = timeout(
-            Duration::from_secs(EXECUTION_TIMEOUT_SECS),
-            AsyncCommand::new(&runtime_path)
-                .arg(&temp_path)
-                .arg("-o")
-                .arg(&binary_path)
-                .current_dir(&working_dir)
-                .output(),
+    let result = if let Some(session_name) = session_name {
+        match run_on_kernel(
+            &state,
+            &workspace_path,
+            session_name,
+            spec,
+            &code,
+            timeout,
+            sink.clone(),
         )
-        .await;
-
-        let compile_output = match compile_result {
-            Ok(Ok(o)) => o,
-            Ok(Err(e)) => {
-                let _ = std::fs::remove_file(&temp_path);
-                return Err(format!("Compiler process failed: {}", e));
-            }
-            Err(_) => {
-                let _ = std::fs::remove_file(&temp_path);
-                return Err(format!(
-                    "Compilation timed out after {} seconds",
-                    EXECUTION_TIMEOUT_SECS
-                ));
-            }
-        };
-
-        if !compile_output.status.success() {
-            let _ = std::fs::remove_file(&temp_path);
-            let _ = std::fs::remove_file(&binary_path);
-            let stderr = String::from_utf8_lossy(&compile_output.stderr).to_string();
-            return Err(format!("Compilation failed:\n{}", stderr));
-        }
-
-        // Step 2: Run the compiled binary
-        let run_result = timeout(
-            Duration::from_secs(EXECUTION_TIMEOUT_SECS),
-            AsyncCommand::new(&binary_path)
-                .current_dir(&working_dir)
-                .output(),
-        )
-        .await;
-
-        let _ = std::fs::remove_file(&temp_path);
-        let _ = std::fs::remove_file(&binary_path);
-
-        match run_result {
-            Ok(Ok(o)) => o,
-            Ok(Err(e)) => return Err(format!("Execution failed: {}", e)),
-            Err(_) => {
-                return Err(format!(
-                    "Execution timed out after {} seconds",
-                    EXECUTION_TIMEOUT_SECS
-                ));
-            }
-        }
-    } else if has_runner {
-        // Languages with built-in runners (go run, zig run, crystal run)
-        let run_result = timeout(
-            Duration::from_secs(EXECUTION_TIMEOUT_SECS),
-            AsyncCommand::new(&runtime_path)
-                .arg(&temp_path)
-                .current_dir(&working_dir)
-                .output(),
-        )
-        .await;
-
-        let _ = std::fs::remove_file(&temp_path);
-
-        match run_result {
-            Ok(Ok(o)) => o,
-            Ok(Err(e)) => return Err(format!("Runtime process failed: {}", e)),
-            Err(_) => {
-                return Err(format!(
-                    "Execution timed out after {} seconds",
-                    EXECUTION_TIMEOUT_SECS
-                ));
+        .await?
+        {
+            Some(outcome) => ExecutionResult {
+                success: outcome.success,
+                stdout: outcome.stdout,
+                stderr: outcome.stderr,
+                exit_code: if outcome.success { 0 } else { 1 },
+                duration_ms: started.elapsed().as_millis() as u64,
+                truncated: false,
+                outputs: outcome.outputs,
+            },
+            None => {
+                run_on_script_engine(spec, &request, &code, &working_dir, timeout, started, Some(sink))
+                    .await?
             }
         }
     } else {
-        // Interpreted languages (python, node, bash, etc.)
-        let run_result = timeout(
-            Duration::from_secs(EXECUTION_TIMEOUT_SECS),
-            AsyncCommand::new(&runtime_path)
-                .arg(&temp_path)
-                .current_dir(&working_dir)
-                .output(),
-        )
-        .await;
-
-        let _ = std::fs::remove_file(&temp_path);
-
-        match run_result {
-            Ok(Ok(o)) => o,
-            Ok(Err(e)) => return Err(format!("Runtime process failed: {}", e)),
-            Err(_) => {
-                return Err(format!(
-                    "Execution timed out after {} seconds",
-                    EXECUTION_TIMEOUT_SECS
-                ));
-            }
-        }
+        run_on_script_engine(spec, &request, &code, &working_dir, timeout, started, Some(sink)).await?
     };
 
-    let duration_ms = start
-        .elapsed()
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
-    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    persist_outputs(pool, &request.object_uuid, &result).await?;
 
-    let result = ExecutionResult {
-        success: output.status.success(),
-        stdout,
-        stderr,
-        exit_code: output.status.code().unwrap_or(-1),
-        duration_ms,
-    };
+    Ok(result)
+}
 
-    // Cache outputs
-    let now = chrono::Utc::now().to_rfc3339();
-    let output_uuid = uuid::Uuid::new_v4().simple().to_string();
-    let output_hash = {
-        let mut hasher = Sha256::new();
-        hasher.update(result.stdout.as_bytes());
-        hasher.update(result.stderr.as_bytes());
-        format!("{:x}", hasher.finalize())
-    };
+/// Runs a block on the kernel that owns its session, starting one if needed.
+///
+/// Returns `None` when no kernel is installed for the language, which is the
+/// signal to fall back to the script engine.
+async fn run_on_kernel(
+    state: &tauri::State<'_, crate::AppState>,
+    workspace_path: &str,
+    session_name: &str,
+    spec: &'static languages::LanguageSpec,
+    code: &str,
+    timeout: Duration,
+    sink: StreamSink,
+) -> Result<Option<kernel::KernelOutcome>, String> {
+    let key = kernel::session_key(workspace_path, session_name);
 
-    sqlx::query(
-        "INSERT OR REPLACE INTO outputs (uuid, parent_object_uuid, output_type, content_hash, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    let mut kernels = state.kernels.lock().await;
+
+    if kernels.get_mut(&key).is_none() {
+        let Some(kernelspec) = kernel::kernelspec_for(spec).await else {
+            return Ok(None);
+        };
+        kernels.insert(key.clone(), kernel::KernelSession::launch(kernelspec).await?);
+    }
+
+    let session = kernels.get_mut(&key).ok_or("Kernel session vanished")?;
+    session.execute(code, timeout, Some(sink)).await.map(Some)
+}
+
+async fn run_on_script_engine(
+    spec: &'static languages::LanguageSpec,
+    request: &ExecutionRequest,
+    code: &str,
+    working_dir: &std::path::Path,
+    timeout: Duration,
+    started: std::time::Instant,
+    sink: Option<StreamSink>,
+) -> Result<ExecutionResult, String> {
+    let outcome = script::run_script(
+        spec,
+        &PathBuf::from(&request.runtime_path),
+        &request.object_uuid,
+        code,
+        working_dir,
+        timeout,
+        sink,
     )
-    .bind(&output_uuid)
-    .bind(&request.object_uuid)
-    .bind("stdout")
-    .bind(&output_hash)
-    .bind(&result.stdout)
-    .bind(&now)
-    .bind(&now)
-    .execute(pool)
-    .await
-    .map_err(|e| e.to_string())?;
+    .await?;
 
-    if let Ok(json_val) = serde_json::from_str::<serde_json::Value>(&result.stdout) {
-        let json_uuid = uuid::Uuid::new_v4().simple().to_string();
-        let json_hash = {
+    Ok(ExecutionResult {
+        success: outcome.success,
+        stdout: outcome.stdout,
+        stderr: outcome.stderr,
+        exit_code: outcome.exit_code,
+        duration_ms: started.elapsed().as_millis() as u64,
+        truncated: outcome.truncated,
+        outputs: Vec::new(),
+    })
+}
+
+/// Jupyter kernels installed on this machine.
+#[tauri::command]
+pub async fn list_kernels() -> Vec<kernel::KernelInfo> {
+    kernel::discover().await
+}
+
+/// Ends one session's kernel, discarding its state.
+#[tauri::command]
+pub async fn shutdown_kernel(
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+    session: String,
+) -> Result<(), String> {
+    let workspace = current_workspace(&window, &state).await?;
+    let key = kernel::session_key(&workspace, &session);
+
+    let taken = state.kernels.lock().await.take(&key);
+    if let Some(session) = taken {
+        session.shutdown().await;
+    }
+    Ok(())
+}
+
+/// The sessions with a live kernel in this workspace.
+#[tauri::command]
+pub async fn list_kernel_sessions(
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+) -> Result<Vec<String>, String> {
+    let workspace = current_workspace(&window, &state).await?;
+    let prefix = format!("{workspace}\u{0}");
+
+    Ok(state
+        .kernels
+        .lock()
+        .await
+        .keys_for_workspace(&workspace)
+        .into_iter()
+        .map(|key| key.trim_start_matches(&prefix).to_string())
+        .collect())
+}
+
+/// Strips fence attributes that the language word picked up.
+fn sanitise_language(raw: &str) -> String {
+    let cleaned = raw.trim().to_lowercase();
+    if cleaned.contains('=')
+        || cleaned.starts_with("continue")
+        || cleaned.starts_with("anchor")
+        || cleaned.starts_with("title")
+        || cleaned == "text"
+    {
+        return String::new();
+    }
+    cleaned
+}
+
+fn inherited_language(object_type: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(object_type)
+        .ok()
+        .and_then(|v| v.get("language").and_then(|l| l.as_str()).map(sanitise_language))
+        .unwrap_or_default()
+}
+
+/// Records the latest output for a block.
+///
+/// This used to insert a row keyed by a fresh v4 UUID, so `INSERT OR REPLACE`
+/// never replaced anything and the table grew by one or two rows on every run,
+/// forever. A block has one current output; older ones go.
+async fn persist_outputs(
+    pool: &sqlx::SqlitePool,
+    object_uuid: &str,
+    result: &ExecutionResult,
+) -> Result<(), String> {
+    let now = chrono::Utc::now().to_rfc3339();
+
+    sqlx::query("DELETE FROM outputs WHERE parent_object_uuid = ?")
+        .bind(object_uuid)
+        .execute(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let mut rows: Vec<(&str, String)> = vec![("stdout", result.stdout.clone())];
+    if !result.stderr.is_empty() {
+        // stderr was folded into the hash and then thrown away.
+        rows.push(("stderr", result.stderr.clone()));
+    }
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&result.stdout) {
+        if let Ok(pretty) = serde_json::to_string(&json) {
+            rows.push(("json", pretty));
+        }
+    }
+
+    for (kind, content) in rows {
+        let hash = {
             let mut hasher = Sha256::new();
-            hasher.update(result.stdout.as_bytes());
+            hasher.update(content.as_bytes());
             format!("{:x}", hasher.finalize())
         };
+
         sqlx::query(
-            "INSERT OR REPLACE INTO outputs (uuid, parent_object_uuid, output_type, content_hash, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO outputs (uuid, parent_object_uuid, output_type, content_hash, content, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
-        .bind(&json_uuid)
-        .bind(&request.object_uuid)
-        .bind("json")
-        .bind(&json_hash)
-        .bind(serde_json::to_string(&json_val).ok())
+        .bind(uuid::Uuid::new_v4().simple().to_string())
+        .bind(object_uuid)
+        .bind(kind)
+        .bind(&hash)
+        .bind(&content)
         .bind(&now)
         .bind(&now)
         .execute(pool)
@@ -462,7 +466,7 @@ pub async fn execute_block(
         .map_err(|e| e.to_string())?;
     }
 
-    Ok(result)
+    Ok(())
 }
 
 #[tauri::command]
@@ -471,30 +475,28 @@ pub async fn get_outputs(
     state: tauri::State<'_, crate::AppState>,
     object_uuid: String,
 ) -> Result<Vec<OutputQueryResult>, String> {
-    let label = window.label();
     let ws_guard = state.window_workspaces.lock().await;
-    let workspace_path = match ws_guard.get(label) {
-        Some(p) => p,
-        None => return Ok(Vec::new()),
+    let Some(workspace_path) = ws_guard.get(window.label()) else {
+        return Ok(Vec::new());
     };
 
     let db_guard = state.dbs.lock().await;
-    let pool = match db_guard.get(workspace_path) {
-        Some(p) => p,
-        None => return Ok(Vec::new()),
+    let Some(pool) = db_guard.get(workspace_path) else {
+        return Ok(Vec::new());
     };
 
     let rows = sqlx::query(
-        "SELECT uuid, parent_object_uuid, output_type, content_hash, file_path, content, updated_at FROM outputs WHERE parent_object_uuid = ? ORDER BY output_type",
+        "SELECT uuid, parent_object_uuid, output_type, content_hash, file_path, content, updated_at \
+         FROM outputs WHERE parent_object_uuid = ? ORDER BY output_type",
     )
     .bind(&object_uuid)
     .fetch_all(pool)
     .await
     .map_err(|e| e.to_string())?;
 
-    let mut results = Vec::new();
-    for row in rows {
-        results.push(OutputQueryResult {
+    Ok(rows
+        .into_iter()
+        .map(|row| OutputQueryResult {
             uuid: row.get("uuid"),
             parent_object_uuid: row.get("parent_object_uuid"),
             output_type: row.get("output_type"),
@@ -502,102 +504,141 @@ pub async fn get_outputs(
             file_path: row.get("file_path"),
             content: row.get("content"),
             updated_at: row.get("updated_at"),
-        });
-    }
-
-    Ok(results)
+        })
+        .collect())
 }
 
-async fn get_object_source_code(
-    pool: &sqlx::SqlitePool,
-    workspace_path: &str,
-    object_uuid: &str,
-) -> Result<String, String> {
-    let row = sqlx::query(
-        "SELECT document_path, start_line, end_line, object_type FROM objects WHERE uuid = ? LIMIT 1",
-    )
-    .bind(object_uuid)
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| e.to_string())?;
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
 
-    if let Some(row) = row {
-        let doc_path: String = row.get("document_path");
-        let start_line: i32 = row.get("start_line");
-        let end_line: i32 = row.get("end_line");
-        let object_type_str: String = row.get("object_type");
-        eprintln!("[get_object_source_code] uuid={object_uuid} doc={doc_path} lines={start_line}-{end_line} type={}", &object_type_str[..object_type_str.len().min(80)]);
+    #[test]
+    fn fence_attributes_are_not_mistaken_for_a_language() {
+        assert_eq!(sanitise_language("python"), "python");
+        assert_eq!(sanitise_language("  PYTHON "), "python");
+        assert_eq!(sanitise_language("chain=setup"), "");
+        assert_eq!(sanitise_language("continue_of"), "");
+        assert_eq!(sanitise_language("title"), "");
+        assert_eq!(sanitise_language("text"), "");
+        assert_eq!(sanitise_language(""), "");
+    }
 
-        let abs_path = PathBuf::from(workspace_path).join(&doc_path);
-        let content =
-            std::fs::read_to_string(&abs_path)
-                .map_err(|e| format!("Failed to read source file {}: {}", doc_path, e))?;
+    #[test]
+    fn a_chained_block_inherits_its_ancestors_language() {
+        let parent = r#"{"type":"CodeBlock","language":"javascript"}"#;
+        assert_eq!(inherited_language(parent), "javascript");
 
-        let lines: Vec<&str> = content.lines().collect();
-        let start = (start_line as usize - 1).min(lines.len());
-        let end = (end_line as usize).min(lines.len());
+        let attrless = r#"{"type":"CodeBlock","language":"chain=x"}"#;
+        assert_eq!(inherited_language(attrless), "");
 
-        if start < end {
-            let is_code_block = object_type_str.contains("CodeBlock");
-            if is_code_block {
-                if end - start > 2 {
-                    let result = lines[start + 1..end - 1].join("\n");
-                    eprintln!("[get_object_source_code] extracted {} chars (stripped fences)", result.len());
-                    Ok(result)
-                } else {
-                    eprintln!("[get_object_source_code] block too small ({} lines), returning empty", end - start);
-                    Ok("".to_string())
-                }
-            } else {
-                let result = lines[start..end].join("\n");
-                eprintln!("[get_object_source_code] extracted {} chars (non-code block)", result.len());
-                Ok(result)
-            }
-        } else {
-            eprintln!("[get_object_source_code] line offsets out of bounds: start={start} end={end} total_lines={}", lines.len());
-            Err("Line offsets out of bounds".to_string())
+        assert_eq!(inherited_language("not json"), "");
+    }
+
+    /// `outputs.parent_object_uuid` is a foreign key, so a block has to exist
+    /// before its output can.
+    async fn pool_with_blocks(uuids: &[&str]) -> sqlx::SqlitePool {
+        let pool = SqlitePoolOptions::new().connect("sqlite::memory:").await.unwrap();
+        crate::schema::migrate_database(&pool).await.unwrap();
+
+        for uuid in uuids {
+            sqlx::query(
+                "INSERT INTO objects (uuid, object_type, name, document_path, start_line, end_line, start_col, end_col, content_hash, metadata, created_at, updated_at) \
+                 VALUES (?, '{\"type\":\"CodeBlock\",\"language\":\"python\"}', ?, 'a.md', 1, 3, 0, 0, 'h', '{}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            )
+            .bind(uuid)
+            .bind(uuid)
+            .execute(&pool)
+            .await
+            .unwrap();
         }
-    } else {
-        Err("Source block not found in database".to_string())
+
+        pool
     }
-}
 
-async fn resolve_object_by_id(
-    pool: &sqlx::SqlitePool,
-    id_val: &str,
-) -> Result<Option<(String, String)>, String> {
-    // Try UUID lookup
-    let row = sqlx::query("SELECT uuid, object_type FROM objects WHERE uuid = ? LIMIT 1")
-        .bind(id_val)
-        .fetch_optional(pool)
-        .await
-        .map_err(|e| e.to_string())?;
+    fn result(stdout: &str, stderr: &str) -> ExecutionResult {
+        ExecutionResult {
+            success: stderr.is_empty(),
+            stdout: stdout.to_string(),
+            stderr: stderr.to_string(),
+            exit_code: 0,
+            duration_ms: 1,
+            truncated: false,
+            outputs: Vec::new(),
+        }
+    }
 
-    if let Some(r) = row {
-        let uuid: String = r.get("uuid");
-        eprintln!("resolve_object_by_id: found by UUID '{}' → uuid={}", id_val, uuid);
-        Ok(Some((uuid, r.get("object_type"))))
-    } else {
-        // Try id field lookup (CodeBlock's id= attribute)
-        let id_pattern = format!("%\"id\":\"{}\"%", id_val);
-        eprintln!("resolve_object_by_id: UUID not found, trying id LIKE query for '{}'", id_val);
-        let row = sqlx::query(
-            "SELECT uuid, object_type FROM objects \
-             WHERE object_type LIKE ? \
-             ORDER BY updated_at DESC LIMIT 1",
+    async fn output_count(pool: &sqlx::SqlitePool) -> i64 {
+        sqlx::query("SELECT COUNT(*) AS n FROM outputs")
+            .fetch_one(pool)
+            .await
+            .unwrap()
+            .get("n")
+    }
+
+    #[tokio::test]
+    async fn re_running_a_block_replaces_its_output_rather_than_accumulating() {
+        // The regression: the primary key was a fresh UUID per run, so
+        // `INSERT OR REPLACE` never replaced and the table grew forever.
+        let pool = pool_with_blocks(&["block-1"]).await;
+
+        for i in 0..5 {
+            persist_outputs(&pool, "block-1", &result(&format!("run {i}"), "")).await.unwrap();
+        }
+
+        assert_eq!(output_count(&pool).await, 1);
+
+        let stored: String = sqlx::query("SELECT content FROM outputs WHERE parent_object_uuid = ?")
+            .bind("block-1")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+            .get("content");
+        assert_eq!(stored, "run 4");
+    }
+
+    #[tokio::test]
+    async fn stderr_is_kept_rather_than_hashed_and_discarded() {
+        let pool = pool_with_blocks(&["block-1"]).await;
+        persist_outputs(&pool, "block-1", &result("out", "boom")).await.unwrap();
+
+        let kinds: Vec<String> = sqlx::query(
+            "SELECT output_type FROM outputs WHERE parent_object_uuid = ? ORDER BY output_type",
         )
-        .bind(&id_pattern)
-        .fetch_optional(pool)
+        .bind("block-1")
+        .fetch_all(&pool)
         .await
-        .map_err(|e| e.to_string())?;
+        .unwrap()
+        .iter()
+        .map(|r| r.get("output_type"))
+        .collect();
 
-        if let Some(r) = &row {
-            let uuid: String = r.get("uuid");
-            eprintln!("resolve_object_by_id: id found '{}' → uuid={}", id_val, uuid);
-        } else {
-            eprintln!("resolve_object_by_id: id NOT FOUND for '{}' (pattern={})", id_val, id_pattern);
-        }
+        assert_eq!(kinds, vec!["stderr", "stdout"]);
+    }
 
-        Ok(row.map(|r| (r.get("uuid"), r.get("object_type"))))
+    #[tokio::test]
+    async fn json_output_is_recorded_alongside_the_raw_text() {
+        let pool = pool_with_blocks(&["block-1"]).await;
+        persist_outputs(&pool, "block-1", &result(r#"{"a":1}"#, "")).await.unwrap();
+
+        assert_eq!(output_count(&pool).await, 2);
+    }
+
+    #[tokio::test]
+    async fn output_from_one_block_does_not_disturb_another() {
+        let pool = pool_with_blocks(&["block-1", "block-2"]).await;
+        persist_outputs(&pool, "block-1", &result("one", "")).await.unwrap();
+        persist_outputs(&pool, "block-2", &result("two", "")).await.unwrap();
+        persist_outputs(&pool, "block-1", &result("one again", "")).await.unwrap();
+
+        assert_eq!(output_count(&pool).await, 2);
+    }
+
+    #[test]
+    fn the_language_catalog_is_offered_to_the_frontend() {
+        let catalog = list_languages();
+        assert!(catalog.iter().any(|l| l.id == "python"));
+        assert!(catalog.iter().any(|l| l.id == "go" && l.kind == "runner"));
+        assert!(catalog.len() > 25, "expected a broad language table");
     }
 }

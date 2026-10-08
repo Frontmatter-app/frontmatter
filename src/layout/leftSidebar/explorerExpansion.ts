@@ -71,16 +71,3 @@ export function localAncestorKeys(workspacePath: string, filePath: string): stri
   return keys;
 }
 
-/** Ancestor keys for a cloud path, in the same order as `localAncestorKeys`. */
-export function cloudAncestorKeys(cloudPath: string): string[] {
-  const parts = cloudPath.split('/').filter(Boolean);
-  parts.pop();
-
-  const keys = ['cloud:dir:'];
-  let current = '';
-  for (const part of parts) {
-    current = current ? `${current}/${part}` : part;
-    keys.push(`cloud:dir:${current}`);
-  }
-  return keys;
-}

@@ -66,6 +66,44 @@ class Settings(BaseSettings):
     github_client_id: str | None = None
     github_client_secret: str | None = None
 
+    # ── Verification ──────────────────────────────────────────────────────────
+    # A GitHub App, so this server can check for itself whether somebody really
+    # is a collaborator on the repository they claim. Two permissions —
+    # `Metadata: read` and `Members: read` — and no `Contents`, so it cannot
+    # read code or write anything. Entirely separate from the OAuth app above:
+    # two grants, two blast radii.
+    github_app_id: str | None = None
+    # The PEM, either inline (with `\n` escapes, which is what every secret
+    # field expects) or as a path to the file.
+    github_app_private_key: str | None = None
+    github_app_private_key_path: str | None = None
+
+    # The GitLab counterpart, which cannot be an App because GitLab has none.
+    # A **group access token** is the closest thing: scoped to one group and
+    # everything under it, created by a group owner, revocable in one click and
+    # belonging to no human. It needs `read_api` and nothing more — the same
+    # promise the GitHub App keeps by declining `Contents`.
+    gitlab_token: str | None = None
+    # Which instance that token is for. Checked against the room's coordinate,
+    # so a gitlab.com token never answers about a self-hosted project that
+    # happens to share a path — and so a client cannot aim this server's
+    # outbound requests at a host of its choosing by naming one.
+    gitlab_host: str = "gitlab.com"
+
+    # Whether a *private* repository may be collaborated on when nothing can
+    # confirm who has access to it.
+    #
+    # Off by default, and that default is the whole point. Without a verifier a
+    # claim is just a client's word, so anybody with an account here could
+    # assert write access to `acme/secret-handbook` and be handed the live
+    # session — including its contents. A public repository is not exposed this
+    # way, because there is nothing to expose.
+    #
+    # Turn it on for a trusted deployment where everybody with an account is
+    # already entitled to every repository they can name. The startup log says
+    # which state you are in.
+    allow_unverified_private_rooms: bool = False
+
     # ── Storage ───────────────────────────────────────────────────────────────
     database_url: str = "sqlite+aiosqlite:///./data/frontmatter.db"
 

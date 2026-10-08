@@ -19,8 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - uses: actions/setup-node@v4
         with:
@@ -45,8 +43,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Install Tauri system dependencies
         run: |
@@ -66,12 +62,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-
-      # The theme build tests invoke the real zola binary and SKIP THEMSELVES
-      # when it is absent. Without this step CI would report green while never
-      # building a single theme.
-      - name: Fetch bundled Zola
-        run: ./scripts/fetch-zola.sh
 
       - name: Test
         run: npm run test:rust
@@ -148,7 +138,7 @@ jobs:
       - name: Required license files are present
         run: |
           set -e
-          for f in LICENSE NOTICE src-tauri/binaries/LICENSE-zola; do
+          for f in LICENSE NOTICE; do
             test -s "$f" || { echo "::error::missing or empty: $f"; exit 1; }
           done
 
@@ -157,11 +147,3 @@ jobs:
           curl -sSfL https://www.gnu.org/licenses/agpl-3.0.txt -o /tmp/agpl.txt
           diff -q LICENSE /tmp/agpl.txt \
             || { echo "::error::LICENSE differs from the canonical AGPL-3.0 text"; exit 1; }
-
-      # The bundled Zola version is a licensing decision: Zola relicensed from
-      # MIT to EUPL-1.2 after v0.19.2. Catch a bump that skips NOTICE.
-      - name: Bundled Zola version matches NOTICE
-        run: |
-          pinned=$(grep -oE 'ZOLA_VERSION="v[0-9.]+"' scripts/fetch-zola.sh | grep -oE 'v[0-9.]+')
-          grep -q "Zola ${pinned#v}" NOTICE \
-            || { echo "::error::scripts/fetch-zola.sh pins ${pinned} but NOTICE does not mention it. Re-review the license before bumping."; exit 1; }

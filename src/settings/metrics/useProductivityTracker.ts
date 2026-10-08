@@ -42,7 +42,6 @@ const MIN_SAMPLE_CHARS = 40;
 export function useProductivityTracker() {
   const { currentDocumentId } = useWorkspace();
   const { user } = useAuth();
-  const { teamId } = usePlan();
 
   const uid = user?.id || '';
 
@@ -72,7 +71,7 @@ export function useProductivityTracker() {
 
     const minutes = Math.round((focusLastRef.current - start) / 60000);
     if (minutes >= MIN_FOCUS_MINUTES) {
-      recordFocusSession(uid, teamId, minutes).catch(console.error);
+      recordFocusSession(uid, minutes).catch(console.error);
     }
   };
 
@@ -153,7 +152,7 @@ export function useProductivityTracker() {
         lastSync: Date.now(),
       };
 
-      await saveAndSyncMetrics(uid, teamId, updatedData, { dirtyDates });
+      await saveAndSyncMetrics(uid, updatedData, { dirtyDates });
     } catch (e) {
       console.error('Failed to flush metrics burst:', e);
     }
@@ -270,5 +269,5 @@ export function useProductivityTracker() {
       endFocusSession();
       flushBurst().catch(console.error);
     };
-  }, [currentDocumentId, uid, teamId]);
+  }, [currentDocumentId, uid]);
 }

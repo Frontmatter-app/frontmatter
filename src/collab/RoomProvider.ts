@@ -27,8 +27,27 @@ import { getCurrentUser } from '../auth/session';
 import { getCollabSocketUrl } from '../api/serverUrl';
 import { getCollabColors } from '../lib/colors';
 import { useSyncStatusStore } from '../cloud/syncStatusStore';
-import { MSG_ACCESS, encodeGrant } from './roomProtocol';
-import { millisecondsUntilRenewal, type RoomAccess, type RoomGrant } from './roomGrant';
+import {
+  MSG_ACCESS,
+  MSG_ROLE,
+  decodeRole,
+  encodeFlushed,
+  encodeGrant,
+  type RoomRole,
+} from './roomProtocol';
+import {
+  hasExpired,
+  millisecondsUntilRenewal,
+  type RoomAccess,
+  type RoomGrant,
+} from './roomGrant';
+
+/** What an HTTP call against this room needs: which room, and proof of entry. */
+export interface RoomCredentials {
+  roomId: string;
+  token: string;
+  access: RoomAccess;
+}
 
 export interface PresenceData {
   uid: string;
@@ -38,6 +57,19 @@ export interface PresenceData {
   photoURL: string | null;
   cursor: { anchor: any; head: any } | null;
   color: string;
+  /**
+   * The provider handle this peer joined under, when they published one.
+   *
+   * `uid` is the collaboration server's account id, which the repository's
+   * collaborator list has never heard of — it names people by provider handle.
+   * Without this field the two lists cannot be matched at all, so every live
+   * peer would read as somebody the roster does not know.
+   *
+   * Null for a peer whose forge account could not be read. Self-reported and
+   * therefore not evidence of anything: it decides which row somebody is drawn
+   * in, never what they are allowed to do. The server's grant decides that.
+   */
+  login: string | null;
 }
 
 /**
@@ -69,6 +101,10 @@ export interface RoomProviderOptions {
   renew: () => Promise<RoomGrant | null>;
   /** Told whenever the server states what this peer may do. */
   onAccessChange?: (access: RoomAccess | 'none') => void;
+  /** This peer's provider handle, published so the roster can match them. */
+  login?: string | null;
+  /** Told when the server changes who is responsible for committing the room. */
+  onRole?: (role: RoomRole) => void;
 }
 
 export class RoomProvider {
@@ -79,6 +115,16 @@ export class RoomProvider {
   private provider: WebsocketProvider;
   private grant: RoomGrant;
   private renewTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * What the server last said this peer is responsible for.
+   *
+   * Defaults to not being the flusher. A room whose server never says
+   * otherwise — an older server, a connection that dropped before the first
+   * announcement — leaves the automatic flush to nobody, which is the safe
+   * direction: an uncommitted document is recoverable, and two peers racing
+   * into two commits of the same text is the thing this replaced.
+   */
+  private role: RoomRole = { flusher: false };
   private presenceListeners: ((presence: PresenceData[]) => void)[] = [];
   private handleAwarenessChange: () => void;
   private handleStatus: (event: { status: string }) => void;
@@ -122,6 +168,21 @@ export class RoomProvider {
     // access mid-session, this is where the client learns.
     this.provider.messageHandlers[MSG_ACCESS] = () => {};
 
+    // Who is expected to commit this room. Registered for the same reason as
+    // the frame above — an unhandled type is one console error per message —
+    // but unlike that one this is acted on: the answer decides whether the
+    // automatic flush fires here or somewhere else, and it must not be
+    // computed locally. See `Room.announce_roles` for why.
+    this.provider.messageHandlers[MSG_ROLE] = (
+      _encoder: unknown,
+      decoder: { arr: Uint8Array; pos: number },
+    ) => {
+      const role = decodeRole(decoder.arr.subarray(decoder.pos));
+      if (!role) return;
+      this.role = role;
+      this.options.onRole?.(role);
+    };
+
     const user = getCurrentUser();
     this.awareness.setLocalStateField('user', {
       uid: user?.id || null,
@@ -129,6 +190,7 @@ export class RoomProvider {
       email: user?.email || null,
       color: colorForUid(user?.id || 'anonymous'),
       photo: user?.avatar_url || null,
+      login: options.login ?? null,
     });
 
     this.handleAwarenessChange = () => this.emitPresence();
@@ -183,6 +245,45 @@ export class RoomProvider {
   }
 
   /**
+   * What an HTTP request against this room needs.
+   *
+   * The room's assets are fetched over ordinary HTTP rather than through the
+   * socket — bytes do not belong in a CRDT update, and every peer would carry
+   * them in every snapshot — so those requests need the same grant the socket
+   * authenticated with. Exposed here rather than handing out the grant object,
+   * so callers cannot hold a token past its expiry: an expired grant answers
+   * null and the caller falls back to what it has locally.
+   */
+  credentials(): RoomCredentials | null {
+    if (this.destroyed || hasExpired(this.grant)) return null;
+    return { roomId: this.roomId, token: this.grant.token, access: this.grant.access };
+  }
+
+  /** What the server says this peer is responsible for in this room. */
+  currentRole(): RoomRole {
+    return this.role;
+  }
+
+  /**
+   * Tells the room this peer has committed it.
+   *
+   * Without this the server keeps the room marked as owing git a commit, and
+   * offers the job to the next writer who joins — who would then commit
+   * nothing, having nothing to commit, but would have been told they needed to.
+   */
+  reportFlushed(): void {
+    if (this.destroyed) return;
+    const socket = (this.provider as any).ws;
+    if (socket?.readyState !== 1) return;
+    try {
+      socket.send(encodeFlushed());
+    } catch {
+      // The socket went while we were reporting. The room re-offers the job to
+      // the next writer, which is the correct outcome for an unconfirmed flush.
+    }
+  }
+
+  /**
    * Everyone else currently in the document.
    *
    * Exposed as well as broadcast because two callers want it at a moment of
@@ -202,6 +303,7 @@ export class RoomProvider {
         photoURL: state.user.photo ?? null,
         cursor: state.cursor ?? null,
         color: state.user.color || getCollabColors()[0],
+        login: state.user.login ?? null,
       });
     });
     return list;

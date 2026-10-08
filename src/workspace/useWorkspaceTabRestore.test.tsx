@@ -58,11 +58,12 @@ describe('useWorkspaceTabRestore', () => {
     expect(state.active).toBe('b');
   });
 
-  it('admits a cloud document that arrives after the first render', () => {
-    // The restore used to filter saved ids against the local database alone,
-    // so a team member's cloud-only documents were dropped before their
-    // Firestore subscription had delivered them.
-    localStorage.setItem(tabsStorageKey('/w'), JSON.stringify(['local-1', 'cloud-1']));
+  it('admits a document that arrives after the first render', () => {
+    // The restore used to filter saved ids against whatever the document list
+    // held on the first pass, dropping anything the workspace had not finished
+    // loading. It was a Firestore subscription that arrived late; a reconcile
+    // pass over the folder is just as late, so the property still matters.
+    localStorage.setItem(tabsStorageKey('/w'), JSON.stringify(['local-1', 'late-1']));
 
     let state = { tabs: [] as string[], active: null as string | null };
     const view = render(
@@ -74,18 +75,18 @@ describe('useWorkspaceTabRestore', () => {
       view.rerender(
         <Harness
           workspacePath="/w"
-          documents={[doc('local-1'), doc('cloud-1', { is_cloud: true })]}
+          documents={[doc('local-1'), doc('late-1')]}
           onState={next => { state = next; }}
         />,
       );
     });
 
-    expect(state.tabs).toEqual(['local-1', 'cloud-1']);
+    expect(state.tabs).toEqual(['local-1', 'late-1']);
   });
 
   it('clears tabs when the window switches workspace', () => {
     // Stale ids belong to another workspace's database. Left open, the loader
-    // fell back to Firestore and recreated the row in the new workspace.
+    // used to fall back to the cloud and recreate the row in the new workspace.
     localStorage.setItem(tabsStorageKey('/personal'), JSON.stringify(['a']));
 
     let state = { tabs: [] as string[], active: null as string | null };

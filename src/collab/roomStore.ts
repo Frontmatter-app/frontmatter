@@ -18,12 +18,29 @@ export interface RoomMembership {
   roomId: string;
   access: RoomAccess;
   verification: RoomVerification;
+  /** Whether this peer is the one the server expects to commit the room. */
+  isFlusher?: boolean;
+  /**
+   * Whether nobody connected can commit at all.
+   *
+   * Worth surfacing rather than keeping to the commit machinery: a room full of
+   * people with read access is one where everybody's writing is accumulating
+   * with no way to reach the repository, and the only thing that fixes it is a
+   * person noticing.
+   */
+  noWriter?: boolean;
+}
+
+export interface FlushState {
+  isFlusher: boolean;
+  noWriter: boolean;
 }
 
 interface RoomStore {
   rooms: Record<string, RoomMembership>;
   join: (documentId: string, membership: RoomMembership) => void;
   setAccess: (documentId: string, access: RoomAccess) => void;
+  setFlushState: (documentId: string, state: FlushState) => void;
   leave: (documentId: string) => void;
 }
 
@@ -38,6 +55,24 @@ export const useRoomStore = create<RoomStore>((set) => ({
       const existing = state.rooms[documentId];
       if (!existing || existing.access === access) return state;
       return { rooms: { ...state.rooms, [documentId]: { ...existing, access } } };
+    }),
+
+  setFlushState: (documentId, flush) =>
+    set((state) => {
+      const existing = state.rooms[documentId];
+      // Arrives on the socket, which can outpace the join being recorded.
+      // Nothing to attach it to yet, and the server re-announces on the next
+      // change of membership.
+      if (!existing) return state;
+      if (existing.isFlusher === flush.isFlusher && existing.noWriter === flush.noWriter) {
+        return state;
+      }
+      return {
+        rooms: {
+          ...state.rooms,
+          [documentId]: { ...existing, isFlusher: flush.isFlusher, noWriter: flush.noWriter },
+        },
+      };
     }),
 
   leave: (documentId) =>

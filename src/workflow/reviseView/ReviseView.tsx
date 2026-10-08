@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import * as Y from "yjs";
 import { EditorContextMenu } from "../../components/EditorContextMenu";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
-import { useTeamPermissions } from "../../auth/teamPermissions";
+import { useWorkspacePermissions } from "../../auth/useRepoPermissions";
 import { useReviseEditor } from "./useReviseEditor";
 import { useRoomStore } from "../../collab/roomStore";
 import { ReadOnlyNotice, readOnlyReasonFor, type ReadOnlyReason } from "../../collab/ReadOnlyNotice";
@@ -15,7 +15,7 @@ export function ReviseView({
   documentId: string;
 }) {
   const { documents } = useWorkspace();
-  const teamPerms = useTeamPermissions();
+  const perms = useWorkspacePermissions();
   const [readOnlyReason, setReadOnlyReason] = useState<ReadOnlyReason | null>(null);
   const {
     containerRef,
@@ -46,15 +46,17 @@ export function ReviseView({
       return;
     }
     const doc = documents.find((d: any) => d.id === documentId);
-    const filePerms = (doc as any)?.filePermissions;
+    // The file's path, not the old `filePermissions` group list: rules in
+    // `.frontmatter/permissions.toml` match paths, and the team document those
+    // group ids named no longer exists.
     const reason = readOnlyReasonFor({
       roomAccess,
-      canWrite: teamPerms.canReviseFile(filePerms),
+      canWrite: perms.canReviseFile((doc as any)?.file_path),
     });
 
     setReadOnlyReason(reason);
     setEditorReadOnly(reason !== null);
-  }, [documentId, documents, teamPerms, roomAccess, setEditorReadOnly]);
+  }, [documentId, documents, perms, roomAccess, setEditorReadOnly]);
 
   return (
     <div

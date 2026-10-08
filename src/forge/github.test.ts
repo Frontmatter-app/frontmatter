@@ -1,7 +1,78 @@
 import { describe, expect, it } from 'vitest';
-import { decodeBase64, withCoAuthors } from './github';
+import { decodeBase64, fromGitHubRole, parseSsoChallenge, toGitHubRole, withCoAuthors } from './github';
 import { FakeForge } from './fake';
-import { ForgeConflictError } from './types';
+import { ForgeConflictError, ForgeUserNotFoundError, type RepoPermission } from './types';
+
+/**
+ * The permission vocabulary, as a table.
+ *
+ * This is the mapping the plan calls the trap of this phase: GitHub uses three
+ * different sets of words for one concept, and GitLab will use numbers. The
+ * table is the whole point — one leak of `"push"` past this adapter and every
+ * other provider has to start speaking GitHub.
+ */
+describe('permission mapping', () => {
+  it('sends the word GitHub wants when setting a role', () => {
+    const table: Array<[RepoPermission, string]> = [
+      ['read', 'pull'],
+      ['write', 'push'],
+      ['admin', 'admin'],
+    ];
+    for (const [ours, theirs] of table) {
+      expect(toGitHubRole(ours)).toBe(theirs);
+    }
+  });
+
+  it('reads back every role GitHub returns', () => {
+    const table: Array<[string, RepoPermission]> = [
+      ['read', 'read'],
+      ['pull', 'read'],
+      ['triage', 'read'],
+      ['write', 'write'],
+      ['push', 'write'],
+      ['maintain', 'write'],
+      ['admin', 'admin'],
+      ['ADMIN', 'admin'],
+    ];
+    for (const [theirs, ours] of table) {
+      expect(fromGitHubRole(theirs)).toBe(ours);
+    }
+  });
+
+  it('rounds an unknown role down, never up', () => {
+    // A custom organisation role we have never heard of. Guessing upwards
+    // offers somebody controls the API will refuse; guessing downwards only
+    // hides a button they could have used.
+    expect(fromGitHubRole('release-manager')).toBe('read');
+    expect(fromGitHubRole(null)).toBe('read');
+    expect(fromGitHubRole(undefined)).toBe('read');
+  });
+
+  it('round-trips our own vocabulary', () => {
+    for (const permission of ['read', 'write', 'admin'] as RepoPermission[]) {
+      expect(fromGitHubRole(toGitHubRole(permission))).toBe(permission);
+    }
+  });
+});
+
+describe('parseSsoChallenge', () => {
+  it('recovers the organisation and the authorisation URL', () => {
+    const result = parseSsoChallenge(
+      'required; url=https://github.com/orgs/acme/sso?authorization_request=ABC123',
+    );
+    expect(result).toEqual({
+      organization: 'acme',
+      authorizeUrl: 'https://github.com/orgs/acme/sso?authorization_request=ABC123',
+    });
+  });
+
+  it('ignores a header that is not a challenge', () => {
+    // `partial-results` appears on responses that succeeded, and treating it
+    // as a challenge would report an SSO problem where there is none.
+    expect(parseSsoChallenge('partial-results; organizations=1')).toBeNull();
+    expect(parseSsoChallenge(null)).toBeNull();
+  });
+});
 
 describe('withCoAuthors', () => {
   it('leaves a message alone when there are no co-authors', () => {
@@ -164,5 +235,107 @@ describe('FakeForge', () => {
     expect((await forge.listRepos({ search: 'web' })).map((repo) => repo.fullName)).toEqual([
       'acme/website',
     ]);
+  });
+});
+
+describe('FakeForge collaboration', () => {
+  it('creates a repository with a branch already in it', async () => {
+    // The state the port promises never to produce is an empty repository:
+    // no default branch means no ref to read and nothing to seed a room from.
+    const forge = new FakeForge();
+    const repo = await forge.createRepo({ name: 'handbook', private: true });
+
+    expect(repo.fullName).toBe('testuser/handbook');
+    expect(repo.private).toBe(true);
+    expect(await forge.getRef(repo.fullName, repo.defaultBranch)).toBeTruthy();
+  });
+
+  it('makes the creator an administrator, so they can invite', async () => {
+    const forge = new FakeForge();
+    const repo = await forge.createRepo({ name: 'handbook', private: false });
+    expect(repo.permission).toBe('admin');
+  });
+
+  it('refuses a name that already exists', async () => {
+    const forge = new FakeForge();
+    await forge.createRepo({ name: 'handbook', private: false });
+    await expect(forge.createRepo({ name: 'handbook', private: false })).rejects.toThrow(
+      /already exists/,
+    );
+  });
+
+  it('invites somebody who exists', async () => {
+    const forge = new FakeForge({ repo: 'acme/docs' });
+    const outcome = await forge.inviteCollaborator('acme/docs', 'ada', 'write');
+
+    expect(outcome.status).toBe('invited');
+    expect(await forge.listInvitations('acme/docs')).toHaveLength(1);
+  });
+
+  it('refuses an account that does not exist', async () => {
+    // The single likeliest thing to go wrong, and the only one the person can
+    // fix themselves — so it must be its own error, not a generic failure.
+    const forge = new FakeForge({ repo: 'acme/docs' });
+    await expect(
+      forge.inviteCollaborator('acme/docs', 'nobody-at-all', 'write'),
+    ).rejects.toBeInstanceOf(ForgeUserNotFoundError);
+  });
+
+  it('reports somebody who already has access rather than claiming to invite them', async () => {
+    // GitHub answers 204 here, which is a success — reporting it as "invited"
+    // leaves somebody waiting for a mail that was never sent.
+    const forge = new FakeForge({ repo: 'acme/docs' });
+    const outcome = await forge.inviteCollaborator('acme/docs', 'testuser', 'write');
+
+    expect(outcome).toEqual({ status: 'already-collaborator', login: 'testuser' });
+    expect(await forge.listInvitations('acme/docs')).toHaveLength(0);
+  });
+
+  it('does not send a second invitation to the same person', async () => {
+    const forge = new FakeForge({ repo: 'acme/docs' });
+    await forge.inviteCollaborator('acme/docs', 'ada', 'read');
+    await forge.inviteCollaborator('acme/docs', 'ada', 'write');
+
+    const invitations = await forge.listInvitations('acme/docs');
+    expect(invitations).toHaveLength(1);
+    expect(invitations[0].permission).toBe('write');
+  });
+
+  it('moves somebody from invited to having access when they accept', async () => {
+    const forge = new FakeForge({ repo: 'acme/docs' });
+    await forge.inviteCollaborator('acme/docs', 'ada', 'write');
+    forge.acceptInvitation('ada');
+
+    expect(await forge.listInvitations('acme/docs')).toHaveLength(0);
+    expect((await forge.listCollaborators('acme/docs')).map((c) => c.login)).toContain('ada');
+  });
+
+  it('withdraws an invitation', async () => {
+    const forge = new FakeForge({ repo: 'acme/docs' });
+    const outcome = await forge.inviteCollaborator('acme/docs', 'ada', 'write');
+    if (outcome.status !== 'invited') throw new Error('expected an invitation');
+
+    await forge.cancelInvitation('acme/docs', outcome.invitation.id);
+    expect(await forge.listInvitations('acme/docs')).toHaveLength(0);
+  });
+
+  it('removes a collaborator', async () => {
+    const forge = new FakeForge({ repo: 'acme/docs' });
+    await forge.inviteCollaborator('acme/docs', 'ada', 'write');
+    forge.acceptInvitation('ada');
+
+    await forge.removeCollaborator('acme/docs', 'ada');
+    expect((await forge.listCollaborators('acme/docs')).map((c) => c.login)).not.toContain('ada');
+  });
+
+  it('searches accounts by handle and by name', async () => {
+    const forge = new FakeForge({ repo: 'acme/docs' });
+    expect((await forge.searchUsers('ada')).map((u) => u.login)).toEqual(['ada']);
+    expect((await forge.searchUsers('Hopper')).map((u) => u.login)).toEqual(['grace']);
+  });
+
+  it('returns nothing for an empty query rather than everybody', async () => {
+    const forge = new FakeForge({ repo: 'acme/docs' });
+    expect(await forge.searchUsers('   ')).toEqual([]);
   });
 });

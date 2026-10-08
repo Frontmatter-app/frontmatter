@@ -1,0 +1,33 @@
+/** The new-repository modal's body. Layout only; the modal itself is DS. */
+
+.new-repo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+}
+
+.new-repo__toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-3);
+}
+
+.new-repo__toggle-label {
+  font-size: var(--ds-text-base);
+  color: var(--ds-fg);
+  margin: 0;
+}
+
+.new-repo__toggle-hint {
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-leading);
+  color: var(--ds-fg-muted);
+  margin: var(--ds-space-1) 0 0;
+}
+
+.new-repo__error {
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-leading);
+  color: var(--ds-danger);
+  margin: 0;
+}

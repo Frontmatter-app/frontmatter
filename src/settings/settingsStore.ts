@@ -71,7 +71,6 @@ export interface VersionControlSettings {
 
 export interface Settings {
   autoSave: boolean;
-  autoSync: boolean;
   themeType: GitHubThemeId;
   customColors: {
     textColor: string;
@@ -148,7 +147,6 @@ export const DEFAULT_VERSION_CONTROL: VersionControlSettings = {
 
 export const DEFAULT_SETTINGS: Settings = {
   autoSave: true,
-  autoSync: true,
   themeType: "github_light_default",
   customColors: {
     textColor: "#24292f",

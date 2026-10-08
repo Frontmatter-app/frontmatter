@@ -58,14 +58,14 @@ interface RemoteSectionProps {
   remoteExists: boolean; remoteSectionOpen: boolean; setRemoteSectionOpen: (v: boolean) => void;
   addRemoteUrl: string; setAddRemoteUrl: (v: string) => void; addingRemote: boolean; onAddRemote: () => void;
   needsPull: boolean; needsPush: boolean; behindCount: number; aheadCount: number;
-  canPull: boolean; canPush: boolean; isTeamContext: boolean;
+  canPull: boolean; canPush: boolean; isRepoContext: boolean;
   isPulling: boolean; isPushing: boolean; onPull: () => void; onPush: () => void;
 }
 
 export function RemoteSection(props: RemoteSectionProps) {
   const { remoteExists, remoteSectionOpen, setRemoteSectionOpen, addRemoteUrl, setAddRemoteUrl,
     addingRemote, onAddRemote, needsPull, needsPush, behindCount, aheadCount,
-    canPull, canPush, isTeamContext, isPulling, isPushing, onPull, onPush } = props;
+    canPull, canPush, isRepoContext, isPulling, isPushing, onPull, onPush } = props;
   if (remoteExists) {
     if (!needsPull && !needsPush) return null;
     return (
@@ -78,7 +78,7 @@ export function RemoteSection(props: RemoteSectionProps) {
       </div>
     );
   }
-  if (isTeamContext) return null;
+  if (isRepoContext) return null;
   return (
     <div className="flex flex-col">
       <button onClick={() => { setRemoteSectionOpen(!remoteSectionOpen); }}

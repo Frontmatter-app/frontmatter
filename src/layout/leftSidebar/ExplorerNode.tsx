@@ -1,7 +1,7 @@
 import React from 'react';
-import { ChevronDown, ChevronRight, Cloud, Folder, FolderOpen, WifiHigh } from 'lucide-react';
+import { ChevronDown, ChevronRight, Folder, FolderOpen } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import type { ExplorerNode as Node } from './explorerModel';
+import type { ExplorerNode as Node, ExplorerSourceId } from './explorerModel';
 import type { ExplorerSource } from './explorerSource';
 import { useExplorerExpansion } from './explorerExpansion';
 import { getFileIcon } from './fileIcons';
@@ -9,7 +9,7 @@ import { getFileIcon } from './fileIcons';
 export const EXPLORER_DRAG_TYPE = 'application/x-explorer-node';
 
 export interface DragPayload {
-  source: 'local' | 'cloud';
+  source: ExplorerSourceId;
   key: string;
 }
 
@@ -33,10 +33,7 @@ export function ExplorerNode({
 
   const isActive = activeKey === node.key;
   const isOpen = openKeys.has(node.key);
-  const isCloud = node.source === 'cloud';
-  // A node can always be dragged out to the other source; only same-source
-  // rearrangement needs the move capability.
-  const canDrag = !!source.capabilities.move || !!source.transfer;
+  const canDrag = !!source.capabilities.move;
 
   const activate = () => {
     if (node.isDir) toggle(node.key);
@@ -129,9 +126,7 @@ export function ExplorerNode({
                 ? <ChevronDown className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
                 : <ChevronRight className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
               }
-              {isCloud ? (
-                <Cloud className="w-4 h-4 text-blue-400 flex-shrink-0" />
-              ) : isExpanded ? (
+              {isExpanded ? (
                 <FolderOpen className="w-4 h-4 text-amber-500 fill-amber-500/20 flex-shrink-0" />
               ) : (
                 <Folder className="w-4 h-4 text-amber-500 fill-amber-500/20 flex-shrink-0" />
@@ -140,30 +135,16 @@ export function ExplorerNode({
           ) : (
             <>
               <div className="w-3.5 h-3.5 flex-shrink-0" />
-              <div className="relative flex-shrink-0">
-                {isCloud
-                  ? <Cloud className="w-4 h-4 text-blue-500" />
-                  : getFileIcon(node.name)
-                }
-                {node.syncedToCloud && (
-                  <span className="absolute -bottom-1 -right-1.5" title="Synced to cloud">
-                    <Cloud className="w-2.5 h-2.5 text-blue-500" style={{ strokeWidth: 2.5 }} />
-                  </span>
-                )}
-              </div>
+              <div className="relative flex-shrink-0">{getFileIcon(node.name)}</div>
             </>
           )}
 
           <span className={cn(
             'truncate flex-1 text-xs',
-            isActive ? 'text-gray-900 font-semibold' : isCloud ? 'text-blue-600/80' : 'text-gray-700',
+            isActive ? 'text-gray-900 font-semibold' : 'text-gray-700',
           )}>
             {node.name}
           </span>
-
-          {node.offlineEnabled && (
-            <WifiHigh className="w-3 h-3 text-violet-500/70 flex-shrink-0" aria-label="Available offline" />
-          )}
         </div>
 
         {/* An open-but-inactive tab gets a dot so the tree agrees with the tab bar. */}

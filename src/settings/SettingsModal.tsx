@@ -17,7 +17,7 @@ import { GeneralSettings } from './components/sections/GeneralSettings';
 import { EditorSettings } from './components/sections/EditorSettings';
 import { AppearanceSettings } from './components/sections/AppearanceSettings';
 import { ColorSettings } from './components/sections/ColorSettings';
-import { AccountsSection } from './components/sections/AccountsSection';
+import { TeamSyncSection } from './components/sections/TeamSyncSection';
 import { UpdatesSection } from './components/sections/UpdatesSection';
 import { CodeSettings } from './components/sections/CodeSettings';
 import { LivePreviewSettings } from './components/sections/LivePreviewSettings';
@@ -72,7 +72,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
     try {
       const parsed = JSON.parse(val);
       if (typeof parsed === 'object' && parsed !== null) {
-        const requiredKeys = ['autoSave', 'autoSync', 'themeType', 'editorWidth', 'fontFamily', 'fontSize', 'lineHeight'];
+        const requiredKeys = ['autoSave', 'themeType', 'editorWidth', 'fontFamily', 'fontSize', 'lineHeight'];
         const missing = requiredKeys.filter(k => !(k in parsed));
         if (missing.length > 0) { setJsonError(`JSON is missing required settings keys: ${missing.join(', ')}`); return; }
         updateSettings(parsed); setJsonError(null);
@@ -88,7 +88,8 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
       case 'editor': return <EditorSettings {...sectionProps} />;
       case 'appearance': return <AppearanceSettings {...sectionProps} />;
       case 'colors': return <ColorSettings {...sectionProps} />;
-      case 'accounts': return <AccountsSection />;
+      case 'teamSync':
+      case 'accounts': return <TeamSyncSection />;
       case 'preview': return <LivePreviewSettings matches={matches} />;
       case 'code': return <CodeSettings matches={matches} />;
       case 'updates': return <UpdatesSection checkingUpdates={checkingUpdates} updateStatus={updateStatus} onCheckUpdates={() => { setCheckingUpdates(true); setUpdateStatus('idle'); setTimeout(() => { setCheckingUpdates(false); setUpdateStatus(Math.random() > 0.5 ? 'available' : 'none'); }, 1500); }} onUpdateStatusChange={setUpdateStatus} />;

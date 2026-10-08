@@ -3,9 +3,21 @@
 One process. It authenticates users, holds live editing sessions, and writes
 snapshots. That is the whole job.
 
+What it holds, and for how long, stated plainly — because two of these were
+described here as "never" until the features that needed them shipped:
+
+  * **Live document state, in memory and in snapshots.** A room is a Yjs
+    document, and a snapshot is what the next reader loads after a restart. For
+    a private repository that means this server holds the plaintext of files it
+    has no other business knowing. It is deleted when the room is.
+  * **Room assets, temporarily.** An image pasted mid-session reaches the other
+    peers through this server, because committing it first would take seconds
+    and is impossible for a read-only peer. The repository is still the durable
+    copy; these expire (`server/rooms/blobs.py`).
+
 It deliberately does NOT:
-  * store documents — those are files in a git repository
-  * store images — those are committed to the repository too
+  * act as the system of record — the git repository is, and a clone of it is
+    complete on its own
   * hold git credentials — the desktop app commits, using keys in the operating
     system keychain, so a compromised server cannot write to your repositories
   * require any cloud account to run
@@ -26,10 +38,14 @@ from server.auth.forge import router as forge_auth_router
 from server.auth.identity import configured_providers
 from server.auth.refresh_routes import router as refresh_router
 from server.collab.routes import router as collab_router
+from server.rooms import blobs
+from server.rooms.github_verifier import GitHubAppVerifier, load_private_key
+from server.rooms.gitlab_verifier import GitLabTokenVerifier
 from server.rooms.routes import router as rooms_router
+from server.rooms.verify import ChainVerifier, set_repo_verifier
 from server.collab.room import registry
 from server.config import get_settings
-from server.db import create_all
+from server.db import migrate
 from server.schemas import UserCreate, UserRead, UserUpdate
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -54,10 +70,86 @@ async def _evict_idle_rooms() -> None:
             logger.warning("room eviction failed: %s", error)
 
 
+async def _sweep_expired_blobs() -> None:
+    """Deletes room assets past their retention.
+
+    Hourly rather than alongside room eviction: retention is measured in days,
+    so sweeping every thirty seconds would walk the whole blob store 2,880
+    times to delete what one pass would have.
+    """
+    while True:
+        try:
+            await asyncio.sleep(60 * 60)
+            removed = await blobs.prune_expired()
+            if removed:
+                logger.info("swept %d expired room asset(s)", removed)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            logger.warning("blob sweep failed: %s", error)
+
+
+def _install_repo_verifier(settings) -> None:
+    """Chooses the authorities that check claims, and says which they are.
+
+    Logged at startup rather than left to be discovered, because the difference
+    between the states is the difference between "this server knows who may
+    open a document" and "this server is taking everybody's word for it", and
+    nobody should have to read the source to find out which one they deployed.
+
+    A deployment can configure both forges, one, or neither. They compose rather
+    than compete: each verifier declines every coordinate outside its own forge
+    and host, so the chain has at most one opinion per room.
+    """
+    verifiers: list[object] = []
+    configured: list[str] = []
+
+    private_key = load_private_key(
+        settings.github_app_private_key, settings.github_app_private_key_path
+    )
+
+    if settings.github_app_id and private_key:
+        verifiers.append(
+            GitHubAppVerifier(app_id=settings.github_app_id, private_key=private_key)
+        )
+        configured.append(f"GitHub App {settings.github_app_id}")
+    elif settings.github_app_id:
+        # Half-configured is worth shouting about: it looks configured from the
+        # outside and verifies nothing.
+        logger.error(
+            "FM_GITHUB_APP_ID is set but its private key could not be read. "
+            "GitHub verification is OFF."
+        )
+
+    if settings.gitlab_token:
+        verifiers.append(
+            GitLabTokenVerifier(token=settings.gitlab_token, host=settings.gitlab_host)
+        )
+        configured.append(f"GitLab token on {settings.gitlab_host}")
+
+    if verifiers:
+        set_repo_verifier(ChainVerifier(verifiers))  # type: ignore[arg-type]
+        logger.info("repository verification: %s", ", ".join(configured))
+        return
+
+    if settings.allow_unverified_private_rooms:
+        logger.warning(
+            "repository verification: none, and FM_ALLOW_UNVERIFIED_PRIVATE_ROOMS is on. "
+            "Any account on this server can open a shared session for any private "
+            "repository it can name, by claiming access to it. Only appropriate where "
+            "everybody with an account is already trusted with every repository."
+        )
+    else:
+        logger.info(
+            "repository verification: none. Public repositories can be collaborated on; "
+            "private ones cannot, until a GitHub App or a GitLab token is configured."
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     settings = get_settings()
-    await create_all()
+    await migrate()
 
     if settings.secret_key_is_ephemeral:
         logger.warning(
@@ -71,14 +163,20 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         settings.snapshot_store,
         settings.mailer,
     )
+    _install_repo_verifier(settings)
 
-    janitor = asyncio.create_task(_evict_idle_rooms())
+    janitors = [
+        asyncio.create_task(_evict_idle_rooms()),
+        asyncio.create_task(_sweep_expired_blobs()),
+    ]
     try:
         yield
     finally:
-        janitor.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await janitor
+        for janitor in janitors:
+            janitor.cancel()
+        for janitor in janitors:
+            with contextlib.suppress(asyncio.CancelledError):
+                await janitor
         # Flush anything still dirty so a graceful shutdown loses nothing.
         for room_id in list(registry._rooms):  # noqa: SLF001 — shutdown path
             room = registry.get(room_id)

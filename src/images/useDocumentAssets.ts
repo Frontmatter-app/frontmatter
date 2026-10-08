@@ -12,9 +12,10 @@ import type { ImageContext } from './imageTypes';
  * disk lookup — so resolution happens here instead, and the editor is asked to
  * re-render once it has something better to show.
  *
- * Cloud reads are presigned and expire, so this also re-runs when the document
- * changes: a newly pasted image needs authorizing, and a long editing session
- * outlives a signature window.
+ * Re-runs as the document changes, which is what makes a co-author's paste
+ * appear: the reference arrives through the CRDT, this notices a reference it
+ * cannot resolve, and the bytes are fetched from the room. The interval covers
+ * the case where the reference arrived while the sender was still uploading.
  */
 export function useDocumentAssets(
   ydoc: Y.Doc | null,
@@ -23,7 +24,6 @@ export function useDocumentAssets(
 ) {
   const docDir = context?.docDir ?? '';
   const documentId = context?.documentId ?? '';
-  const isCloud = !!context?.isCloud;
 
   useEffect(() => {
     setImageBaseDir(docDir);
@@ -36,7 +36,7 @@ export function useDocumentAssets(
     const run = async () => {
       const refs = extractImageRefs(ydoc.getText('markdown').toString());
       if (refs.length === 0) return;
-      const changed = await prepareAssets(refs, { documentId, isCloud, docDir });
+      const changed = await prepareAssets(refs, { documentId, docDir });
       // Only redraw when something actually resolved, so this cannot loop.
       if (changed && active && view?.dom.isConnected) {
         view.dispatch({ effects: refreshInlinePreviewEffect.of(undefined) });
@@ -64,5 +64,5 @@ export function useDocumentAssets(
       clearInterval(interval);
       ytext.unobserve(observer);
     };
-  }, [ydoc, view, documentId, isCloud, docDir]);
+  }, [ydoc, view, documentId, docDir]);
 }

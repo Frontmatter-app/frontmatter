@@ -1,10 +1,5 @@
 import * as Y from 'yjs';
 import { invoke } from '../filesystem/tauriCommands';
-import { pushCloudDocument, fetchCloudDocument } from '../cloud/cloudDocuments';
-import { useSyncStatusStore } from '../cloud/syncStatusStore';
-import { usePlanStore } from '../billing/PlanProvider';
-import { getCurrentUser } from "../auth/session";
-import { getSettings } from '../settings/settingsStore';
 import { extractDraftNodes } from './draftUtils';
 import { uint8ToBase64, base64ToUint8 } from '../lib/base64';
 
@@ -52,71 +47,12 @@ export async function syncDraftNodesToDb(doc: Y.Doc, documentId: string): Promis
   }
 }
 
-export async function syncToCloud(
-  doc: Y.Doc,
-  documentId: string,
-): Promise<void> {
-  const text = doc.getText('markdown').toString();
-  const draftMsg = doc.getText('draft').toString();
-  const title = (doc.getMap('meta').get('title') as string) || 'Untitled Document';
-  const planState = usePlanStore.getState();
-  const currentUser = getCurrentUser();
-  const isCloudDoc =
-    useSyncStatusStore.getState().cloudDocumentIds.has(documentId) ||
-    planState.activeContext.type === 'team';
-  if (!planState.isAuthor || !currentUser || !isCloudDoc) return;
-
-  useSyncStatusStore.getState().setSyncing();
-  try {
-    await pushCloudDocument(
-      {
-        id: documentId,
-        title,
-        content: JSON.stringify({ markdown: text, draft: draftMsg }),
-        stage: (doc.getMap('meta').get('stage') as any) || 'write',
-        focus_mode: (doc.getMap('meta').get('focus_mode') as boolean) || false,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        word_count: 0,
-        excerpt: undefined,
-        file_created_at: undefined,
-      },
-      currentUser.id,
-      planState.teamId,
-      title,
-    );
-    useSyncStatusStore.getState().setSynced();
-  } catch (err: any) {
-    if (err?.code !== 'permission-denied') {
-      console.error('Cloud sync failed:', err);
-      useSyncStatusStore.getState().setError('Sync failed');
-    }
-  }
-}
-
 export async function loadDocData(documentId: string): Promise<{ data: any; parsed: { markdown: string; draft: string; yjs_state: string; yjs_origin?: string } }> {
-  let data: any;
-  try {
-    data = await invoke('get_document', { id: documentId });
-  } catch (dbErr) {
-    const planState = usePlanStore.getState();
-    if (planState.isAuthor && getCurrentUser()) {
-      const cloudDoc = await fetchCloudDocument(documentId);
-      if (cloudDoc) {
-        await invoke('create_document', {
-          id: documentId,
-          title: cloudDoc.title,
-          content: cloudDoc.content,
-          filePath: undefined,
-        });
-        data = await invoke('get_document', { id: documentId });
-      } else {
-        throw new Error('Document not found in local DB nor Cloud Firestore');
-      }
-    } else {
-      throw dbErr;
-    }
-  }
+  // The workspace database is the only place a document is read from. There
+  // used to be a Firestore fallback here for a document that existed in the
+  // cloud but not on this machine; a document is a file in a repository now, so
+  // "not in the local database" means it is not in this workspace.
+  const data: any = await invoke('get_document', { id: documentId });
 
   let parsed: { markdown: string; draft: string; yjs_state: string; yjs_origin?: string } = {
     markdown: data.content,

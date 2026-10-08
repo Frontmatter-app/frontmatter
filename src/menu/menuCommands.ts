@@ -63,7 +63,7 @@ export const MENU_COMMANDS: Record<string, () => void> = {
   'menu-next-section': () => broadcast('move-section', 1),
 
   // -- Window & Help ------------------------------------------------------
-  'menu-switch-account': () => broadcast('open-account-switcher'),
+  'menu-switch-account': () => useSettingsStore.getState().openSettings('teamSync'),
   'menu-activity-monitor': () => broadcast('open-activity-monitor'),
   'menu-keyboard-shortcuts': () => broadcast('open-keyboard-shortcuts'),
   'menu-check-updates': () => useSettingsStore.getState().openSettings('updates'),
@@ -85,7 +85,6 @@ export const HANDLED_ELSEWHERE: Record<string, string> = {
   'menu-export-file-pdf': 'workspace/useMenuEvents',
   'menu-export-file-html': 'workspace/useMenuEvents',
   'menu-export-file-markdown': 'workspace/useMenuEvents',
-  'menu-export-project': 'workspace/useMenuEvents',
   'menu-settings': 'settings/SettingsModal',
 };
 

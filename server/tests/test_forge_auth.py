@@ -12,16 +12,12 @@ from fastapi.testclient import TestClient
 from server.app import create_app
 from server.auth.identity import FakeIdentity, ForgeProfile, set_identity_provider
 from server.auth.pairing import store
-from server.db import create_all
+from server.tests.conftest import reset_schema
 
 
 @pytest.fixture
 async def client(tmp_path):
-    from server.db import Base, engine
-
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.drop_all)
-    await create_all()
+    await reset_schema()
 
     store.clear()
     set_identity_provider("fake", FakeIdentity())

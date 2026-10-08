@@ -2,10 +2,8 @@ import type { ObjectSearchResult } from '../../types';
 
 export type PickerScope = 'file' | 'folder' | 'workspace';
 
-export interface SearchItem {
-  result: ObjectSearchResult;
-  action: 'ref' | 'exec';
-}
+/** What committing a highlighted result does. */
+export type PickerAction = 'ref' | 'exec';
 
 export interface ReferencePickerState {
   active: boolean;
@@ -13,7 +11,8 @@ export interface ReferencePickerState {
   query: string;
   from: number;
   to: number;
-  allItems: SearchItem[];
-  items: SearchItem[];
+  items: ObjectSearchResult[];
   selectedIndex: number;
+  /** Why the last search failed, so an error is not mistaken for no results. */
+  error: string | null;
 }

@@ -5,6 +5,7 @@ import { reconcileElements, CaptureUpdateAction } from '@excalidraw/excalidraw';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import type { OrderedExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import { ingestImage, resolveImageUrl } from '../images/imageService';
+import { prepareAssets } from '../images/assetResolver';
 import { blobToDataURL } from '../images/imageUtils';
 import type { ImageContext } from '../images/imageTypes';
 
@@ -114,6 +115,38 @@ export function useExcalidrawSync({
   // without colliding with another client that happens to share a clientID.
   const originRef = useRef({ tag: 'excalidraw-local' });
 
+  // Read through a ref because `loadFiles` is created once and would otherwise
+  // capture the context from the first render forever.
+  const imageContextRef = useRef(imageContext);
+  imageContextRef.current = imageContext;
+
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryAttempt = useRef(0);
+
+  /**
+   * Tries again for scene images that were not available yet.
+   *
+   * Backs off, and gives up after a handful of attempts: a reference whose
+   * bytes nobody ever uploaded is not going to appear, and retrying it forever
+   * would keep one request in flight for the life of the session.
+   */
+  const scheduleRetry = (api: ExcalidrawImperativeAPI, doc: Y.Doc) => {
+    if (retryTimer.current || retryAttempt.current >= 5) return;
+    const delay = 1000 * 2 ** retryAttempt.current;
+    retryAttempt.current += 1;
+    retryTimer.current = setTimeout(() => {
+      retryTimer.current = null;
+      void loadFiles.current(api, doc);
+    }, delay);
+  };
+
+  useEffect(
+    () => () => {
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+    },
+    [],
+  );
+
   /** Pulls file references out of the document and hands Excalidraw the bytes. */
   const loadFiles = useRef(async (api: ExcalidrawImperativeAPI, doc: Y.Doc) => {
     const files = doc.getMap<any>(FILES_KEY);
@@ -125,10 +158,28 @@ export function useExcalidrawSync({
     });
     if (pending.length === 0) return;
 
+    const context = imageContextRef.current;
+    let stillMissing = false;
+
     for (const entry of pending) {
+      // What arrives through the CRDT is a reference, and a peer who was not
+      // the one who drew it has nothing behind that reference yet. Resolving it
+      // first is what fetches the bytes from the room; without this the fetch
+      // below asks for a local file that was never on this machine, and the
+      // image stays blank for everybody but its author.
+      if (context?.documentId) {
+        await prepareAssets([entry.assetRef], {
+          documentId: context.documentId,
+          docDir: context.docDir,
+        }).catch(() => false);
+      }
+
       try {
-        const response = await fetch(resolveImageUrl(entry.assetRef));
-        if (!response.ok) continue;
+        const response = await fetch(resolveImageUrl(entry.assetRef, context?.docDir));
+        if (!response.ok) {
+          stillMissing = true;
+          continue;
+        }
         const dataURL = await blobToDataURL(await response.blob());
         // Marked only on success, so a transient failure retries next pass
         // rather than leaving a permanently blank image.
@@ -137,9 +188,16 @@ export function useExcalidrawSync({
           { id: entry.id, dataURL, mimeType: entry.mimeType, created: entry.created ?? Date.now() },
         ]);
       } catch (err) {
+        stillMissing = true;
         console.warn('[excalidraw] Could not load scene image:', err);
       }
     }
+
+    // Nothing else would ever ask again. The files map only changes when
+    // somebody adds a reference, so an image whose bytes had not finished
+    // uploading when its reference arrived would stay blank for the rest of
+    // the session — the exact case of a peer pasting into a live scene.
+    if (stillMissing) scheduleRetry(api, doc);
   });
 
   // Initial hydration.
@@ -260,22 +318,55 @@ export function useExcalidrawSync({
   }, [ydoc, excalidrawAPI, isCollaborating, documentId, imageContext]);
 
   // Orphaned file references.
+  //
+  // This computes "unused" from *this* client's canvas, which is only the same
+  // question as "unused by anybody" when this client's canvas is complete. It
+  // is not, twice over: a peer that has just joined has an empty scene until
+  // hydration finishes, and a peer whose elements have arrived but whose file
+  // references have not is momentarily in the same state. Either one, left to
+  // sweep, deletes the reference another peer added seconds ago — and because
+  // the deletion is a CRDT operation, it deletes it for everyone.
+  //
+  // So: never before this client has drawn something, and never on the first
+  // sighting. An id has to look orphaned on two consecutive passes a minute
+  // apart, which no amount of hydration lag survives.
   useEffect(() => {
     if (!isCollaborating) return;
+
+    const suspected = new Set<string>();
 
     const interval = setInterval(() => {
       const used = usedFileIds(excalidrawAPI);
       const files = ydoc.getMap<any>(FILES_KEY);
+      if (files.size === 0) return;
+
+      // An empty canvas is indistinguishable from an unhydrated one, and the
+      // difference decides whether every file in the scene is garbage.
+      if (used.size === 0) {
+        suspected.clear();
+        return;
+      }
+
       const orphans: string[] = [];
+      const seen = new Set<string>();
       files.forEach((_value, id) => {
-        if (!used.has(id)) orphans.push(id);
+        if (used.has(id)) return;
+        seen.add(id);
+        if (suspected.has(id)) orphans.push(id);
       });
+
+      // Carried to the next pass; anything that became referenced again in the
+      // meantime falls out of the set on its own.
+      suspected.clear();
+      for (const id of seen) suspected.add(id);
+
       if (orphans.length === 0) return;
 
       ydoc.transact(() => {
         for (const id of orphans) {
           files.delete(id);
           syncedFileIds.current.delete(id);
+          suspected.delete(id);
         }
       }, originRef.current);
     }, 30000);

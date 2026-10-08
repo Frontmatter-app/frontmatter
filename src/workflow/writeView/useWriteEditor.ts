@@ -1,21 +1,19 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import * as Y from 'yjs';
 import { createEditor, EditorHandle } from '../../editor/createEditor';
 import { EditorView } from '@codemirror/view';
 import { EditorState, Compartment } from '@codemirror/state';
 import { applyThemeVariablesToDOM } from '../../editor/themes/themeConfig';
 import { useSettingsStore } from '../../settings/settingsStore';
-import { useTeamPermissions } from '../../auth/teamPermissions';
+import { useWorkspacePermissions } from '../../auth/useRepoPermissions';
 import { usePlan } from '../../billing/PlanProvider';
-import { referencePickerExtension, setPickerDocumentPath } from '../../editor/extensions/referencePicker';
 import { formattingKeymap } from '../../editor/formatting/keymap';
 import { setCurrentDocId } from '../../keyboard/useGlobalShortcuts';
 import type { ImageContext } from '../../images/imageTypes';
 import { imageDropExtension } from '../../editor/extensions/imageDrop';
 import { useDocumentAssets } from '../../images/useDocumentAssets';
-import { getContextFromYdoc } from '../../excalidraw/excalidrawService';
+import { getContextFromYdoc } from '../../images/imageContext';
 import { usePlanStore } from '../../billing/PlanProvider';
-import { useSyncStatusStore } from '../../cloud/syncStatusStore';
 import { useRoomStore } from '../../collab/roomStore';
 import { readOnlyReasonFor, type ReadOnlyReason } from '../../collab/ReadOnlyNotice';
 import { getCurrentUser } from "../../auth/session";
@@ -28,14 +26,13 @@ import {
   setImageYdoc,
 } from '../../editor/extensions/inlinePreview/interactions';
 import { useAuth } from '../../auth/AuthProvider';
-import { guardTeamPermission } from '../../auth/permissionGuards';
+import { guardRepoPermission } from '../../auth/permissionGuards';
 import { v4 as uuid } from 'uuid';
 import {
   useAwareness,
   useEditorAppearance,
   useEditorNavigation,
   useFocusModeAttribute,
-  useTransclusionDocument,
   setEditorReadOnly as setEditorReadOnlyOn,
 } from '../../editor/useEditorShell';
 import { AnchorIndex } from '../../yjs/anchorIndex';
@@ -73,8 +70,7 @@ export function useWriteEditor(
   const [editorView, setEditorView] = useState<EditorView | null>(null);
   const { setActiveHeading, setActiveSuggestionId, documents, workspacePath } = useWorkspace();
   const { settings } = useSettingsStore();
-  const teamPerms = useTeamPermissions();
-  const { isTeam, teamId } = usePlan();
+  const perms = useWorkspacePermissions();
   const { user } = useAuth();
   const authorId = user?.display_name || user?.email?.split('@')[0] || 'You';
   const awareness = useAwareness(ydoc, documentId);
@@ -88,23 +84,27 @@ export function useWriteEditor(
    */
   const getImageContext = useCallback((): ImageContext | null => {
     if (!ydoc || !documentId) return null;
-    const plan = usePlanStore.getState();
-    const isCloud =
-      plan.activeContext.type === 'team' ||
-      useSyncStatusStore.getState().cloudDocumentIds.has(documentId);
-    return getContextFromYdoc(ydoc, isCloud, plan.teamId || undefined, getCurrentUser()?.id);
+    return getContextFromYdoc(ydoc, getCurrentUser()?.id);
   }, [ydoc, documentId]);
 
   useFocusModeAttribute(focusMode);
-  useTransclusionDocument(ydoc);
+
+  /**
+   * Where this document sits in the workspace, which is what the reference
+   * picker's scope filter is relative to.
+   */
+  const documentPath = useMemo(() => {
+    if (!documentId) return '';
+    const absPath = documents.find((d: any) => d.id === documentId)?.file_path ?? '';
+    return workspacePath && absPath.startsWith(workspacePath)
+      ? absPath.slice(workspacePath.length).replace(/^\/+/, '')
+      : absPath;
+  }, [documentId, documents, workspacePath]);
 
   useEffect(() => {
     if (!documentId) return;
-    const absPath = documents.find((d: any) => d.id === documentId)?.file_path ?? '';
-    const relPath = workspacePath && absPath.startsWith(workspacePath) ? absPath.slice(workspacePath.length).replace(/^\/+/, '') : absPath;
-    setPickerDocumentPath(relPath);
     setCurrentDocId(documentId);
-  }, [documentId, documents, workspacePath]);
+  }, [documentId]);
 
   // Owns the image base directory, resolves this document's images, and
   // re-renders once it knows where each one actually lives.
@@ -165,9 +165,8 @@ export function useWriteEditor(
       suggestionsExtension(ydoc.getText('markdown'), suggestionManager ?? undefined),
       readOnlyCompartmentRef.current.of(EditorState.readOnly.of(false)),
       spellCheckCompartmentRef.current.of(EditorView.contentAttributes.of({ spellcheck: String(settings.spellCheck ?? true) })),
-      ...referencePickerExtension(),
       formattingKeymap,
-    ], annotationManager ?? undefined);
+    ], annotationManager ?? undefined, { documentPath, mode: 'write' });
     handleRef.current = handle;
     setEditorView(handle.view);
 
@@ -231,7 +230,7 @@ export function useWriteEditor(
       containerRef.current?.removeEventListener('contextmenu', onContext);
       setSelToolbar(null);
     };
-  }, [ydoc, awareness, setActiveHeading, setActiveSuggestionId, documentId]);
+  }, [ydoc, awareness, setActiveHeading, setActiveSuggestionId, documentId, documentPath]);
 
   useEditorNavigation(handleRef);
   useEditorAppearance(handleRef, settings, spellCheckCompartmentRef.current);
@@ -245,21 +244,23 @@ export function useWriteEditor(
   useEffect(() => {
     if (!documentId) { setIsReadOnly(false); setReadOnlyReason(null); return; }
     const doc = documents.find((d: any) => d.id === documentId);
-    const filePerms = (doc as any)?.filePermissions;
 
     // Either source can forbid writing. The room's verdict is the one the
     // server enforces: without it a reviewer types normally and watches the
     // server drop every keystroke, which reads as the app being broken rather
     // than as a permission they do not have.
+    //
+    // The file's path, not the old `filePermissions` group list — rules match
+    // paths now.
     const reason = readOnlyReasonFor({
       roomAccess,
-      canWrite: teamPerms.canWriteFile(filePerms),
+      canWrite: perms.canWriteFile((doc as any)?.file_path),
     });
 
     setIsReadOnly(reason !== null);
     setReadOnlyReason(reason);
     setEditorReadOnlyOn(handleRef.current, readOnlyCompartmentRef.current, reason !== null);
-  }, [documentId, documents, teamPerms, roomAccess]);
+  }, [documentId, documents, perms, roomAccess]);
 
   const setEditorReadOnly = useCallback((ro: boolean) => {
     setEditorReadOnlyOn(handleRef.current, readOnlyCompartmentRef.current, ro);
@@ -276,7 +277,7 @@ export function useWriteEditor(
     const view = handleRef.current?.view;
     const selection = savedSel.current;
     if (!annManager || !view || !selection || !documentId) return;
-    if (!(await guardTeamPermission(isTeam, teamPerms.canWriteFile(), 'add notes'))) return;
+    if (!(await guardRepoPermission(perms.canWriteFile(), 'add notes'))) return;
 
     const ytext = ydoc.getText('markdown');
     const start = Y.createRelativePositionFromTypeIndex(ytext, selection.from, -1);
@@ -290,12 +291,12 @@ export function useWriteEditor(
       view.state.doc.sliceString(selection.from, selection.to),
       noteText,
     );
-  }, [annManager, ydoc, documentId, authorId, isTeam, teamPerms]);
+  }, [annManager, ydoc, documentId, authorId, perms]);
 
   return {
     containerRef, handleRef, focusMode, isReadOnly, readOnlyReason, contextMenuPos, hasSelection,
     savedSel, readOnlyCompartmentRef, spellCheckCompartmentRef, setEditorReadOnly,
-    teamPerms, settings, setContextMenuPos, setHasSelection, selToolbar, setSelToolbar,
+    perms, settings, setContextMenuPos, setHasSelection, selToolbar, setSelToolbar,
     handleAddNote,
   };
 }

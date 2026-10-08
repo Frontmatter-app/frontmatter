@@ -3,13 +3,14 @@ import { ChevronDown, ChevronRight, AlertCircle } from 'lucide-react';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
 import { useGitStore } from '../../git/gitStore';
 import { useGitStatus } from '../../git/useGitStatus';
-import { useTeamPermissions } from '../../auth/teamPermissions';
+import { useWorkspacePermissions } from '../../auth/useRepoPermissions';
 import { useSettingsStore } from '../../settings/settingsStore';
 import { initRepo, stageFiles, unstageFiles, commitChanges, pushChanges, pullChanges,
   getCurrentBranch, hasRemote, getGitBranches, checkoutBranch, createBranch, addRemote, getRemoteUrl } from '../../git/gitCommands';
 import { showAlertDialog } from '../../lib/tauriDialog';
 import { BranchSection, RemoteSection, ChangesSection } from './gitPanelSections';
 import { CommitDocumentSection } from '../../forge/CommitDocumentSection';
+import { CollaboratorsPanel } from '../../forge/CollaboratorsPanel';
 import type * as Y from 'yjs';
 
 export function GitPanel({ ydoc = null }: { ydoc?: Y.Doc | null }) {
@@ -31,9 +32,9 @@ export function GitPanel({ ydoc = null }: { ydoc?: Y.Doc | null }) {
   const { settings } = useSettingsStore();
   const vc = settings.versionControl;
   const { refresh, checkRemote } = useGitStatus(workspacePath, currentDoc?.file_path || null);
-  const teamPerms = useTeamPermissions();
-  const isTeamOwner = teamPerms.isTeamOwner;
-  const isTeamContext = teamPerms.isTeamContext;
+  const perms = useWorkspacePermissions();
+  const isAdmin = perms.isAdmin;
+  const isRepoContext = perms.isRepoContext;
 
   const [gitOpen, setGitOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(true);
@@ -50,11 +51,11 @@ export function GitPanel({ ydoc = null }: { ydoc?: Y.Doc | null }) {
   const [commitAction, setCommitAction] = useState<'commit' | 'commit_push'>('commit');
   const [commitDropdownOpen, setCommitDropdownOpen] = useState(false);
 
-  const canInit   = !isTeamContext || isTeamOwner || teamPerms.gitInit;
-  const canCommit = !isTeamContext || isTeamOwner || teamPerms.gitCommit;
-  const canPush   = !isTeamContext || isTeamOwner || teamPerms.gitPush;
-  const canPull   = !isTeamContext || isTeamOwner || teamPerms.gitPull;
-  const canBranch = !isTeamContext || isTeamOwner || teamPerms.gitBranch;
+  const canInit   = !isRepoContext || isAdmin || perms.gitInit;
+  const canCommit = !isRepoContext || isAdmin || perms.gitCommit;
+  const canPush   = !isRepoContext || isAdmin || perms.gitPush;
+  const canPull   = !isRepoContext || isAdmin || perms.gitPull;
+  const canBranch = !isRepoContext || isAdmin || perms.gitBranch;
 
   const loadGitInfo = useCallback(async () => {
     if (store.repoStatus !== 'repo' || !workspacePath) return;
@@ -177,7 +178,7 @@ export function GitPanel({ ydoc = null }: { ydoc?: Y.Doc | null }) {
   }
 
   if (store.repoStatus === 'not-repo') {
-    if (isTeamContext && !isTeamOwner && !canInit) return null;
+    if (isRepoContext && !isAdmin && !canInit) return null;
     return (
       <div className="border-t border-gray-200/80 pt-4 mt-4 flex-shrink-0">
         <button
@@ -228,7 +229,7 @@ export function GitPanel({ ydoc = null }: { ydoc?: Y.Doc | null }) {
             </div>
           )}
           <BranchSection {...{ branchSectionOpen, setBranchSectionOpen, currentBranch, branches, canBranch, newBranchName, setNewBranchName, onSwitchBranch: handleSwitchBranch, onCreateBranch: handleCreateBranch }} />
-          <RemoteSection {...{ remoteExists, remoteSectionOpen, setRemoteSectionOpen, addRemoteUrl, setAddRemoteUrl, addingRemote, onAddRemote: handleAddRemote, needsPull, needsPush, behindCount, aheadCount, canPull, canPush, isTeamContext, isPulling: store.isPulling, isPushing: store.isPushing, onPull: pull, onPush: push }} />
+          <RemoteSection {...{ remoteExists, remoteSectionOpen, setRemoteSectionOpen, addRemoteUrl, setAddRemoteUrl, addingRemote, onAddRemote: handleAddRemote, needsPull, needsPush, behindCount, aheadCount, canPull, canPush, isRepoContext, isPulling: store.isPulling, isPushing: store.isPushing, onPull: pull, onPush: push }} />
           <ChangesSection {...{ changesOpen, setChangesOpen, staged, unstaged, hasChanges, hasStaged, canCommit, commitMessage, setCommitMessage, commitAction, setCommitAction, commitDropdownOpen, setCommitDropdownOpen, isCommitting: store.isCommitting, isPushing: store.isPushing, onStageAll: stageAll, onUnstageAll: unstageAll, onStageFile: stageFile, onUnstageFile: unstageFile, onCommit: handleCommitAction }} />
           {canCommit && (
             <CommitDocumentSection
@@ -239,6 +240,15 @@ export function GitPanel({ ydoc = null }: { ydoc?: Y.Doc | null }) {
               active={gitOpen}
             />
           )}
+          {/* Not gated on a local permission: who is on the document is worth
+              seeing whether or not this person may change it, and the panel
+              gates its own owner affordances on the repository's own answer. */}
+          <CollaboratorsPanel
+            workspacePath={workspacePath}
+            documentId={currentDocumentId}
+            filePath={currentDoc?.file_path}
+            active={gitOpen}
+          />
         </div>
       )}
     </div>

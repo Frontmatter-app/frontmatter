@@ -55,14 +55,13 @@ export function analyzeDocumentHealth(doc: DocumentMeta, now: Date = new Date())
     inclusive.length +
     stats.veryHardSentences;
 
-  // An empty `content` means one of two different things: a document that is
-  // genuinely blank, or a cloud document whose body has not been fetched into
-  // this workspace. Only the second should fall back to the stored count —
-  // `parsed.wordCount || doc.word_count` treated them alike, so a blank page
-  // reported however many words it used to have, and the roll-up then scored
-  // it as a real document with no defects in it.
-  const hasText = content.trim().length > 0;
-  const words = hasText ? parsed.wordCount : doc.is_cloud ? doc.word_count || 0 : 0;
+  // An empty `content` is a blank document, and scores as one. There used to be
+  // a second case — a cloud document whose body had not been fetched into this
+  // workspace, which fell back to the stored `word_count` — and conflating the
+  // two made a blank page report however many words it used to have. Every
+  // document is a file in this workspace now, so its content is either there or
+  // the document is genuinely empty.
+  const words = content.trim().length > 0 ? parsed.wordCount : 0;
 
   return {
     id: doc.id,

@@ -161,16 +161,26 @@ export async function ingestImage(
 
     useImageStore.getState().updateProgress(uploadId, 70);
 
-    if (context.isCloud) {
-      await uploadAsset(bytes, contentType, context.documentId, digest);
+    // Offered to the room whether or not there is one — with no room this
+    // answers `no-room` immediately, which is the ordinary single-player case
+    // rather than a failure. The copy that lasts is the one committed with the
+    // document; this is what lets everybody else see it in the meantime.
+    const delivery = await uploadAsset(bytes, context.documentId, digest);
+    if (delivery === 'failed') {
+      // Worth a line in the log and nothing louder. The image is on disk, the
+      // reference is in the document, and the commit will carry it — what was
+      // lost is co-authors seeing it before then.
+      console.warn(
+        `[assets] ${fileName} could not be sent to the room; co-authors will see it after the next commit.`,
+      );
     }
 
-    if (!context.docDir && !context.isCloud) {
+    if (!context.docDir && delivery !== 'delivered') {
       throw new Error('This document has nowhere to keep images yet; save it first.');
     }
 
     useImageStore.getState().updateProgress(uploadId, 100);
-    return { url: reference, localPath, isExternal: false, isCloud: !!context.isCloud, digest };
+    return { url: reference, localPath, isExternal: false, digest, delivery };
   } finally {
     useImageStore.getState().removeUpload(uploadId);
   }
@@ -192,7 +202,7 @@ export async function importToAssets(
   context: ImageContext,
 ): Promise<ImageResult> {
   if (sourceUrl.includes(`${IMGS_DIR}/`)) {
-    return { url: sourceUrl, isExternal: false, isCloud: !!context.isCloud };
+    return { url: sourceUrl, isExternal: false };
   }
 
   const { resolveImageUrl } = await import('./assetResolver');

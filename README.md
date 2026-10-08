@@ -120,9 +120,13 @@ services**. It is one process you can put on a VM:
   OIDC provider (Keycloak, Authentik, Zitadel, Okta) if you prefer.
 - **Storage** is SQLite by default — one file — with Postgres available when you
   outgrow it. Snapshots go to a local volume.
-- **Your documents never live here.** They are files in your git repository. The
-  server holds live editing state and nothing else. It never receives your git
-  credentials: commits are made by the app, from your machine.
+- **Your repository is the system of record.** Documents are files in it, and a
+  clone is complete on its own. While people are editing a document *together*,
+  the server holds that document's live state and — briefly — images pasted into
+  the session, so they reach everyone before the next commit. It never receives
+  your git credentials: commits are made by the app, from your machine. See
+  [SELF_HOSTING.md](SELF_HOSTING.md#what-this-server-holds-and-what-it-never-has)
+  for exactly what is held and for how long.
 
 See [SELF_HOSTING.md](SELF_HOSTING.md) for deployment, identity, and storage
 options.

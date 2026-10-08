@@ -1,10 +1,6 @@
 import React from 'react';
-import {
-  Cloud, CloudOff, Edit2, ExternalLink, FolderOpen, FolderPlus,
-  Plus, Shield, Trash2, UserPlus, WifiHigh, WifiOff,
-} from 'lucide-react';
+import { Edit2, ExternalLink, FolderOpen, FolderPlus, Plus, Trash2 } from 'lucide-react';
 import { SidebarContextMenu, type ContextMenuEntry } from '../../components/SidebarContextMenu';
-import { FilePermissionsModal } from '../../components/FilePermissionsModal';
 import { showPromptDialog } from '../../lib/tauriDialog';
 import type { ExplorerNode } from './explorerModel';
 import type { ExplorerSource } from './explorerSource';
@@ -20,8 +16,6 @@ export interface ExplorerContextTarget {
 interface ContextMenuActionsProps {
   target: ExplorerContextTarget | null;
   onClose: () => void;
-  /** The other source, when a cross-source action ("Add to team") applies. */
-  transferSource?: ExplorerSource;
 }
 
 const icon = (color: string) => ({ width: 14, height: 14, opacity: 0.75, color });
@@ -33,8 +27,7 @@ const icon = (color: string) => ({ width: 14, height: 14, opacity: 0.75, color }
  * call site — which is how "Delete" ended up permanently hidden for cloud
  * folders and "Rename" ended up offered on nodes that refused it.
  */
-export function ContextMenuActions({ target, onClose, transferSource }: ContextMenuActionsProps) {
-  const [permissionsFor, setPermissionsFor] = React.useState<{ docId: string; title: string } | null>(null);
+export function ContextMenuActions({ target, onClose }: ContextMenuActionsProps) {
   const expand = useExplorerExpansion(state => state.expand);
 
   const items = React.useMemo<ContextMenuEntry[]>(() => {
@@ -102,63 +95,6 @@ export function ContextMenuActions({ target, onClose, transferSource }: ContextM
       });
     }
 
-    entries.push({ id: 'divider-cloud', divider: true });
-
-    // Cross-source actions read from the *other* source, which owns the
-    // conversion and the permission that gates it.
-    if (transferSource?.transfer && !node.isDir) {
-      const alreadyThere = node.source === 'local' && node.syncedToCloud;
-      if (!alreadyThere) {
-        entries.push({
-          id: 'transfer',
-          label: transferSource.transfer.label,
-          icon: node.source === 'local'
-            ? <UserPlus style={icon('var(--editor-warning, #f97316)')} />
-            : <Cloud style={icon('var(--editor-info, #3b82f6)')} />,
-          onSelect: () => { void transferSource.transfer!.accept(node, null); },
-        });
-      }
-    }
-
-    const isCloudBacked = node.source === 'cloud' || !!node.syncedToCloud;
-    if (!node.isDir && isCloudBacked) {
-      const cloudSource = node.source === 'cloud' ? source : transferSource;
-      if (cloudSource?.unsync) {
-        entries.push({
-          id: 'unsync',
-          label: 'Remove Cloud Sync',
-          icon: <CloudOff style={icon('var(--editor-muted, #6b7280)')} />,
-          muted: true,
-          onSelect: () => { void cloudSource.unsync!(node); },
-        });
-      }
-      if (cloudSource?.setOffline && cloudSource.capabilities.offlineToggle) {
-        entries.push(node.offlineEnabled ? {
-          id: 'offline-off',
-          label: 'Remove Offline Access',
-          icon: <WifiOff style={icon('var(--editor-muted, #6b7280)')} />,
-          muted: true,
-          onSelect: () => { void cloudSource.setOffline!(node, false); },
-        } : {
-          id: 'offline-on',
-          label: 'Make Available Offline',
-          icon: <WifiHigh style={icon('var(--editor-accent, #8b5cf6)')} />,
-          onSelect: () => { void cloudSource.setOffline!(node, true); },
-        });
-      }
-    }
-
-    if (caps.managePermissions && !node.isDir && node.docId) {
-      entries.push({ id: 'divider-perms', divider: true });
-      entries.push({
-        id: 'permissions',
-        label: 'Manage Permissions',
-        icon: <Shield style={icon('var(--editor-accent, #a855f7)')} />,
-        accent: 'var(--editor-accent, #a855f7)',
-        onSelect: () => setPermissionsFor({ docId: node.docId!, title: node.name }),
-      });
-    }
-
     const canDelete = node.isDir ? caps.deleteFolder : caps.deleteFile;
     if (canDelete) {
       entries.push({ id: 'divider-delete', divider: true });
@@ -172,24 +108,13 @@ export function ContextMenuActions({ target, onClose, transferSource }: ContextM
     }
 
     return entries;
-  }, [target, transferSource, expand]);
+  }, [target, expand]);
 
   return (
-    <>
-      <SidebarContextMenu
-        position={target ? { x: target.x, y: target.y } : null}
-        items={items}
-        onClose={onClose}
-      />
-
-      {permissionsFor && (
-        <FilePermissionsModal
-          docId={permissionsFor.docId}
-          docTitle={permissionsFor.title}
-          isOpen={true}
-          onClose={() => setPermissionsFor(null)}
-        />
-      )}
-    </>
+    <SidebarContextMenu
+      position={target ? { x: target.x, y: target.y } : null}
+      items={items}
+      onClose={onClose}
+    />
   );
 }

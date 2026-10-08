@@ -4,20 +4,22 @@ import { invoke } from "../filesystem/tauriCommands";
 import { diff_match_patch } from "diff-match-patch";
 import { create } from "zustand";
 import { getSettings } from "../settings/settingsStore";
-import { usePlanStore } from "../billing/PlanProvider";
 import { getCurrentUser } from "../auth/session";
 import { useSyncStatusStore } from "../cloud/syncStatusStore";
 import { Awareness } from "y-protocols/awareness";
-import { RoomProvider } from "../collab/RoomProvider";
+import { RoomProvider, type PresenceData } from "../collab/RoomProvider";
 import { buildClaim, type RoomCoordinate } from "../collab/roomClaim";
 import { useRoomStore } from "../collab/roomStore";
+import type { RoomRole } from "../collab/roomProtocol";
 import { getCollabSocketUrl } from "../api/serverUrl";
 import { requestGrant, type RoomGrant } from "../collab/roomGrant";
 import { ROOM_SEED_ORIGIN, deterministicSeed, seedIfEmpty } from "./roomSeed";
 import { reconcileIntoDocument } from "./gitReconcile";
 import { generateDraftFromMarkdown } from "./draftUtils";
-import { saveToLocalDb, syncDraftNodesToDb, syncToCloud, loadDocData, applyDocData, buildDocSavePayload } from "./documentSync";
+import { saveToLocalDb, syncDraftNodesToDb, loadDocData, applyDocData, buildDocSavePayload } from "./documentSync";
 import { sweepLocalAssets } from "../images/assetGc";
+import { assetsForCommit, documentAssetSource, drawingsForCommit } from "../images/assetsForCommit";
+import type { FileChange } from "../forge/types";
 import { GitBackedDocument, type CommitOutcome, type GitDocumentTarget } from "./gitBackedDocument";
 import type { ForgePort } from "../forge/ports";
 import { automaticCommitMessage, shouldCommit } from "../forge/commitPolicy";
@@ -68,6 +70,9 @@ export class DocumentRegistry {
   private pendingReleases = new Map<string, number>();
   /** Documents bound to a file in a repository, by document id. */
   private gitDocs = new Map<string, GitBackedDocument>();
+  private gitForges = new Map<string, ForgePort>();
+  /** Everyone seen in each document's room this session, keyed by their uid. */
+  private contributors = new Map<string, Map<string, { name: string; email: string }>>();
   /** Attachments in flight, so a re-render cannot start a second one. */
   private attaching = new Map<string, Promise<GitBackedDocument | null>>();
   /** When each document last changed, for the idle commit policy. */
@@ -221,19 +226,13 @@ export class DocumentRegistry {
         const isDirty = useDirtyDocsStore.getState().dirtyDocs.has(documentId);
         if (!isDirty) return;
 
-        const { autoSave, autoSync } = getSettings();
+        const { autoSave } = getSettings();
         if (autoSave) {
           this.lastSavedContent.set(documentId, text);
           try {
             await saveToLocalDb(doc, documentId);
             await syncDraftNodesToDb(doc, documentId);
           } catch (e) { console.error("Autosave failed:", e); }
-        }
-        // Only for documents with no CRDT channel. Pushing the whole `content`
-        // blob alongside the sync server would be two writers with no version
-        // check racing the same field — the blob would clobber merged text.
-        if (autoSync && !this.providers.has(documentId)) {
-          await syncToCloud(doc, documentId);
         }
         useDirtyDocsStore.getState().setDirty(documentId, false);
 
@@ -295,17 +294,37 @@ export class DocumentRegistry {
     // Everything is unregistered up front. The last commit below is asynchronous
     // and the document can be reopened while it runs; leaving these in place
     // would hand the reopened document the entry that is on its way out.
-    this.docs.delete(documentId);
     const lastChangeAt = this.lastChangeAt.get(documentId) ?? 0;
-    this.lastChangeAt.delete(documentId);
     const git = this.gitDocs.get(documentId);
+
+    // Captured before anything is deleted. This is the closing document's last
+    // chance to carry its images: the gatherer reads `file_path` from the entry
+    // and the forge from the binding, and both are about to be removed.
+    const extraChanges = git ? this.assetGatherer(documentId, git) : undefined;
+
+    this.docs.delete(documentId);
+    this.lastChangeAt.delete(documentId);
     this.gitDocs.delete(documentId);
+    this.gitForges.delete(documentId);
 
     const provider = this.providers.get(documentId);
-    // Read before the socket closes, since this is who was in the room.
+    // The accumulated set, so a commit fired by the room emptying still credits
+    // the people who were in it. Read before the map is cleared below.
     const coAuthors = git ? this.coAuthorsFor(documentId) : [];
-    const peersRemaining = provider?.peers().length ?? 0;
+    // Who commits is the server's decision, not a count taken here.
+    //
+    // This used to be `provider.peers().length`, read from this peer's own
+    // awareness snapshot as it left. Two people closing the document together
+    // each saw an empty room and each committed; somebody holding only `read`
+    // saw an empty room and failed silently at the forge. The server tracks
+    // write access and disconnection order, so it elects — before the last
+    // writer leaves, while there is still someone to tell.
+    //
+    // With no room at all there is nothing to elect between: this machine is
+    // the only writer there is, and the local answer is the right one.
+    const peersRemaining = provider ? (provider.currentRole().flusher ? 0 : 1) : 0;
     if (provider) { provider.destroy(); this.providers.delete(documentId); }
+    this.contributors.delete(documentId);
     useRoomStore.getState().leave(documentId);
 
     // The awareness outlives the provider but not the document: the editor
@@ -338,6 +357,11 @@ export class DocumentRegistry {
       peersRemaining,
       idleMs: Date.now() - lastChangeAt,
       coAuthors,
+      extraChanges,
+      // Nothing to report to: this peer's socket is already going. The server
+      // marks the room as owing a flush when its last writer leaves, and a
+      // commit that succeeded here simply means the next joiner finds nothing
+      // to do — which is the harmless direction.
     }).finally(dispose);
   }
 
@@ -404,6 +428,10 @@ export class DocumentRegistry {
       // Storing the binding now would leak it past teardown.
       if (!this.docs.has(documentId)) return null;
       this.gitDocs.set(documentId, document);
+      // Kept alongside the binding because committing needs it for more than
+      // the write itself: gathering a commit's images asks the branch what it
+      // already holds, and `GitBackedDocument` keeps its forge private.
+      this.gitForges.set(documentId, forge);
       return document;
     })();
 
@@ -456,6 +484,10 @@ export class DocumentRegistry {
       this.adoptSharedIdentity(documentId);
 
       const provider = new RoomProvider(grant, entry.doc, entry.awareness, {
+        // Already read to build the claim, so publishing it costs nothing —
+        // and without it the collaborators panel cannot tell which live peer
+        // is which name on the repository.
+        login: claim.login,
         renew: async () => {
           const fresh = await buildClaim(forge, coordinate, { refresh: true });
           return fresh ? requestGrant(coordinate, fresh) : null;
@@ -471,9 +503,16 @@ export class DocumentRegistry {
           }
           useRoomStore.getState().setAccess(documentId, access);
         },
+        onRole: (role) => this.handleRole(documentId, role),
       });
 
       this.providers.set(documentId, provider);
+
+      // Attribution is a fact about the session, so it is recorded as people
+      // arrive rather than read off at commit time — by which point, for the
+      // commit that matters most, they have all left.
+      provider.onPresence((peers) => this.recordContributors(documentId, peers));
+
       useRoomStore.getState().join(documentId, {
         roomId: grant.roomId,
         access: grant.access,
@@ -545,7 +584,11 @@ export class DocumentRegistry {
     if (!git) {
       return { status: 'failed', error: new Error('This document is not bound to a repository.') };
     }
-    const work = git.commit({ message, coAuthors: this.coAuthorsFor(documentId) });
+    const work = git.commit({
+      message,
+      coAuthors: this.coAuthorsFor(documentId),
+      extraChanges: this.assetGatherer(documentId, git),
+    });
     this.committing.set(documentId, work.catch(() => undefined));
     try {
       return await work;
@@ -557,20 +600,151 @@ export class DocumentRegistry {
   }
 
   /**
-   * Everyone else in the document, as commit trailers.
+   * Builds the "and these images too" step of a commit.
+   *
+   * Returned as a closure, and built *before* teardown starts, because the
+   * final commit of a closing document runs after its entry has been removed
+   * from the registry — by then there is no `file_path` left to look up and no
+   * forge to ask. Capturing them here is what lets the last commit of a session
+   * carry the pictures in it.
+   *
+   * Undefined when there is nothing to gather with, which the commit path reads
+   * as "just the markdown".
+   */
+  private assetGatherer(
+    documentId: string,
+    git: GitBackedDocument,
+  ): ((finalText: string) => Promise<FileChange[]>) | undefined {
+    const forge = this.gitForges.get(documentId);
+    if (!forge) return undefined;
+
+    const filePath = this.docs.get(documentId)?.doc.getMap('meta').get('file_path') as
+      | string
+      | undefined;
+    const docDir = filePath?.includes('/')
+      ? filePath.slice(0, filePath.lastIndexOf('/'))
+      : undefined;
+
+    const source = documentAssetSource({ documentId, docDir });
+    const { repo, branch, path } = git.target;
+
+    return async (finalText: string) => {
+      // Images and drawing sources are gathered together because they belong
+      // in the same commit: a rendered drawing without its `.excalidraw` is a
+      // picture nobody can edit again, and the source without the rendering is
+      // a document that does not display for anyone lacking Excalidraw.
+      const [images, drawings] = await Promise.all([
+        assetsForCommit({ forge, repo, branch, documentPath: path, markdown: finalText, source }),
+        drawingsForCommit({ forge, repo, branch, documentPath: path, documentDir: docDir }),
+      ]);
+      return [...images, ...drawings];
+    };
+  }
+
+  /**
+   * Everyone who was in the document this session, as commit trailers.
    *
    * A collaborative session produces one commit containing several people's
    * writing, and attributing it solely to whoever pressed the button would be a
    * quiet lie about who wrote what. Peers who have hidden their address are
    * dropped rather than given a fabricated one.
+   *
+   * **Accumulated, not sampled.** This used to read the peers currently
+   * connected, which made the trailers empty in the one case that most needed
+   * them: the default policy commits when the room empties, and the room
+   * emptying is precisely the moment when nobody else is connected. Every
+   * automatic commit of a shared session was therefore attributed to one
+   * person. Who contributed is a fact about the session, not about the instant
+   * the commit happens to fire, so it is recorded as people arrive.
    */
   private coAuthorsFor(documentId: string): Array<{ name: string; email: string }> {
-    const provider = this.providers.get(documentId);
-    if (!provider) return [];
-    return provider
-      .peers()
-      .filter((peer) => !!peer.email)
-      .map((peer) => ({ name: peer.displayName || peer.email!, email: peer.email! }));
+    return [...(this.contributors.get(documentId)?.values() ?? [])];
+  }
+
+  /**
+   * Acts on the server's statement of who is responsible for this room.
+   *
+   * Two of the three things it carries are acted on immediately. Inheriting a
+   * pending flush means somebody left without committing, and the work is
+   * sitting in the room right now — waiting until this peer also leaves would
+   * be waiting for the same failure to happen again. And the contributors are
+   * merged in because a peer who joins *after* everyone else has left has no
+   * local record of them at all; the server's list is the only source.
+   */
+  private handleRole(documentId: string, role: RoomRole): void {
+    if (role.contributors?.length) {
+      // Keyed by address rather than by uid: these come from the server's own
+      // record and carry no client id, and the address is what makes two
+      // sightings of one person one contributor.
+      this.recordContributors(
+        documentId,
+        role.contributors.map((person) => ({
+          uid: `forge:${person.email.toLowerCase()}`,
+          displayName: person.name,
+          email: person.email,
+        })),
+      );
+    }
+
+    useRoomStore.getState().setFlushState(documentId, {
+      isFlusher: role.flusher,
+      noWriter: role.noWriter === true,
+    });
+
+    if (role.flusher && role.pending) {
+      void this.flushInherited(documentId);
+    }
+  }
+
+  /**
+   * Commits a room somebody else left without committing.
+   *
+   * Subject to the same policy as any other automatic commit — a person who
+   * turned automatic commits off does not want one because a co-author closed
+   * their laptop — and reported back either way, so the room stops offering the
+   * job to everyone who joins.
+   */
+  private async flushInherited(documentId: string): Promise<void> {
+    const git = this.gitDocs.get(documentId);
+    const entry = this.docs.get(documentId);
+    if (!git || !entry || this.committing.has(documentId)) return;
+
+    const work = this.commitIfPolicyAllows({
+      git,
+      doc: entry.doc,
+      reason: 'empty',
+      // Nobody else is going to do it: that is what inheriting means.
+      peersRemaining: 0,
+      idleMs: Date.now() - (this.lastChangeAt.get(documentId) ?? 0),
+      coAuthors: this.coAuthorsFor(documentId),
+      extraChanges: this.assetGatherer(documentId, git),
+      onFlushed: () => this.providers.get(documentId)?.reportFlushed(),
+    });
+
+    this.committing.set(documentId, work.catch(() => undefined));
+    try {
+      await work;
+    } finally {
+      this.committing.delete(documentId);
+    }
+  }
+
+  /** Notes a peer as a contributor to this session. Idempotent per person. */
+  private recordContributors(
+    documentId: string,
+    peers: Array<Pick<PresenceData, 'uid' | 'displayName' | 'email'>>,
+  ): void {
+    let seen = this.contributors.get(documentId);
+    for (const peer of peers) {
+      // No address means no trailer. Git needs one, and inventing it would
+      // attribute the work to somebody who does not exist.
+      if (!peer.email) continue;
+      if (!seen) {
+        seen = new Map();
+        this.contributors.set(documentId, seen);
+      }
+      seen.set(peer.uid, { name: peer.displayName || peer.email, email: peer.email });
+    }
   }
 
   /**
@@ -617,6 +791,8 @@ export class DocumentRegistry {
       peersRemaining: (this.providers.get(documentId)?.peers().length ?? 0) + 1,
       idleMs: Date.now() - (this.lastChangeAt.get(documentId) ?? 0),
       coAuthors: this.coAuthorsFor(documentId),
+      extraChanges: this.assetGatherer(documentId, git),
+      onFlushed: () => this.providers.get(documentId)?.reportFlushed(),
     });
   }
 
@@ -635,8 +811,11 @@ export class DocumentRegistry {
     peersRemaining: number;
     idleMs: number;
     coAuthors: Array<{ name: string; email: string }>;
+    extraChanges?: (finalText: string) => Promise<FileChange[]>;
+    /** Tells the room the debt is settled, so it stops offering the job on. */
+    onFlushed?: () => void;
   }): Promise<void> {
-    const { git, doc, reason, peersRemaining, idleMs, coAuthors } = args;
+    const { git, doc, reason, peersRemaining, idleMs, coAuthors, extraChanges } = args;
 
     const allowed = shouldCommit(getSettings().versionControl?.commitPolicy ?? 'explicit', {
       requestedByUser: false,
@@ -650,10 +829,16 @@ export class DocumentRegistry {
       const outcome = await git.commit({
         message: automaticCommitMessage(git.target.path, reason),
         coAuthors,
+        extraChanges,
       });
       if (outcome.status === 'failed') {
+        // Left owed on purpose. The room keeps offering the job to the next
+        // writer who joins, which is the only thing that can still rescue work
+        // this peer was unable to commit.
         console.error('[registry] Automatic commit failed:', outcome.error);
+        return;
       }
+      args.onFlushed?.();
     } catch (e) {
       console.error('[registry] Automatic commit failed:', e);
     }
@@ -669,7 +854,6 @@ export class DocumentRegistry {
       this.lastSavedContent.set(documentId, text);
       await saveToLocalDb(doc, documentId);
       await syncDraftNodesToDb(doc, documentId);
-      await syncToCloud(doc, documentId);
       useDirtyDocsStore.getState().setDirty(documentId, false);
     } catch (e) {
       console.error("Failed to manually save document:", e);

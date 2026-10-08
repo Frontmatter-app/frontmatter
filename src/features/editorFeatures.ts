@@ -6,6 +6,7 @@ import { inlinePreviewPlugin } from '../editor/extensions/inlinePreview';
 import { inlinePreviewTheme } from '../editor/themes/frontmatter';
 import { focusModeExtension } from '../editor/extensions/focusMode';
 import { annotationsExtension } from '../editor/extensions/annotationsExtension';
+import { referencesExtension } from '../editor/extensions/referencesExtension';
 import type { AnnotationManager } from '../yjs/annotations';
 import type { FeatureContext, FeatureModule } from './types';
 
@@ -16,6 +17,10 @@ export interface EditorFeatureContext extends FeatureContext {
   ytext: Y.Text;
   awareness: unknown;
   annotationManager?: AnnotationManager;
+  /** Workspace-relative path of the open document. */
+  documentPath?: string;
+  /** Which workflow the editor is mounted in. */
+  mode?: 'write' | 'revise';
 }
 
 type EditorFeature = FeatureModule<EditorFeatureContext>;
@@ -55,6 +60,25 @@ export const editorFeatures: EditorFeature[] = [
     selfTest: () => {
       if (typeof annotationsExtension !== 'function') {
         throw new Error('annotations extension is not a factory');
+      }
+    },
+  },
+  {
+    id: 'references',
+    name: 'References',
+    // Deliberately no `requires`. The manifest gate asserts that removing any
+    // single feature leaves nothing skipped, so a dependency between two
+    // entries would fail it — which is why transclusion rendering moved here
+    // out of `inline-preview` rather than being depended upon.
+    editor: (ctx) =>
+      referencesExtension({
+        docPath: ctx.documentPath ?? '',
+        ydoc: ctx.ytext.doc,
+        picker: ctx.mode !== 'revise',
+      }),
+    selfTest: () => {
+      if (typeof referencesExtension !== 'function') {
+        throw new Error('references extension is not a factory');
       }
     },
   },

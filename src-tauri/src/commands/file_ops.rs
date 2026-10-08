@@ -53,8 +53,6 @@ pub async fn open_or_import_file(
         return Ok(DocumentMeta {
             id, title, content: updated_content, stage,
             file_path: Some(file_path), focus_mode: focus_mode != 0,
-            cloud_id: None, cloud_synced: false, cloud_path: None,
-            offline_enabled: false, last_cloud_sync: None,
             created_at, updated_at: now,
             word_count: 0, excerpt: None, file_created_at: None,
         });
@@ -78,8 +76,7 @@ pub async fn open_or_import_file(
 
     Ok(DocumentMeta {
         id, title, content, stage, file_path: Some(file_path),
-        focus_mode: false, cloud_id: None, cloud_synced: false,
-        cloud_path: None, offline_enabled: false, last_cloud_sync: None,
+        focus_mode: false,
         created_at: now.clone(), updated_at: now,
         word_count: 0, excerpt: None, file_created_at: None,
     })

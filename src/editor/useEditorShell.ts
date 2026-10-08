@@ -6,7 +6,6 @@ import { Compartment, EditorState } from '@codemirror/state';
 import { registry } from '../yjs/DocumentRegistry';
 import { createFontTheme } from './themes/themeConfig';
 import { refreshInlinePreviewEffect } from './extensions/inlinePreview/settingsRefresh';
-import { setTransclusionYdoc } from './extensions/transclusionRenderer';
 import type { EditorHandle } from './createEditor';
 
 /**
@@ -152,22 +151,6 @@ export function useEditorAppearance(
   useEffect(() => {
     handleRef.current?.view.dispatch({ effects: refreshInlinePreviewEffect.of() });
   }, [handleRef, livePreview]);
-}
-
-/**
- * Points the transclusion renderer at the open document.
- *
- * Nothing called `setTransclusionYdoc`, so the shared `transclusion_hashes`
- * map was always empty: every reference fell back to its SQLite hash, the
- * per-reference round trip was never skipped, and a hash one peer resolved was
- * never shared with the others. The fallbacks meant this failed quietly rather
- * than visibly, which is why it went unnoticed.
- */
-export function useTransclusionDocument(ydoc: Y.Doc | null): void {
-  useEffect(() => {
-    setTransclusionYdoc(ydoc);
-    return () => setTransclusionYdoc(null);
-  }, [ydoc]);
 }
 
 /** Mirrors focus mode onto the body, which is where the CSS hangs off it. */

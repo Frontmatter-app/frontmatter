@@ -36,19 +36,18 @@ pub async fn open_account_window(
     app: tauri::AppHandle,
     account_uid: String,
     account_token: Option<String>,
-    workspace_context_json: String,
     saved_accounts_json: Option<String>,
 ) -> Result<(), String> {
-    let default_path = crate::commands::workspace::default_local_folder_for_context_json(Some(&workspace_context_json))?;
+    let default_path = crate::commands::workspace::default_local_folder()?;
     let label = format!("account_{}", uuid::Uuid::new_v4().simple());
 
     let _pool = crate::window_ops::init_workspace_db(&default_path, &label, &app).await?;
     crate::watcher::start_workspace_watcher(app.clone(), default_path);
 
-    let mut params = vec![
-        format!("account_uid={}", url_encode(&account_uid)),
-        format!("workspace_context={}", url_encode(&workspace_context_json)),
-    ];
+    // The `workspace_context` parameter went with the team workspaces it chose
+    // between. It was read once, in `PlanProvider`, to seed a context that has
+    // only ever had one possible value.
+    let mut params = vec![format!("account_uid={}", url_encode(&account_uid))];
     if let Some(token) = account_token { params.push(format!("account_token={}", url_encode(&token))); }
     if let Some(accounts) = saved_accounts_json { params.push(format!("saved_accounts={}", url_encode(&accounts))); }
     let url = format!("index.html?{}", params.join("&"));

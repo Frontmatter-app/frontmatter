@@ -1,0 +1,162 @@
+/**
+ * The collaborators panel.
+ *
+ * Built on the design tokens, like the commit section beside it, and carrying
+ * its own rule above for the same reason: it sits inside the older
+ * Tailwind-styled git panel, and without the separator it reads as a
+ * continuation of whatever section precedes it.
+ */
+
+.collaborators {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  padding-top: var(--ds-space-3);
+  margin-top: var(--ds-space-1);
+  border-top: 1px solid var(--ds-border-soft);
+}
+
+.collaborators__title {
+  font-size: var(--ds-text-xs);
+  font-weight: 700;
+  letter-spacing: var(--ds-tracking-eyebrow);
+  text-transform: uppercase;
+  color: var(--ds-fg-meta);
+  margin: 0;
+}
+
+.collaborators__hint {
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-leading);
+  color: var(--ds-fg-muted);
+  margin: 0;
+}
+
+.collaborators__hint--error {
+  color: var(--ds-danger);
+}
+
+.collaborators__repo {
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  color: var(--ds-fg);
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collaborators__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+}
+
+.collaborators__group-title {
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  letter-spacing: var(--ds-tracking-label);
+  color: var(--ds-fg-meta);
+  margin: var(--ds-space-1) 0 0;
+}
+
+.collaborators__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+}
+
+.collaborators__person {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  font-size: var(--ds-text-sm);
+  color: var(--ds-fg);
+  min-width: 0;
+}
+
+/* Carries the peer's own cursor colour, so the row and the caret in the text
+   are recognisably the same person. Falls back to a neutral for somebody who
+   is on the roster but not in the document. */
+.collaborators__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-fg-meta);
+}
+
+.collaborators__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collaborators__meta {
+  color: var(--ds-fg-meta);
+}
+
+.collaborators__badge {
+  flex: none;
+  font-size: var(--ds-text-xs);
+  color: var(--ds-fg-meta);
+  background: var(--ds-surface-sunken);
+  border-radius: var(--ds-radius-pill);
+  padding: 1px var(--ds-space-2);
+  white-space: nowrap;
+}
+
+.collaborators__badge--warn {
+  color: var(--ds-warning);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ds-warning);
+}
+
+.collaborators__invite {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  padding-top: var(--ds-space-2);
+}
+
+.collaborators__invite-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+.collaborators__invite-row .ds-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.collaborators__suggestions {
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.collaborators__notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-1);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-leading);
+  color: var(--ds-fg-muted);
+  background: var(--ds-surface-sunken);
+  border-radius: var(--ds-radius-md);
+  padding: var(--ds-space-2);
+}
+
+.collaborators__notice p {
+  margin: 0;
+}
+
+.collaborators__notice--error {
+  color: var(--ds-danger);
+}

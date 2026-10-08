@@ -1,9 +1,9 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '../filesystem/tauriCommands';
 import { useAuth } from '../auth/AuthProvider';
 import { usePlan } from '../billing/PlanProvider';
-import { useTeamPermissions } from '../auth/teamPermissions';
+import { useWorkspacePermissions } from '../auth/useRepoPermissions';
 import { useWorkspaceDocuments } from './useWorkspaceDocuments';
 import { useWorkspaceInit } from './useWorkspaceInit';
 import { useWorkspaceTabRestore } from './useWorkspaceTabRestore';
@@ -20,9 +20,12 @@ const WorkspaceContext = createContext<WorkspaceContextType>({} as WorkspaceCont
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const { isAuthor, teamId, activeContext, isTeamOwner, teamDoc } = usePlan();
-  const teamPerms = useTeamPermissions();
-  const isTeamContext = activeContext.type === 'team';
+  const { isAuthor } = usePlan();
+  const perms = useWorkspacePermissions();
+  // "Is this workspace a repository somebody else could also be in" — the
+  // question every one of these call sites was really asking. It used to come
+  // from a workspace context that could only ever say "personal".
+  const isRepoContext = perms.isRepoContext;
 
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [currentDocumentId, setCurrentDocumentId] = useState<string | null>(null);
@@ -35,42 +38,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [activeSuggestionId, setActiveSuggestionId] = useState<string | null>(null);
   const [showHidden, setShowHidden] = useState(false);
 
-  const {
-    localDocuments, setLocalDocuments, cloudDocuments, cloudFolders, documents,
-  } = useWorkspaceDocuments({ user, isAuthor, teamId, isTeamOwner, teamDoc, activeContext });
-
-  /**
-   * Closes the previous user's cloud documents when the account changes.
-   *
-   * This used to read `cloudDocuments` at the moment the id changed — but the
-   * subscription has already reset it to `[]` by then, so the filter matched
-   * nothing and the outgoing user's documents stayed open, with their content
-   * still cached locally. Tracking the ids in a ref means the set is the one
-   * that was live *before* the switch.
-   */
-  const prevUserIdRef = useRef<string | null>(null);
-  const cloudIdsRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    if (cloudDocuments.length > 0) {
-      cloudIdsRef.current = new Set(cloudDocuments.map(d => d.id));
-    }
-  }, [cloudDocuments]);
-
-  useEffect(() => {
-    const nextUserId = user?.id || null;
-    if (prevUserIdRef.current === nextUserId) return;
-
-    const previousUserId = prevUserIdRef.current;
-    prevUserIdRef.current = nextUserId;
-    if (previousUserId === null) return;
-
-    const staleIds = cloudIdsRef.current;
-    cloudIdsRef.current = new Set();
-    if (staleIds.size === 0) return;
-
-    setOpenTabs(prevTabs => prevTabs.filter(id => !staleIds.has(id)));
-    setCurrentDocumentId(prev => (prev && staleIds.has(prev) ? null : prev));
-  }, [user?.id]);
+  const { documents, setDocuments } = useWorkspaceDocuments();
 
   const fetchDocs = useCallback(async () => {
     try {
@@ -78,12 +46,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         // `stage` is TEXT in SQLite, so Rust hands it back as a plain string.
         // Narrowing to the Stage union is an assertion this boundary owns.
         const data = (await invoke('get_documents')) as DocumentMeta[];
-        setLocalDocuments(data || []);
+        setDocuments(data || []);
         return data || [];
       }
     } catch { /* ignore */ }
     return [];
-  }, [workspacePath, setLocalDocuments]);
+  }, [workspacePath, setDocuments]);
 
   const refreshDirectoryTree = useCallback(async () => {
     try {
@@ -130,14 +98,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return () => { if (unlisten) unlisten(); };
   }, [fetchDocs, refreshDirectoryTree]);
 
-  useWorkspaceInit({ activeContext, setWorkspacePath, setIsInitializing, fetchDocs, openDocument });
+  useWorkspaceInit({ setWorkspacePath, setIsInitializing, fetchDocs, openDocument });
 
   useWorkspaceTabRestore({
     workspacePath, documents, setOpenTabs, setCurrentDocumentId,
     refreshDocuments: fetchDocs, refreshDirectoryTree,
   });
 
-  useWorkspacePersistence({ workspacePath, openTabs, currentDocumentId, activeContext });
+  useWorkspacePersistence({ workspacePath, openTabs, currentDocumentId });
 
   useFileChangeListener(workspacePath);
   useManualSave(currentDocumentId);
@@ -153,8 +121,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   });
 
   const ops = useWorkspaceOperations(
-    { user, isAuthor, isTeamContext, teamPerms, teamId, workspacePath, currentDocumentId, documents, openTabs },
-    { setWorkspacePath, setLocalDocuments, fetchDocs, refreshDirectoryTree, openDocument, closeDocument },
+    { user, isAuthor, isRepoContext, perms, workspacePath, currentDocumentId, documents, openTabs },
+    { setWorkspacePath, setDocuments, fetchDocs, refreshDirectoryTree, openDocument, closeDocument },
   );
 
   const overlay = useMenuEvents({
@@ -166,7 +134,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   // Built inline this object was fresh on every render, so all nine consumers
   // re-rendered whenever any single piece of workspace state changed.
   const value = useShallowMemo<WorkspaceContextType>({
-    documents, cloudFolders, openTabs, currentDocumentId, workspacePath,
+    documents, openTabs, currentDocumentId, workspacePath,
     isInitializing, directoryTree, refreshDirectoryTree, refreshDocuments: fetchDocs,
     openWorkspace: ops.handleOpenWorkspace,
     openDocument, closeDocument, createDocument: ops.handleCreateDocument,
@@ -174,8 +142,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     openFileFromPath: ops.handleOpenFileFromPath, createFileInWorkspace: ops.handleCreateFileInWorkspace,
     createFolderInWorkspace: ops.handleCreateFolderInWorkspace,
     deleteFileOrFolderFromWorkspace: ops.handleDeleteFileOrFolder,
-    syncToCloud: ops.handleSyncToCloud, unsyncFromCloud: ops.handleUnsyncFromCloud,
-    setOfflineEnabled: ops.handleSetOfflineEnabled,
     activeHeading, setActiveHeading, activeVersionId, setActiveVersionId,
     activeAnnotationId, setActiveAnnotationId, activeSuggestionId, setActiveSuggestionId,
     showHidden, toggleShowHidden,

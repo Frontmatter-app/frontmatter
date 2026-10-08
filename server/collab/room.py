@@ -25,6 +25,7 @@ predecessor:
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from typing import Any
@@ -33,7 +34,9 @@ from pycrdt import Doc, Text
 
 from server.collab.protocol import (
     encode_awareness,
+    encode_role,
     encode_sync_update,
+    read_awareness_state,
 )
 from server.config import get_settings
 from server.ports.snapshots import get_snapshot_store
@@ -53,8 +56,21 @@ class Room:
         self.room_id = room_id
         self.doc = Doc()
         self.connections: set[Any] = set()
+        # Connections that may write. Tracked separately from `connections`
+        # because the question "who could commit this" has a different answer
+        # from "who is here", and a room full of readers has nobody to elect.
+        self.writers: set[Any] = set()
         # clientId -> (encoded awareness payload, monotonic last-seen)
         self.awareness: dict[int, tuple[bytes, float]] = {}
+        # clientId -> {"name", "email"}, accumulated and never pruned.
+        #
+        # Deliberately not read off `awareness`, which has a TTL and is emptied
+        # by people leaving — the moment a flush actually happens. Attribution
+        # is a fact about the session, so it is recorded as people arrive.
+        self.contributors: dict[int, dict[str, str]] = {}
+        # Set when the last writer leaves without saying they committed, so the
+        # next writer to arrive can be told the room still owes git a commit.
+        self.flush_pending = False
         self.lock = asyncio.Lock()
         self.dirty = False
         self.bootstrapped = False
@@ -72,6 +88,11 @@ class Room:
         fills it. Content arrives as ordinary sync updates — clients seed
         deterministically, so several of them doing it at once converge on one
         copy rather than several.
+
+        `bootstrapped` records only whether a snapshot was found, for the
+        eviction and persistence tests. It is no longer a guard against double
+        seeding: determinism replaced that, and the server-side seeding it
+        guarded was removed with it.
         """
         payload = await get_snapshot_store().load(snapshot_key(self.room_id))
         if payload:
@@ -85,33 +106,58 @@ class Room:
                 logger.error("room %s: snapshot unusable, starting empty: %s", self.room_id, error)
         self.bootstrapped = False
 
-    def seed_if_empty(self, markdown: str, draft: str = "") -> bool:
-        """Seeds a brand-new room from client-supplied text. Returns whether it did.
-
-        Guarded by `bootstrapped` so that the second client to arrive with the
-        same file cannot append a duplicate copy. Once a room has any content
-        this is a no-op for the rest of its life.
-        """
-        if self.bootstrapped:
-            return False
-        self.bootstrapped = True
-        if not markdown and not draft:
-            return False
-        if markdown:
-            # Bound to a name first: `doc.get(...) += x` is not valid Python,
-            # and pycrdt's shared types apply the insert through __iadd__.
-            markdown_text = self.doc.get("markdown", type=Text)
-            markdown_text += markdown
-        if draft:
-            draft_text = self.doc.get("draft", type=Text)
-            draft_text += draft
-        self.dirty = True
-        return True
-
     # ── presence ─────────────────────────────────────────────────────────────
 
     def record_awareness(self, client_id: int, payload: bytes) -> None:
         self.awareness[client_id] = (payload, time.monotonic())
+        self._record_contributor(payload)
+
+    def _record_contributor(self, payload: bytes) -> None:
+        """Notes who this peer is, for crediting the commit later.
+
+        Best-effort by construction: the state is a client-supplied JSON blob
+        and anything unreadable is skipped. A missing address is skipped too —
+        git needs one for a trailer, and inventing it would attribute somebody
+        else's writing to an account that does not exist.
+        """
+        parsed = read_awareness_state(payload)
+        if parsed is None:
+            return
+        client_id, raw = parsed
+
+        try:
+            state = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return
+        if not isinstance(state, dict):
+            # `null` is how y-protocols says a peer has gone. Nothing to record,
+            # and certainly not a reason to forget they were here.
+            return
+
+        user = state.get("user")
+        if not isinstance(user, dict):
+            return
+
+        email = user.get("email")
+        name = user.get("name")
+        if not isinstance(email, str) or not email:
+            return
+
+        self.contributors[client_id] = {
+            "name": name if isinstance(name, str) and name else email,
+            "email": email,
+        }
+
+    def contributor_list(self) -> list[dict[str, str]]:
+        """Everyone seen in this room, de-duplicated by address.
+
+        One person opening the document twice is one contributor; two clientIds
+        with the same address are the same human.
+        """
+        by_email: dict[str, dict[str, str]] = {}
+        for contributor in self.contributors.values():
+            by_email.setdefault(contributor["email"].lower(), contributor)
+        return list(by_email.values())
 
     def prune_awareness(self) -> list[int]:
         """Drops presence entries nobody has refreshed. Returns what went.
@@ -149,6 +195,64 @@ class Room:
 
     async def broadcast_awareness(self, payload: bytes, origin: Any) -> None:
         await self.broadcast(encode_awareness(payload), exclude=origin)
+
+    # ── who commits ──────────────────────────────────────────────────────────
+
+    async def _tell(self, websocket: Any, payload: dict[str, Any]) -> None:
+        try:
+            await websocket.send_bytes(encode_role(json.dumps(payload)))
+        except Exception:
+            # A socket that has already gone. The disconnect path will tidy up.
+            self.connections.discard(websocket)
+            self.writers.discard(websocket)
+
+    async def announce_roles(self, *, leaving: Any = None) -> None:
+        """Tells the room who is expected to commit it, before it matters.
+
+        The client used to answer this for itself, by counting the peers in its
+        own awareness snapshot as it left. That is wrong in four ways at once:
+        two peers leaving together each see an empty room and both commit; a
+        last leaver holding only `read` fails silently; a crash means nobody
+        commits and nobody is told; and the peer list is empty exactly when the
+        trailers need it.
+
+        The server knows all four things, so it decides. Elected *before* the
+        last writer leaves rather than after, which is the difference between
+        knowing you are responsible and discovering it too late to matter.
+        """
+        writers = [socket for socket in self.writers if socket is not leaving]
+
+        if len(writers) == 1:
+            await self._tell(
+                writers[0],
+                {
+                    "flusher": True,
+                    "pending": self.flush_pending,
+                    "contributors": self.contributor_list(),
+                },
+            )
+            return
+
+        if not writers:
+            # Nobody left who could commit. Said plainly to whoever remains, so
+            # a read-only peer watching the document knows their co-authors'
+            # work is sitting uncommitted rather than assuming it was saved.
+            self.flush_pending = True
+            for socket in self.connections:
+                if socket is leaving:
+                    continue
+                await self._tell(socket, {"flusher": False, "noWriter": True})
+            return
+
+        # More than one writer: nobody is the flusher yet. Anyone previously
+        # elected has to be told, or a peer that was briefly alone keeps
+        # believing it is responsible.
+        for socket in writers:
+            await self._tell(socket, {"flusher": False})
+
+    def note_flushed(self) -> None:
+        """A client reported that it committed the room. The debt is settled."""
+        self.flush_pending = False
 
     # ── durability ───────────────────────────────────────────────────────────
 

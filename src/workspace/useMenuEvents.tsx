@@ -3,9 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { invoke } from '../filesystem/tauriCommands';
 import { showPromptDialog, showConfirmDialog, showAlertDialog } from '../lib/tauriDialog';
 import { registry, useDirtyDocsStore } from '../yjs/DocumentRegistry';
-import { PublishWizard } from '../publish/PublishWizard';
 import { RepoPickerModal } from '../forge/RepoPickerModal';
-import { isPublishType, type PublishType } from '../publish/publishTypes';
 
 interface UseMenuEventsProps {
   workspacePath: string | null;
@@ -26,11 +24,7 @@ export function useMenuEvents({
   createDocument,
   refreshDirectoryTree,
 }: UseMenuEventsProps) {
-  // `null` means the dialog is closed. Publishing itself is reported inside
-  // the dialog, so there is no separate loading overlay.
-  const [publishType, setPublishType] = useState<PublishType | null>(null);
   const [repoPickerOpen, setRepoPickerOpen] = useState(false);
-  const [lastPublishType, setLastPublishType] = useState<PublishType>('docs');
 
   useEffect(() => {
     let un: (() => void) | undefined;
@@ -181,31 +175,7 @@ export function useMenuEvents({
     return () => { un?.(); };
   }, [currentDocumentId]);
 
-  useEffect(() => {
-    let un: (() => void) | undefined;
-    // "Publish..." sends an empty payload; the four "As ..." entries name a
-    // type. Both open the same dialog — an empty payload just reopens it on
-    // whatever was published last.
-    listen<string>('menu-export-project', (event) => {
-      const requested = event.payload;
-      setPublishType(isPublishType(requested) ? requested : lastPublishType);
-    }).then(fn => { un = fn; });
-    return () => { un?.(); };
-  }, [lastPublishType]);
-
   return (
-    <>
-      <RepoPickerModal isOpen={repoPickerOpen} onClose={() => setRepoPickerOpen(false)} />
-
-      {publishType && (
-        <PublishWizard
-          initialType={publishType}
-          onClose={(lastType) => {
-            setLastPublishType(lastType);
-            setPublishType(null);
-          }}
-        />
-      )}
-    </>
+    <RepoPickerModal isOpen={repoPickerOpen} onClose={() => setRepoPickerOpen(false)} />
   );
 }

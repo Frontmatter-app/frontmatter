@@ -1,19 +1,43 @@
 import { EditorState } from '@codemirror/state';
 import { EditorView, showTooltip, ViewUpdate } from '@codemirror/view';
-import { referencePickerField, setReferencePickerStateEffect, dismissPicker } from './referencePickerCore';
-import { selectItem, filterByScope } from './referencePickerSearch';
-import { getPickerScope, setPickerScope, getPickerDocumentPath } from './referencePickerState';
-import type { SearchItem, PickerScope, ReferencePickerState } from './referencePickerTypes';
+import { referencePickerField, setReferencePickerStateEffect } from './referencePickerCore';
+import { selectItem } from './referencePickerSearch';
+import { referenceContextField, setPickerScopeEffect } from './referenceContext';
+import type { PickerScope, ReferencePickerState } from './referencePickerTypes';
+import type { ObjectSearchResult } from '../../types';
 
-const TYPE_COLORS: Record<string, string> = {
-  CodeBlock: 'var(--editor-accent)',
-  Image: 'var(--editor-info)',
-  Table: 'var(--editor-success)',
-  MathBlock: 'var(--editor-warning)',
-  Output: 'var(--editor-warning)',
-  Diagram: 'var(--editor-error)',
-};
+export const SCOPES: { key: PickerScope; label: string }[] = [
+  { key: 'file', label: 'This file' },
+  { key: 'folder', label: 'Parent folder' },
+  { key: 'workspace', label: 'Workspace' },
+];
 
+/** Distinguishes this picker's option ids from anything else on the page. */
+let instanceCount = 0;
+
+export function optionId(base: string, index: number): string {
+  return `${base}-option-${index}`;
+}
+
+/**
+ * What a result is called in the list.
+ *
+ * The indexer names an unnamed block after a content hash — "Code Block
+ * afc9ce19" — which distinguishes nothing when several are on screen. The
+ * `ref=` the author wrote is the identifier they chose and the one the marker
+ * records, so it leads.
+ */
+export function optionLabel(result: { ref_id?: string; name: string }): string {
+  return result.ref_id?.trim() || result.name;
+}
+
+/**
+ * The `@` dropdown.
+ *
+ * Built imperatively because a CodeMirror tooltip has to produce its DOM
+ * synchronously, but styled entirely from the design system's menu classes and
+ * tokens rather than the hand-rolled inline palette this replaces.
+ */
 export const referencePickerTooltip = showTooltip.compute([referencePickerField], (state: EditorState) => {
   const picker = state.field(referencePickerField);
   if (!picker.active) return null;
@@ -24,191 +48,84 @@ export const referencePickerTooltip = showTooltip.compute([referencePickerField]
     strictSide: false,
     arrow: false,
     create(view: EditorView) {
+      const base = `cm-reference-picker-${++instanceCount}`;
       const dom = document.createElement('div');
-      applyPickerStyles(dom);
+      dom.className = 'ds-menu cm-reference-picker';
+      dom.id = base;
+
+      const list = document.createElement('div');
+      list.className = 'cm-reference-picker__list';
+      list.id = `${base}-list`;
+      list.setAttribute('role', 'listbox');
+      list.setAttribute('aria-label', 'Matching blocks');
+
+      const status = document.createElement('div');
+      status.className = 'ds-menu__label';
+      status.setAttribute('role', 'status');
+      status.setAttribute('aria-live', 'polite');
+
+      // The footer repeats what the status line announces, so it is decoration
+      // for sighted users only.
+      const footer = document.createElement('div');
+      footer.className = 'cm-reference-picker__footer';
+      footer.setAttribute('aria-hidden', 'true');
+
+      dom.appendChild(status);
+      dom.appendChild(list);
+      dom.appendChild(footer);
+
+      // A screen reader follows the caret, which stays in the editor while the
+      // picker is open, so the active option has to be announced from there.
+      const content = view.contentDOM;
+      content.setAttribute('role', 'combobox');
+      content.setAttribute('aria-expanded', 'true');
+      content.setAttribute('aria-controls', list.id);
+      content.setAttribute('aria-autocomplete', 'list');
 
       const render = (pState: ReferencePickerState) => {
-        dom.innerHTML = '';
+        const { scope } = view.state.field(referenceContextField);
+        renderStatus(status, pState, scope);
+        renderFooter(footer, scope, pState);
+        renderOptions(list, base, view, pState);
 
-        const header = document.createElement('div');
-        header.style.cssText = `
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          padding: 6px 10px 5px;
-          border-bottom: 1px solid var(--editor-border);
-          margin-bottom: 4px;
-        `;
-
-        const label = document.createElement('span');
-        label.textContent = 'Scope:';
-        label.style.cssText = `
-          font-size: 10px;
-          font-weight: 600;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-          color: var(--editor-muted);
-        `;
-        header.appendChild(label);
-
-        const scopes: { key: PickerScope; label: string }[] = [
-          { key: 'file', label: 'This file' },
-          { key: 'folder', label: 'Parent folder' },
-          { key: 'workspace', label: 'Workspace' },
-        ];
-
-        const currentScope = getPickerScope();
-
-        scopes.forEach(({ key, label: scopeLabel }) => {
-          const pill = document.createElement('label');
-          pill.style.cssText = `
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            cursor: pointer;
-            font-size: 11px;
-            color: ${currentScope === key ? 'var(--editor-accent)' : 'var(--editor-muted)'};
-            font-weight: ${currentScope === key ? '600' : '400'};
-          `;
-
-          const cb = document.createElement('input');
-          cb.type = 'checkbox';
-          cb.checked = currentScope === key;
-          cb.style.cssText = 'accent-color: var(--editor-accent); cursor: pointer; width: 12px; height: 12px;';
-          cb.addEventListener('mousedown', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setPickerScope(key);
-            const filtered = filterByScope(pState.allItems, key, getPickerDocumentPath());
-            view.dispatch({
-              effects: setReferencePickerStateEffect.of({ items: filtered, selectedIndex: 0 }),
-            });
-          });
-
-          pill.appendChild(cb);
-          pill.appendChild(document.createTextNode(scopeLabel));
-          header.appendChild(pill);
-        });
-
-        dom.appendChild(header);
-
-        if (pState.loading) {
-          const loadingEl = document.createElement('div');
-          loadingEl.style.cssText = `
-            padding: 10px 14px;
-            font-size: 12px;
-            color: var(--editor-muted);
-          `;
-          loadingEl.textContent = 'Searching…';
-          dom.appendChild(loadingEl);
-          return;
+        if (pState.items.length === 0) {
+          content.removeAttribute('aria-activedescendant');
+        } else {
+          const selected = Math.min(pState.selectedIndex, pState.items.length - 1);
+          content.setAttribute('aria-activedescendant', optionId(base, selected));
         }
-
-        if (pState.items.length === 0 && !pState.loading) {
-          const emptyEl = document.createElement('div');
-          emptyEl.style.cssText = `
-            padding: 10px 14px;
-            font-size: 12px;
-            color: var(--editor-muted);
-          `;
-          emptyEl.textContent = pState.query ? `No results for "${pState.query}"` : 'No referenceable objects in scope';
-          dom.appendChild(emptyEl);
-          return;
-        }
-
-        const selected = Math.min(pState.selectedIndex, pState.items.length - 1);
-
-        pState.items.forEach((item, idx) => {
-          const isSelected = idx === selected;
-          const { result, action } = item;
-          const itemEl = document.createElement('div');
-
-          itemEl.style.cssText = `
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-            padding: 7px 12px;
-            border-radius: 6px;
-            cursor: pointer;
-            background: ${isSelected ? 'var(--editor-accent-bg)' : 'transparent'};
-          `;
-
-          const color = action === 'exec' ? 'var(--editor-success)' : (TYPE_COLORS[result.object_type] || 'var(--editor-muted)');
-
-          const row = document.createElement('div');
-          row.style.cssText = 'display: flex; align-items: center; gap: 6px;';
-
-          const badge = document.createElement('span');
-          badge.textContent = action === 'exec' ? '▶ Run & Insert' : `Insert ${result.object_type}`;
-          badge.style.cssText = `
-            font-size: 9px;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: ${color};
-            background: ${color}18;
-            border-radius: 3px;
-            padding: 2px 6px;
-          `;
-
-          const name = document.createElement('span');
-          name.textContent = result.name;
-          name.style.cssText = `
-            font-size: 13px;
-            font-weight: 500;
-            color: ${isSelected ? 'var(--editor-text-color)' : 'var(--editor-muted)'};
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-          `;
-
-          row.appendChild(badge);
-          row.appendChild(name);
-
-          const meta = document.createElement('span');
-          const file = result.document_path.split('/').pop() || result.document_path;
-          meta.textContent =
-            action === 'exec'
-              ? `Execute this block and write output inline · ${file}`
-              : `Insert static transclusion link to block · ${file}`;
-          meta.style.cssText = `
-            font-size: 10px;
-            color: var(--editor-muted);
-          `;
-
-          itemEl.appendChild(row);
-          itemEl.appendChild(meta);
-
-          itemEl.addEventListener('mouseenter', () => {
-            itemEl.style.background = 'var(--editor-accent-bg)';
-          });
-          itemEl.addEventListener('mouseleave', () => {
-            if (idx !== selected) itemEl.style.background = 'transparent';
-          });
-          itemEl.addEventListener('mousedown', (e) => {
-            e.preventDefault();
-            selectItem(view, item);
-          });
-
-          dom.appendChild(itemEl);
-        });
-
-        const selectedEl = dom.children[selected] as HTMLElement | undefined;
-        selectedEl?.scrollIntoView({ block: 'nearest' });
       };
 
       render(state.field(referencePickerField));
 
       return {
         dom,
+
+        destroy() {
+          for (const attr of [
+            'role',
+            'aria-expanded',
+            'aria-controls',
+            'aria-autocomplete',
+            'aria-activedescendant',
+          ]) {
+            content.removeAttribute(attr);
+          }
+        },
         update(upd: ViewUpdate) {
           const curr = upd.state.field(referencePickerField);
           const prev = upd.startState.field(referencePickerField);
+          const scopeChanged =
+            upd.state.field(referenceContextField).scope !==
+            upd.startState.field(referenceContextField).scope;
+
           if (
+            scopeChanged ||
             curr.items !== prev.items ||
             curr.selectedIndex !== prev.selectedIndex ||
             curr.loading !== prev.loading ||
-            curr.query !== prev.query
+            curr.query !== prev.query ||
+            curr.error !== prev.error
           ) {
             render(curr);
           }
@@ -218,22 +135,115 @@ export const referencePickerTooltip = showTooltip.compute([referencePickerField]
   };
 });
 
-function applyPickerStyles(el: HTMLElement) {
-  el.style.cssText = `
-    min-width: 290px;
-    max-width: min(380px, calc(100vw - 24px));
-    max-height: min(300px, calc(100vh - 100px));
-    overflow-y: auto;
-    border-radius: 10px;
-    border: 1px solid var(--editor-border);
-    background-color: var(--editor-bg-color);
-    color: var(--editor-text-color);
-    box-shadow: 0 10px 30px rgba(0,0,0,0.2), 0 2px 10px rgba(0,0,0,0.1);
-    padding: 6px;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    z-index: 99999;
-    position: relative;
-  `;
+/** Asks for the same query again under a different scope. */
+export function applyScope(view: EditorView, scope: PickerScope) {
+  if (view.state.field(referenceContextField).scope === scope) return;
+
+  view.dispatch({
+    effects: [
+      setPickerScopeEffect.of(scope),
+      setReferencePickerStateEffect.of({ loading: true, items: [], selectedIndex: 0, error: null }),
+    ],
+  });
+}
+
+const SCOPE_LABELS: Record<PickerScope, string> = {
+  file: 'This file',
+  folder: 'Parent folder',
+  workspace: 'Workspace',
+};
+
+/**
+ * The keys, and which slice of the workspace is being searched.
+ *
+ * This replaces a row of three radio pills: scope is changed rarely, and it was
+ * the largest piece of chrome in a small dropdown.
+ */
+function renderFooter(el: HTMLElement, scope: PickerScope, pState: ReferencePickerState) {
+  const runnable = pState.items.some((result) => result.object_type === 'CodeBlock');
+  const keys = ['↵ insert', runnable ? '⌘↵ run' : null, `⇥ ${SCOPE_LABELS[scope]}`].filter(Boolean);
+  el.textContent = keys.join('   ');
+  el.hidden = pState.items.length === 0;
+}
+
+function renderStatus(el: HTMLElement, pState: ReferencePickerState, scope: PickerScope) {
+  if (pState.loading) {
+    el.textContent = 'Searching…';
+    el.hidden = false;
+    return;
+  }
+
+  if (pState.error) {
+    el.textContent = `Search failed: ${pState.error}`;
+    el.hidden = false;
+    return;
+  }
+
+  if (pState.items.length === 0) {
+    // Only blocks carrying `ref="…"` are indexed as referenceable, so an empty
+    // result is far more often a missing attribute than a missing block.
+    el.textContent = pState.query
+      ? `No blocks match "${pState.query}". A block is referenceable once it carries a ref="…" attribute.`
+      : 'No referenceable blocks in scope. Add ref="…" to a block to reference it.';
+    el.hidden = false;
+    return;
+  }
+
+  const count = `${pState.items.length} result${pState.items.length === 1 ? '' : 's'}`;
+  el.textContent = `${SCOPE_LABELS[scope]} · ${count}`;
+  el.hidden = false;
+}
+
+function renderOptions(
+  list: HTMLElement,
+  base: string,
+  view: EditorView,
+  pState: ReferencePickerState,
+) {
+  list.replaceChildren();
+  if (pState.items.length === 0) return;
+
+  const selected = Math.min(pState.selectedIndex, pState.items.length - 1);
+
+  pState.items.forEach((result, idx) => {
+    list.appendChild(buildOption(base, view, result, idx, idx === selected));
+  });
+
+  list.children[selected]?.scrollIntoView({ block: 'nearest' });
+}
+
+function buildOption(
+  base: string,
+  view: EditorView,
+  result: ObjectSearchResult,
+  index: number,
+  isSelected: boolean,
+): HTMLElement {
+  const option = document.createElement('div');
+  option.className = 'ds-menu__item cm-reference-picker__option';
+  option.id = optionId(base, index);
+  option.setAttribute('role', 'option');
+  option.setAttribute('aria-selected', String(isSelected));
+  option.dataset.active = String(isSelected);
+
+  const name = document.createElement('span');
+  name.className = 'cm-reference-picker__name';
+  name.textContent = optionLabel(result);
+
+  // `ds-menu__shortcut` already pushes itself to the right of a menu row.
+  const meta = document.createElement('span');
+  meta.className = 'ds-menu__shortcut cm-reference-picker__meta';
+  const file = result.document_path.split('/').pop() || result.document_path;
+  const kind = result.language || result.object_type.toLowerCase();
+  meta.textContent = `${kind} · ${file}`;
+
+  option.appendChild(name);
+  option.appendChild(meta);
+
+  option.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    selectItem(view, result, 'ref');
+  });
+
+  return option;
 }

@@ -6,7 +6,7 @@
 //! forwarded event, so a menu item cannot ship doing nothing.
 
 use crate::{commands, menu, window_ops};
-use tauri::{Emitter, Manager};
+use tauri::Manager;
 
 const DOCUMENTATION_URL: &str = "https://frontmatter.app/docs";
 const ISSUES_URL: &str = "https://github.com/frontmatter/frontmatter/issues/new";
@@ -52,26 +52,8 @@ const FORWARDED: &[(&str, &str)] = &[
     ("settings", "menu-settings"),
 ];
 
-/// `export_project_<type>`; the suffix is sent as the payload.
-const EXPORT_PROJECT_PREFIX: &str = "export_project_";
-
 /// `open_recent_<index>` into the recent-projects list.
 const OPEN_RECENT_PREFIX: &str = "open_recent_";
-
-fn emit_to_focused<P: serde::Serialize + Clone>(app: &tauri::AppHandle, event: &str, payload: P) {
-    match app
-        .webview_windows()
-        .values()
-        .find(|w| w.is_focused().unwrap_or(false))
-    {
-        Some(window) => {
-            let _ = window.emit(event, payload);
-        }
-        None => {
-            let _ = app.emit(event, payload);
-        }
-    }
-}
 
 fn open_recent(app: &tauri::AppHandle, index: &str) {
     let Ok(i) = index.parse::<usize>() else { return };
@@ -94,21 +76,12 @@ pub fn handle(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
         return;
     }
 
-    if let Some(project_type) = id.strip_prefix(EXPORT_PROJECT_PREFIX) {
-        emit_to_focused(app, "menu-export-project", project_type.to_string());
-        return;
-    }
-
     if let Some((_, forwarded)) = FORWARDED.iter().find(|(menu_id, _)| *menu_id == id) {
         window_ops::emit_to_focused_window(app, forwarded);
         return;
     }
 
     match id {
-        // Opens the same dialog as the `export_project_<type>` entries above.
-        // The empty payload means "no type preselected", so the dialog opens on
-        // whichever type was published last.
-        "publish_project" => emit_to_focused(app, "menu-export-project", String::new()),
         "clear_recent" => {
             let _ = commands::project::clear_recent_projects(app.clone());
         }

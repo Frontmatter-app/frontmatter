@@ -56,6 +56,23 @@ pub enum ObjectType {
     },
 }
 
+/// The author's `ref="…"`, whichever kind of block carries it.
+///
+/// Every variant declares `ref_id`, so this reads it once rather than making
+/// each call site match on the variant.
+pub fn ref_id_of(object_type: &ObjectType) -> Option<String> {
+    match object_type {
+        ObjectType::CodeBlock { ref_id, .. }
+        | ObjectType::Heading { ref_id, .. }
+        | ObjectType::Image { ref_id, .. }
+        | ObjectType::Table { ref_id, .. }
+        | ObjectType::MathBlock { ref_id }
+        | ObjectType::Diagram { ref_id, .. }
+        | ObjectType::Output { ref_id, .. } => ref_id.clone(),
+    }
+}
+
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspaceObject {
     pub uuid: String,
@@ -93,7 +110,14 @@ static TABLE_ROW_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\|?(\s*[^\|]+\s*\|
 static TABLE_SEP_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\|?(\s*:?-+:?\s*\|)+\s*:?-+:?\s*$").unwrap());
 static MATH_BLOCK_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\$\$(.*)$").unwrap());
 static MATH_BLOCK_END_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^.*\$\$\s*(?:\{[^}]*\}\s*)?$").unwrap());
-static REF_MARKER_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\{\{ref:([^}]+)\}\}").unwrap());
+/// The opening marker of a transclusion, as the editor actually writes it.
+///
+/// This matched `{{ref:…}}` for as long as it existed — a syntax nothing in the
+/// app ever produced. `doc_references` was therefore always empty, and the
+/// commands reading it (`find_references`, `get_references_for_document`)
+/// always returned nothing.
+static REF_MARKER_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"<!--\s*(ref|exec):\s*([A-Za-z0-9_.\-]+)\s*-->").unwrap());
 static META_PAIR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(\w+)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))"#).unwrap());
 static INLINE_ATTRS_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\{([^}]*)\}\s*$").unwrap());
 
@@ -421,20 +445,22 @@ impl WorkspaceIndexer {
                 continue;
             }
 
-            // Check for reference markers in text
-            if let Some(caps) = REF_MARKER_RE.captures(line) {
-                let marker = caps.get(0).unwrap().as_str();
-                let ref_id = caps.get(1).unwrap().as_str().to_string();
+            // Record every transclusion opened on this line, so "where is this
+            // block used?" can be answered from the index.
+            for caps in REF_MARKER_RE.captures_iter(line) {
+                let whole = caps.get(0).unwrap();
+                let ref_id = caps.get(2).unwrap().as_str().to_string();
+                let now = chrono::Utc::now().to_rfc3339();
                 references.push(WorkspaceReference {
                     id: Uuid::new_v4().simple().to_string(),
                     document_path: rel_path.to_string(),
                     line: line_num as i32,
-                    col: line.find(marker).unwrap_or(0) as i32,
+                    col: whole.start() as i32,
                     object_uuid: self.resolve_ref_id(&ref_id).await?,
                     output_uuid: None,
-                    marker_text: marker.to_string(),
-                    created_at: chrono::Utc::now().to_rfc3339(),
-                    updated_at: chrono::Utc::now().to_rfc3339(),
+                    marker_text: whole.as_str().to_string(),
+                    created_at: now.clone(),
+                    updated_at: now,
                 });
             }
 
@@ -672,17 +698,41 @@ impl WorkspaceIndexer {
         name
     }
 
+    /// Resolves what a marker names to the object it points at.
+    ///
+    /// Markers carry an author-supplied `ref=` id; older documents carry a bare
+    /// UUID. Both are tried, in that order, so a workspace holding a mix of the
+    /// two indexes correctly. A marker naming a block that does not exist
+    /// resolves to `None` rather than failing the whole index pass — the
+    /// reference is recorded as dangling, which is exactly what it is.
     async fn resolve_ref_id(&self, ref_text: &str) -> Result<Option<String>, String> {
-        if ref_text.starts_with("uuid:") {
-            return Ok(Some(ref_text[5..].to_string()));
+        if let Some(stripped) = ref_text.strip_prefix("uuid:") {
+            return Ok(Some(stripped.to_string()));
         }
-        // Look up by name in current index
-        let row = sqlx::query("SELECT uuid FROM objects WHERE name = ? LIMIT 1")
+
+        let pattern = format!(
+            "%\"ref_id\":\"{}\"%",
+            ref_text.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
+        );
+        let by_ref = sqlx::query(
+            "SELECT uuid FROM objects WHERE object_type LIKE ? ESCAPE '\\' ORDER BY updated_at DESC LIMIT 1",
+        )
+        .bind(&pattern)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+
+        if let Some(row) = by_ref {
+            return Ok(Some(row.get("uuid")));
+        }
+
+        let by_uuid = sqlx::query("SELECT uuid FROM objects WHERE uuid = ? LIMIT 1")
             .bind(ref_text)
             .fetch_optional(&self.pool)
             .await
             .map_err(|e| e.to_string())?;
-        Ok(row.map(|r| r.get("uuid")))
+
+        Ok(by_uuid.map(|r| r.get("uuid")))
     }
 
     async fn persist_objects(&self, doc_path: &str, objects: Vec<WorkspaceObject>) -> Result<(), String> {
@@ -697,7 +747,7 @@ impl WorkspaceIndexer {
 
         for obj in objects {
             sqlx::query(
-                "INSERT OR REPLACE INTO objects (uuid, object_type, name, document_path, start_line, end_line, start_col, end_col, content_hash, metadata, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                "INSERT OR REPLACE INTO objects (uuid, object_type, name, document_path, start_line, end_line, start_col, end_col, content_hash, metadata, ref_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             )
             .bind(&obj.uuid)
             .bind(serde_json::to_string(&obj.object_type).map_err(|e| e.to_string())?)
@@ -709,6 +759,8 @@ impl WorkspaceIndexer {
             .bind(obj.end_col)
             .bind(&obj.content_hash)
             .bind(&obj.metadata.to_string())
+            // Promoted out of the JSON blob so it can be searched and ranked.
+            .bind(ref_id_of(&obj.object_type))
             .bind(&obj.created_at)
             .bind(&obj.updated_at)
             .execute(&mut *tx)
@@ -822,4 +874,83 @@ pub async fn index_document_content(
     // Use __cloud__/<id>.md as a stable virtual path that won't clash with real files
     let virtual_path = format!("__cloud__/{}.md", document_id);
     indexer.index_content_string(&markdown, &virtual_path).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn markers(line: &str) -> Vec<(String, String)> {
+        REF_MARKER_RE
+            .captures_iter(line)
+            .map(|c| {
+                (
+                    c.get(1).unwrap().as_str().to_string(),
+                    c.get(2).unwrap().as_str().to_string(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn matches_the_marker_the_editor_actually_writes() {
+        // The pattern used to be `{{ref:…}}`, which nothing ever produced, so
+        // `doc_references` stayed empty and every reference lookup returned
+        // nothing.
+        assert_eq!(
+            markers("<!-- ref: load-csv -->"),
+            vec![("ref".to_string(), "load-csv".to_string())]
+        );
+    }
+
+    #[test]
+    fn matches_execution_markers_too() {
+        assert_eq!(
+            markers("<!-- exec: run-report -->"),
+            vec![("exec".to_string(), "run-report".to_string())]
+        );
+    }
+
+    #[test]
+    fn accepts_author_ref_ids_and_legacy_uuids() {
+        assert_eq!(markers("<!-- ref: my_block.v2 -->")[0].1, "my_block.v2");
+        assert_eq!(
+            markers("<!-- ref: a3f1c2d4e5b6a7c8d9e0f1a2b3c4d5e6 -->")[0].1,
+            "a3f1c2d4e5b6a7c8d9e0f1a2b3c4d5e6"
+        );
+    }
+
+    #[test]
+    fn tolerates_whitespace_variation() {
+        assert_eq!(markers("<!--ref:spaced-->")[0].1, "spaced");
+        assert_eq!(markers("<!--   ref:   spaced   -->")[0].1, "spaced");
+    }
+
+    #[test]
+    fn ignores_closing_markers() {
+        assert!(markers("<!-- /ref -->").is_empty());
+        assert!(markers("<!-- /exec -->").is_empty());
+    }
+
+    #[test]
+    fn finds_every_marker_on_a_line() {
+        // Only the first was recorded before, because a single `captures` call
+        // replaced iteration.
+        let found = markers("<!-- ref: one --> and <!-- ref: two -->");
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[1].1, "two");
+    }
+
+    #[test]
+    fn reports_the_column_of_each_marker() {
+        let line = "text <!-- ref: here -->";
+        let m = REF_MARKER_RE.captures(line).unwrap().get(0).unwrap();
+        assert_eq!(m.start(), 5);
+    }
+
+    #[test]
+    fn ignores_prose_that_merely_mentions_a_reference() {
+        assert!(markers("we use {{ref:old-syntax}} no more").is_empty());
+        assert!(markers("<!-- a normal comment -->").is_empty());
+    }
 }

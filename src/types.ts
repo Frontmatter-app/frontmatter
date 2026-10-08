@@ -25,21 +25,6 @@ export interface DocumentMeta {
   word_count: number;
   excerpt?: string;
   file_created_at?: string;
-  // Cloud sync
-  is_cloud?: boolean;        // true when this doc came purely from Firestore (no local copy)
-  cloud_id?: string;         // Firestore document id of the mirrored cloud copy
-  cloud_synced?: boolean;    // local file is synced to cloud
-  cloud_path?: string;       // folder path inside cloud tree, e.g. "chapter1/intro"
-  offline_enabled?: boolean; // user has enabled offline access for this cloud doc
-}
-
-export interface CloudFolderMeta {
-  id: string;
-  ownerId: string;
-  teamId: string | null;
-  path: string;
-  created_at: string;
-  updated_at: string;
 }
 
 // `Annotation` lives in `yjs/annotations.ts`. A second declaration sat here
@@ -62,6 +47,10 @@ export interface ObjectSearchResult {
   object_type: string;
   document_path: string;
   start_line: number;
+  /** The author's `ref=` attribute — the identity a marker records. */
+  ref_id: string;
+  /** For a code block, the fence's language, so a row can say `python`. */
+  language?: string | null;
 }
 
 export interface ReferenceResult {

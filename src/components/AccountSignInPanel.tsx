@@ -14,7 +14,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { getServerUrl, setServerUrl } from '../api/serverUrl';
 import { beginForgeSignIn } from '../api/forgeSignIn';
 import { invoke } from '../filesystem/tauriCommands';
-import { DsButton } from '../design/components';
+import { DsButton, DsField, DsInput } from '../design/components';
 import './accountSignIn.css';
 
 type Mode = 'signIn' | 'signUp';
@@ -106,26 +106,28 @@ export function AccountSignInPanel() {
   if (!server) {
     return (
       <form className="signin-panel" onSubmit={saveServer}>
-        <h2>Connect to a server</h2>
+        <h2 className="signin-panel__title">Connect to Team Sync Server</h2>
         <p className="signin-panel__hint">
-          Frontmatter works fully offline — writing, git, and publishing need no account. A server
-          is only needed for real-time collaboration. You can run your own with{' '}
+          Frontmatter works fully offline — writing and git need no account. A team server
+          is only needed for real-time multiplayer editing and presence. You can run your own with{' '}
           <code>docker compose up</code>.
         </p>
-        <label htmlFor="server-url">Server URL</label>
-        <input
-          id="server-url"
-          type="url"
-          inputMode="url"
-          autoComplete="url"
-          placeholder="http://localhost:8000"
-          value={serverInput}
-          onChange={(event) => setServerInput(event.target.value)}
-        />
-        {serverError && <p className="signin-panel__error">{serverError}</p>}
-        <button type="submit" disabled={!serverInput.trim()}>
-          Connect
-        </button>
+        <DsField label="Server URL" error={serverError ?? undefined}>
+          {(fieldProps) => (
+            <DsInput
+              {...fieldProps}
+              type="url"
+              inputMode="url"
+              autoComplete="url"
+              placeholder="http://localhost:8000"
+              value={serverInput}
+              onChange={(event) => setServerInput(event.target.value)}
+            />
+          )}
+        </DsField>
+        <DsButton variant="primary" type="submit" disabled={!serverInput.trim()}>
+          Connect Server
+        </DsButton>
       </form>
     );
   }
@@ -134,9 +136,11 @@ export function AccountSignInPanel() {
 
   return (
     <form className="signin-panel" onSubmit={submit}>
-      <h2>{mode === 'signIn' ? 'Sign in' : 'Create an account'}</h2>
+      <h2 className="signin-panel__title">
+        {mode === 'signIn' ? 'Collaborator Sign-In' : 'Create Collaborator Profile'}
+      </h2>
       <p className="signin-panel__server">
-        {server}{' '}
+        Connected to: <strong>{server}</strong>
         <button
           type="button"
           className="signin-panel__link"
@@ -159,7 +163,7 @@ export function AccountSignInPanel() {
           {forgeProviders.map((provider) => (
             <DsButton
               key={provider}
-              variant="primary"
+              variant="default"
               disabled={busy || forgeBusy !== null}
               onClick={() => void startForgeSignIn(provider)}
             >
@@ -178,46 +182,57 @@ export function AccountSignInPanel() {
           )}
           {forgeError && <p className="signin-panel__error">{forgeError}</p>}
 
-          <p className="signin-panel__divider">or use an email address</p>
+          <p className="signin-panel__divider">or use collaborator credentials</p>
         </div>
       )}
 
-      {mode === 'signUp' && (
-        <>
-          <label htmlFor="signin-name">Name</label>
-          <input
-            id="signin-name"
-            autoComplete="name"
-            value={displayName}
-            onChange={(event) => setDisplayName(event.target.value)}
-          />
-        </>
-      )}
+      <div className="signin-panel__fields">
+        {mode === 'signUp' && (
+          <DsField label="Display Name">
+            {(fieldProps) => (
+              <DsInput
+                {...fieldProps}
+                autoComplete="name"
+                placeholder="Jane Doe"
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+              />
+            )}
+          </DsField>
+        )}
 
-      <label htmlFor="signin-email">Email</label>
-      <input
-        id="signin-email"
-        type="email"
-        autoComplete="email"
-        required
-        value={email}
-        onChange={(event) => setEmail(event.target.value)}
-      />
+        <DsField label="Email Address">
+          {(fieldProps) => (
+            <DsInput
+              {...fieldProps}
+              type="email"
+              autoComplete="email"
+              required
+              placeholder="jane@agency.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          )}
+        </DsField>
 
-      <label htmlFor="signin-password">Password</label>
-      <input
-        id="signin-password"
-        type="password"
-        autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
-        required
-        minLength={8}
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
-      />
+        <DsField label="Password">
+          {(fieldProps) => (
+            <DsInput
+              {...fieldProps}
+              type="password"
+              autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
+              required
+              minLength={8}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          )}
+        </DsField>
+      </div>
 
-      <button type="submit" disabled={busy || !email || !password}>
-        {busy ? 'Working…' : mode === 'signIn' ? 'Sign in' : 'Create account'}
-      </button>
+      <DsButton variant="primary" type="submit" disabled={busy || !email || !password}>
+        {busy ? 'Working…' : mode === 'signIn' ? 'Sign In' : 'Create Profile'}
+      </DsButton>
 
       <div className="signin-panel__actions">
         {registrationOpen && (
@@ -226,7 +241,7 @@ export function AccountSignInPanel() {
             className="signin-panel__link"
             onClick={() => setMode(mode === 'signIn' ? 'signUp' : 'signIn')}
           >
-            {mode === 'signIn' ? 'Create an account' : 'I already have an account'}
+            {mode === 'signIn' ? 'Need a collaborator profile?' : 'Already have a profile?'}
           </button>
         )}
         {mode === 'signIn' && (

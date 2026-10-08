@@ -5,6 +5,7 @@ own `WebsocketProvider` rather than anything of ours.
 """
 from __future__ import annotations
 
+import json
 import logging
 from urllib.parse import unquote
 
@@ -13,6 +14,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from server.collab.protocol import (
     MSG_AWARENESS,
     MSG_GRANT,
+    MSG_ROLE,
     MSG_SYNC,
     SYNC_STEP_1,
     SYNC_STEP_2,
@@ -101,6 +103,8 @@ async def collab(websocket: WebSocket, room_id: str) -> None:
     await websocket.accept()
     room = await registry.acquire(room_id)
     room.connections.add(websocket)
+    if connection.can_write:
+        room.writers.add(websocket)
 
     try:
         # Our half of the handshake, plus whatever presence we already hold so
@@ -112,6 +116,11 @@ async def collab(websocket: WebSocket, room_id: str) -> None:
         # its editor will not accept typing.
         await websocket.send_bytes(encode_access(connection.access.level))
 
+        # Who is expected to commit changed the moment this peer arrived —
+        # either they are the only writer and inherit the job, or they are the
+        # second and nobody is solely responsible any more.
+        await room.announce_roles()
+
         while True:
             data = await websocket.receive_bytes()
             await _handle_message(room, websocket, data, connection=connection)
@@ -122,10 +131,20 @@ async def collab(websocket: WebSocket, room_id: str) -> None:
         logger.warning("room %s: connection error: %s", room_id, error)
     finally:
         room.connections.discard(websocket)
+        room.writers.discard(websocket)
+        # Announced with this socket already removed, so the peer that is now
+        # alone is told while it is still connected. Doing it after `release`
+        # would be too late for the case the whole mechanism exists for.
+        try:
+            await room.announce_roles(leaving=websocket)
+        except Exception as error:
+            logger.warning("room %s: could not announce roles: %s", room_id, error)
         await registry.release(room)
 
 
-async def _renew_grant(websocket: WebSocket, connection: Connection, token: str) -> None:
+async def _renew_grant(
+    room: Room, websocket: WebSocket, connection: Connection, token: str
+) -> None:
     """Swaps in a fresh grant on the open socket.
 
     Renewing this way rather than reconnecting is what keeps a fifteen-minute
@@ -151,6 +170,15 @@ async def _renew_grant(websocket: WebSocket, connection: Connection, token: str)
 
     connection.access = principal.access
     await websocket.send_bytes(encode_access(connection.access.level))
+
+    # Gaining or losing write access changes who could commit this room. A
+    # downgrade in particular can leave nobody able to, which the remaining
+    # peers have to be told rather than left to discover at commit time.
+    if connection.can_write:
+        room.writers.add(websocket)
+    else:
+        room.writers.discard(websocket)
+    await room.announce_roles()
 
 
 async def _handle_message(
@@ -202,4 +230,19 @@ async def _handle_message(
             token = payload.decode("utf-8")
         except (ValueError, UnicodeDecodeError):
             return
-        await _renew_grant(websocket, connection, token)
+        await _renew_grant(room, websocket, connection, token)
+
+    elif message_type == MSG_ROLE:
+        # The only thing a client says on this channel: "I committed it."
+        # Trusted because the worst a lie achieves is a room that skips one
+        # automatic flush — the next writer to arrive is offered the job again,
+        # and an explicit commit was always available to anyone who can write.
+        if not can_write:
+            return
+        try:
+            payload, _offset = read_var_bytes(data, offset)
+            report = json.loads(payload.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+            return
+        if isinstance(report, dict) and report.get("flushed") is True:
+            room.note_flushed()

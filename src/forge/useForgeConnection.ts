@@ -26,6 +26,7 @@ import {
   type DeviceFlowConfig,
 } from './deviceFlow';
 import { GitHubForge } from './github';
+import { GitLabForge } from './gitlab';
 import { forgetToken, isConnected, keychainTokens, storeTokenSet } from "./tokenStore";
 import type { ForgePort } from './ports';
 import type { ForgeAccount, ForgeKind } from './types';
@@ -45,12 +46,17 @@ const CONFIGS: Record<ForgeKind, DeviceFlowConfig | null> = {
 };
 
 export function forgeFor(kind: ForgeKind): ForgePort {
-  // Only GitHub has an adapter so far. Returning a GitLab-shaped GitHub client
-  // would fail confusingly at the first request, so this refuses up front.
-  if (kind !== 'github') {
-    throw new Error(`No adapter for ${kind} yet.`);
+  // Gitea has no adapter yet. Handing back a Gitea-shaped GitHub client would
+  // fail confusingly at the first request, so this still refuses up front —
+  // for that one provider only.
+  switch (kind) {
+    case 'github':
+      return new GitHubForge(keychainTokens(kind));
+    case 'gitlab':
+      return new GitLabForge(keychainTokens(kind));
+    default:
+      throw new Error(`No adapter for ${kind} yet.`);
   }
-  return new GitHubForge(keychainTokens(kind));
 }
 
 export function useForgeConnection(kind: ForgeKind = 'github') {

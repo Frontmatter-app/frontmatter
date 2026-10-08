@@ -19,6 +19,8 @@ MSG_AWARENESS = 1
 # unrecognised type is ignored by both sides rather than mis-parsed.
 MSG_GRANT = 16  # client → server: "here is a fresh grant, keep me connected"
 MSG_ACCESS = 17  # server → client: "your access here is now this"
+MSG_ROLE = 18  # server → client: "you are the one who should commit this room"
+#              client → server: "I committed it" / "I could not"
 
 # Sync sub-types
 SYNC_STEP_1 = 0  # "here is my state vector"
@@ -94,6 +96,42 @@ def encode_access(access: str) -> bytes:
     `write`, or `none`; the last is followed by a close.
     """
     return write_var_uint(MSG_ACCESS) + write_var_bytes(access.encode("utf-8"))
+
+
+def encode_role(payload: str) -> bytes:
+    """Tells a peer what it is responsible for in this room.
+
+    Carries a JSON object rather than a flag because the interesting cases need
+    more than one bit: whether this peer is the one expected to commit, whether
+    the responsibility was inherited from somebody who left without doing it,
+    and who to credit for the work. `read_var_bytes` on the other side, so the
+    frame stays self-describing and a future field cannot desynchronise an
+    older client.
+    """
+    return write_var_uint(MSG_ROLE) + write_var_bytes(payload.encode("utf-8"))
+
+
+def read_awareness_state(payload: bytes) -> tuple[int, str] | None:
+    """Pulls `(clientId, stateJson)` out of a single-entry awareness update.
+
+    The body is `varint(count) ++ varint(clientId) ++ varint(clock) ++
+    varString(json)`. Only the first entry is read: y-protocols sends one entry
+    per local change, and the presence map is keyed per client anyway.
+
+    The JSON is returned unparsed — this module does the framing and nothing
+    else, so deciding what a state *means* stays with the caller.
+
+    Returns None for anything unparseable. Presence is best-effort and must
+    never take down a connection.
+    """
+    try:
+        _count, cursor = read_var_uint(payload, 0)
+        client_id, cursor = read_var_uint(payload, cursor)
+        _clock, cursor = read_var_uint(payload, cursor)
+        state, _ = read_var_bytes(payload, cursor)
+        return client_id, state.decode("utf-8")
+    except (ValueError, IndexError, UnicodeDecodeError):
+        return None
 
 
 def read_awareness_client_id(payload: bytes) -> int | None:

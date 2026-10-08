@@ -15,7 +15,7 @@
  */
 import type * as Y from 'yjs';
 import type { ForgePort } from '../forge/ports';
-import { ForgeConflictError, type CommitResult } from '../forge/types';
+import { ForgeConflictError, type CommitResult, type FileChange } from '../forge/types';
 import { reconcileIntoDocument } from './gitReconcile';
 
 export interface GitDocumentTarget {
@@ -28,6 +28,16 @@ export interface CommitOptions {
   message: string;
   /** Rendered as `Co-authored-by:` trailers. */
   coAuthors?: Array<{ name: string; email: string }>;
+  /**
+   * Files to commit alongside the document, computed from its final text.
+   *
+   * Images, in practice. Passed as a function rather than an array because the
+   * text is not final until the loop below stops merging: a reconciliation
+   * brings in a co-author's paragraph, which may reference an image this commit
+   * now has to carry. Computing the set once, before the merge, would commit
+   * the markdown that mentions the picture and not the picture.
+   */
+  extraChanges?: (finalText: string) => Promise<FileChange[]>;
 }
 
 export type CommitOutcome =
@@ -145,11 +155,27 @@ export class GitBackedDocument {
           : { status: 'unchanged' };
       }
 
+      // Computed per attempt, from the text about to be written. A merge on the
+      // previous pass can have introduced a reference that was not there when
+      // this started.
+      //
+      // A failure here is not allowed to stop the commit: the markdown is the
+      // work, and an image that could not be gathered leaves one broken
+      // reference rather than losing everything somebody just wrote.
+      let extras: FileChange[] = [];
+      if (options.extraChanges) {
+        try {
+          extras = await options.extraChanges(current);
+        } catch (error) {
+          console.warn('[git] Could not gather assets for this commit:', error);
+        }
+      }
+
       try {
         const commit = await this.forge.commit(this.target.repo, {
           branch: this.target.branch,
           message: options.message,
-          changes: [{ path: this.target.path, content: current }],
+          changes: [{ path: this.target.path, content: current }, ...extras],
           expectedHeadSha: this.baseCommit ?? undefined,
           coAuthors: options.coAuthors,
         });

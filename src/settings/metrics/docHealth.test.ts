@@ -100,14 +100,6 @@ describe('analyzeDocumentHealth', () => {
     const report = analyzeDocumentHealth(makeDoc({ content: '', word_count: 800 }), NOW);
     expect(report.words).toBe(0);
   });
-
-  it('falls back to the stored count for a cloud document not fetched locally', () => {
-    const report = analyzeDocumentHealth(
-      makeDoc({ content: '', word_count: 800, is_cloud: true }),
-      NOW,
-    );
-    expect(report.words).toBe(800);
-  });
 });
 
 describe('summarizeDocHealth', () => {

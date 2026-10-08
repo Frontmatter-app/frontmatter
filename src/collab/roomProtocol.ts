@@ -20,6 +20,24 @@ export const MSG_GRANT = 16;
 /** Server → client: "your access in this room is now this." */
 export const MSG_ACCESS = 17;
 
+/**
+ * Server → client: "you are the one who should commit this room."
+ * Client → server: "I committed it."
+ */
+export const MSG_ROLE = 18;
+
+/** What the server says about this peer's responsibility for the room. */
+export interface RoomRole {
+  /** Whether this peer is the one expected to commit when the room empties. */
+  flusher: boolean;
+  /** Whether the job was inherited from somebody who left without doing it. */
+  pending?: boolean;
+  /** Nobody connected can write, so the work is going uncommitted. */
+  noWriter?: boolean;
+  /** Who to credit, accumulated by the server over the whole session. */
+  contributors?: Array<{ name: string; email: string }>;
+}
+
 /** LEB128, as lib0 writes it. */
 export function writeVarUint(value: number): Uint8Array {
   if (value < 0) throw new Error('varint cannot encode a negative value');
@@ -52,4 +70,48 @@ function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
 /** Frames a replacement grant for an already-open socket. */
 export function encodeGrant(token: string): Uint8Array {
   return concat(writeVarUint(MSG_GRANT), writeVarBytes(new TextEncoder().encode(token)));
+}
+
+/** Frames this peer's report that it has committed the room. */
+export function encodeFlushed(): Uint8Array {
+  const body = new TextEncoder().encode(JSON.stringify({ flushed: true }));
+  return concat(writeVarUint(MSG_ROLE), writeVarBytes(body));
+}
+
+/** LEB128 read, returning the value and where it ended. */
+export function readVarUint(data: Uint8Array, offset = 0): { value: number; offset: number } {
+  let value = 0;
+  let shift = 0;
+  let cursor = offset;
+  for (;;) {
+    if (cursor >= data.length) throw new Error('truncated varint');
+    const byte = data[cursor];
+    cursor += 1;
+    value |= (byte & 0x7f) << shift;
+    if (!(byte & 0x80)) return { value, offset: cursor };
+    shift += 7;
+    if (shift > 35) throw new Error('varint too long');
+  }
+}
+
+/**
+ * Reads a role frame's payload.
+ *
+ * Returns null for anything unreadable rather than throwing. This arrives on
+ * the socket's message path, where an exception would take down the connection
+ * — and a frame we cannot parse is a reason to ignore one message, never a
+ * reason to drop somebody out of the document they are writing in.
+ */
+export function decodeRole(payload: Uint8Array): RoomRole | null {
+  try {
+    const { value: length, offset } = readVarUint(payload, 0);
+    const body = payload.subarray(offset, offset + length);
+    if (body.length !== length) return null;
+
+    const parsed = JSON.parse(new TextDecoder().decode(body));
+    if (!parsed || typeof parsed !== 'object') return null;
+    return { ...parsed, flusher: parsed.flusher === true };
+  } catch {
+    return null;
+  }
 }

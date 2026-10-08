@@ -1,20 +1,18 @@
 import React, { useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { invoke } from '../filesystem/tauriCommands';
-import { pushCloudDocument, deleteCloudDocument, fetchCloudDocument } from '../cloud/cloudDocuments';
 import { registry } from '../yjs/DocumentRegistry';
 import { generateDraftFromMarkdown } from '../yjs/draftUtils';
 import type { DocumentMeta } from '../types';
-import type { EffectiveTeamPermissions } from '../auth/teamPermissions';
-import { canCreateInCurrentContext, canOpenLocalInCurrentContext, canAddLocalToCurrentTeam } from './workspacePermissionGuards';
+import type { EffectiveRepoPermissions } from '../auth/useRepoPermissions';
+import { canCreateInCurrentContext, canOpenLocalInCurrentContext } from './workspacePermissionGuards';
 import { isPathInside } from './workspaceTypes';
 
 interface OpsCtx {
   user: { id: string } | null;
   isAuthor: boolean;
-  isTeamContext: boolean;
-  teamPerms: EffectiveTeamPermissions;
-  teamId: string | null;
+  isRepoContext: boolean;
+  perms: EffectiveRepoPermissions;
   workspacePath: string | null;
   currentDocumentId: string | null;
   documents: DocumentMeta[];
@@ -25,29 +23,18 @@ export function useWorkspaceOperations(
   ctx: OpsCtx,
   setters: {
     setWorkspacePath: (p: string | null) => void;
-    setLocalDocuments: React.Dispatch<React.SetStateAction<DocumentMeta[]>>;
+    setDocuments: React.Dispatch<React.SetStateAction<DocumentMeta[]>>;
     fetchDocs: () => Promise<unknown>;
     refreshDirectoryTree: () => Promise<void>;
     openDocument: (id: string) => void;
     closeDocument: (id: string) => void;
   },
 ) {
-  const { user, isAuthor, isTeamContext, teamPerms, teamId, workspacePath, currentDocumentId, documents, openTabs } = ctx;
+  const { user, isAuthor, isRepoContext, perms, workspacePath, currentDocumentId, documents, openTabs } = ctx;
 
   const handleCreateDocument = useCallback(async (title?: string) => {
-    if (!(await canCreateInCurrentContext(isTeamContext, user, teamPerms))) return;
+    if (!(await canCreateInCurrentContext(isRepoContext, user, perms))) return;
     const newId = uuidv4();
-    if (isTeamContext && user && teamId) {
-      const rt = title || `Untitled ${newId.slice(0, 8)}`;
-      try {
-        const dm = await invoke<DocumentMeta>('create_document', { id: newId, title: rt, content: JSON.stringify({ markdown: '', draft: '' }), filePath: null });
-        await pushCloudDocument({ ...dm, cloud_path: rt }, user.id, teamId, rt);
-        await invoke('set_cloud_sync', { id: newId, cloudId: newId, cloudPath: rt });
-        await setters.fetchDocs();
-        setters.openDocument(newId);
-      } catch (e) { console.error('Failed to create team doc:', e); }
-      return;
-    }
     let fp: string | null = null;
     try { fp = await invoke<string | null>('pick_save_path', { suggestedTitle: 'Untitled Document' }); } catch {}
     await invoke('create_document', { id: newId, title: 'Untitled Document', content: '', filePath: fp });
@@ -58,23 +45,15 @@ export function useWorkspaceOperations(
       if (fp) await setters.refreshDirectoryTree();
       setters.openDocument(newId);
     }
-  }, [isTeamContext, user, teamPerms, teamId, workspacePath, currentDocumentId, setters]);
+  }, [isRepoContext, user, perms, workspacePath, currentDocumentId, setters]);
 
   const handleOpenExternalDocument = useCallback(async () => {
-    if (isTeamContext) {
-      if (!(await canAddLocalToCurrentTeam(isTeamContext, user, teamPerms))) return;
-    } else if (!(await canOpenLocalInCurrentContext(isTeamContext, user, teamPerms))) return;
+    if (!(await canOpenLocalInCurrentContext(isRepoContext, user, perms))) return;
     try {
       const file = await invoke<[string, string, string] | null>('open_external_file');
-      if (file) {
-        if (isTeamContext) {
-          await handleSyncToCloud(file[0]);
-        } else {
-          await setters.openDocument(file[0]);
-        }
-      }
+      if (file) setters.openDocument(file[0]);
     } catch (e) { console.error(e); }
-  }, [isTeamContext, user, teamPerms, setters]);
+  }, [isRepoContext, user, perms, setters]);
 
   const handleDeleteDocument = useCallback(async (id: string) => {
     try {
@@ -85,7 +64,7 @@ export function useWorkspaceOperations(
   }, [setters]);
 
   const handleOpenFileFromPath = useCallback(async (filePath: string) => {
-    if (!(await canOpenLocalInCurrentContext(isTeamContext, user, teamPerms))) return;
+    if (!(await canOpenLocalInCurrentContext(isRepoContext, user, perms))) return;
     try {
       if (workspacePath && isPathInside(workspacePath, filePath)) {
         if (currentDocumentId) await registry.saveDocument(currentDocumentId);
@@ -111,7 +90,7 @@ export function useWorkspaceOperations(
         }
       }
     } catch (e) { console.error('Open file failed:', e); }
-  }, [isTeamContext, user, teamPerms, workspacePath, currentDocumentId, setters]);
+  }, [isRepoContext, user, perms, workspacePath, currentDocumentId, setters]);
 
   const handleCreateFileInWorkspace = useCallback(async (parentDir: string, name: string) => {
     try {
@@ -140,89 +119,15 @@ export function useWorkspaceOperations(
     } catch (e) { console.error('Delete failed:', e); }
   }, [documents, setters]);
 
-  const handleSyncToCloud = useCallback(async (filePath: string, cloudPath?: string) => {
-    if (!user || !isAuthor) throw new Error('Sign in with an active author plan to sync.');
-    const dm = await invoke<DocumentMeta>('open_or_import_file', { filePath });
-    const rcp = cloudPath ?? (workspacePath && filePath.startsWith(workspacePath) ? filePath.slice(workspacePath.length + 1).replace(/\.md$/i, '') : dm.title);
-    await pushCloudDocument({ ...dm, cloud_path: rcp }, user.id, teamId, rcp);
-    await invoke('set_cloud_sync', { id: dm.id, cloudId: dm.id, cloudPath: rcp });
-    await setters.fetchDocs();
-  }, [user, isAuthor, workspacePath, teamId, setters]);
-
-  const handleUnsyncFromCloud = useCallback(async (docId: string) => {
-    await deleteCloudDocument(docId);
-    await invoke('clear_cloud_sync', { id: docId });
-    await setters.fetchDocs();
-  }, [setters]);
-
-  /**
-   * Pins a cloud document for offline use, or releases it.
-   *
-   * The flag used to be stored and read back for the menu checkmark and
-   * nothing else — "Make Available Offline" changed a boolean and no bytes.
-   * Enabling now pulls the current content into the workspace database so the
-   * document opens without a network; disabling evicts that cached copy, which
-   * is the half that matters on a shared machine.
-   */
-  const handleSetOfflineEnabled = useCallback(async (docId: string, enabled: boolean) => {
-    const document = documents.find(d => d.id === docId);
-
-    if (enabled) {
-      const cloudDocument = await fetchCloudDocument(docId);
-      if (cloudDocument) {
-        try {
-          if (document && !document.is_cloud) {
-            await invoke('update_document', {
-              id: docId,
-              title: cloudDocument.title,
-              content: cloudDocument.content,
-              stage: cloudDocument.stage,
-              focusMode: cloudDocument.focus_mode,
-            });
-          } else {
-            await invoke('create_document', {
-              id: docId,
-              title: cloudDocument.title,
-              content: cloudDocument.content,
-              filePath: null,
-            });
-          }
-        } catch (e) {
-          // A row may already exist from a previous open; the flag below is
-          // still the meaningful part of the operation.
-          console.warn('Offline cache write skipped:', e);
-        }
-      }
-      await invoke('set_offline_enabled', { id: docId, enabled: true });
-      await setters.fetchDocs();
-      return;
-    }
-
-    await invoke('set_offline_enabled', { id: docId, enabled: false });
-
-    // Only a cloud-only document has a cached copy to drop, and only when it
-    // is not currently open in a tab.
-    const isCloudOnly = !document?.file_path;
-    if (isCloudOnly && !openTabs.includes(docId)) {
-      try {
-        await invoke('delete_document', { id: docId });
-      } catch (e) {
-        console.warn('Could not evict offline copy:', e);
-      }
-    }
-    await setters.fetchDocs();
-  }, [documents, openTabs, setters]);
-
   const handleOpenWorkspace = useCallback(async () => {
-    if (!(await canOpenLocalInCurrentContext(isTeamContext, user, teamPerms))) return;
+    if (!(await canOpenLocalInCurrentContext(isRepoContext, user, perms))) return;
     const result = await invoke<{ path: string; is_valid: boolean } | null>('open_workspace');
     if (result?.is_valid) setters.setWorkspacePath(result.path);
-  }, [isTeamContext, user, teamPerms, setters]);
+  }, [isRepoContext, user, perms, setters]);
 
   return {
     handleCreateDocument, handleOpenExternalDocument, handleDeleteDocument,
     handleOpenFileFromPath, handleCreateFileInWorkspace, handleCreateFolderInWorkspace,
-    handleDeleteFileOrFolder, handleSyncToCloud, handleUnsyncFromCloud,
-    handleSetOfflineEnabled, handleOpenWorkspace,
+    handleDeleteFileOrFolder, handleOpenWorkspace,
   };
 }

@@ -12,12 +12,19 @@ import {
   ForgeAuthError,
   ForgeConflictError,
   ForgeRateLimitError,
+  ForgeSsoError,
+  ForgeUserNotFoundError,
   type Branch,
   type Collaborator,
   type CommitRequest,
   type CommitResult,
+  type CreateRepoRequest,
   type FileContent,
   type ForgeAccount,
+  type ForgeOrganization,
+  type ForgeUser,
+  type Invitation,
+  type InviteOutcome,
   type Repo,
   type RepoPermission,
   type TreeEntry,
@@ -25,10 +32,58 @@ import {
 
 const API = 'https://api.github.com';
 
+/**
+ * GitHub's permission words, and ours.
+ *
+ * GitHub says three different things depending on which endpoint you ask. The
+ * repository object carries a `permissions` object of booleans; the
+ * collaborators endpoint says `pull`/`push`/`admin` when *writing* a role and
+ * `read`/`write`/`triage`/`maintain`/`admin` when reading one back; invitations
+ * use the second set. GitLab, later, will use numeric levels 10–50.
+ *
+ * All three mappings live here and nowhere else. `RepoPermission` — read,
+ * write, admin — is the only vocabulary that crosses this file's boundary: the
+ * moment `"push"` reaches a component, every other provider has to start
+ * speaking GitHub.
+ *
+ * The two middle roles map downwards on purpose. `triage` cannot push, so it is
+ * `read`; `maintain` can push but not administer, so it is `write`. Rounding
+ * either one up would show somebody controls they will be refused.
+ */
 function permissionOf(raw: Record<string, boolean> | undefined): RepoPermission {
   if (raw?.admin) return 'admin';
   if (raw?.push) return 'write';
   return 'read';
+}
+
+/** The word GitHub wants when a role is being *set*. */
+export function toGitHubRole(permission: RepoPermission): 'pull' | 'push' | 'admin' {
+  switch (permission) {
+    case 'admin':
+      return 'admin';
+    case 'write':
+      return 'push';
+    default:
+      return 'pull';
+  }
+}
+
+/** The word GitHub gives back when a role is being *read*. */
+export function fromGitHubRole(role: string | null | undefined): RepoPermission {
+  switch ((role ?? '').toLowerCase()) {
+    case 'admin':
+      return 'admin';
+    case 'write':
+    case 'push':
+    case 'maintain':
+      return 'write';
+    default:
+      // Includes `read`, `pull`, `triage`, and any custom organisation role we
+      // have never heard of. An unknown role must land on the least authority,
+      // never the most: guessing upwards means offering somebody a button the
+      // API will refuse.
+      return 'read';
+  }
 }
 
 export class GitHubForge implements ForgePort {
@@ -38,7 +93,7 @@ export class GitHubForge implements ForgePort {
 
   private async request<T>(
     path: string,
-    init: RequestInit & { rawPath?: boolean } = {},
+    init: RequestInit & { rawPath?: boolean; missing?: 'null' | 'throw' } = {},
   ): Promise<T> {
     const token = await this.tokens.getToken();
     if (!token) throw new ForgeAuthError('Connect a GitHub account first.');
@@ -56,10 +111,15 @@ export class GitHubForge implements ForgePort {
 
     if (response.status === 401) throw new ForgeAuthError();
 
-    // 403 is both "forbidden" and "rate limited"; the remaining-quota header is
-    // what distinguishes them, and confusing the two produces a very
-    // misleading error message.
+    // 403 is three different things — forbidden, rate limited, and an
+    // organisation demanding SSO — and only the headers tell them apart.
+    // Collapsing them produces a very misleading error message: two of the
+    // three are things the user can fix in a minute, and "forbidden" sends
+    // them to an administrator instead.
     if (response.status === 403 || response.status === 429) {
+      const sso = parseSsoChallenge(response.headers.get('x-github-sso'));
+      if (sso) throw new ForgeSsoError(sso.organization, sso.authorizeUrl);
+
       const remaining = response.headers.get('x-ratelimit-remaining');
       if (remaining === '0') {
         const reset = response.headers.get('x-ratelimit-reset');
@@ -68,7 +128,19 @@ export class GitHubForge implements ForgePort {
       throw new ForgeAuthError('Your GitHub token does not permit that.');
     }
 
-    if (response.status === 404) return null as T;
+    // 404 answers two different questions. For a read it means "not there",
+    // which every caller here treats as an ordinary null. For a write against
+    // a named account it means that account does not exist, and swallowing it
+    // would report success for an invitation that was never sent.
+    if (response.status === 404) {
+      if (init.missing === 'throw') {
+        const detail = await response.json().catch(() => null);
+        throw new Error(
+          (detail as { message?: string } | null)?.message ?? 'GitHub could not find that.',
+        );
+      }
+      return null as T;
+    }
 
     if (!response.ok) {
       const detail = await response.json().catch(() => null);
@@ -206,7 +278,12 @@ export class GitHubForge implements ForgePort {
         }
         const blob = await this.request<any>(`/repos/${fullName}/git/blobs`, {
           method: 'POST',
-          body: JSON.stringify({ content: change.content, encoding: 'utf-8' }),
+          body: JSON.stringify({
+            content: change.content,
+            // Passed through rather than assumed. An image committed as
+            // `utf-8` succeeds and produces a file containing base64 text.
+            encoding: change.encoding ?? 'utf-8',
+          }),
         });
         return { path: change.path, mode: '100644', type: 'blob', sha: blob.sha };
       }),
@@ -257,10 +334,143 @@ export class GitHubForge implements ForgePort {
     }));
   }
 
+  async createRepo(request: CreateRepoRequest): Promise<Repo> {
+    // An organisation repository is a different endpoint, not a field.
+    const path = request.owner ? `/orgs/${request.owner}/repos` : '/user/repos';
+
+    const raw = await this.request<any>(path, {
+      method: 'POST',
+      missing: 'throw',
+      body: JSON.stringify({
+        name: request.name,
+        description: request.description ?? undefined,
+        private: request.private,
+        // See `ForgePort.createRepo`: a repository with no commit has no
+        // default branch, and everything downstream reads one.
+        auto_init: true,
+      }),
+    });
+
+    if (!raw) throw new Error(`GitHub did not create ${request.name}.`);
+    return toRepo(raw);
+  }
+
+  async listOrganizations(): Promise<ForgeOrganization[]> {
+    const raw = await this.request<any[]>('/user/orgs?per_page=100');
+    return (raw ?? []).map((org) => ({
+      login: org.login,
+      name: org.name ?? null,
+      avatarUrl: org.avatar_url ?? null,
+    }));
+  }
+
+  async inviteCollaborator(
+    fullName: string,
+    login: string,
+    permission: RepoPermission,
+  ): Promise<InviteOutcome> {
+    const encoded = encodeURIComponent(login);
+
+    let raw: any;
+    try {
+      raw = await this.request<any>(`/repos/${fullName}/collaborators/${encoded}`, {
+        method: 'PUT',
+        missing: 'throw',
+        body: JSON.stringify({ permission: toGitHubRole(permission) }),
+      });
+    } catch (error) {
+      // A 404 here is ambiguous between "no such user" and "no such
+      // repository", and GitHub's message is the only thing that separates
+      // them. The repository was resolved before this panel could render, so
+      // the account is overwhelmingly the likelier of the two — but say which
+      // one only when GitHub itself does.
+      if (error instanceof Error && /not found/i.test(error.message)) {
+        throw new ForgeUserNotFoundError(login);
+      }
+      throw error;
+    }
+
+    // 204 with no body: they could already reach the repository — an existing
+    // collaborator, or an organisation member whose base permission already
+    // covers it. Nothing was sent, and saying "invited" would have somebody
+    // waiting for an email that does not exist.
+    if (!raw) return { status: 'already-collaborator', login };
+
+    return { status: 'invited', invitation: toInvitation(raw) };
+  }
+
+  async listInvitations(fullName: string): Promise<Invitation[]> {
+    const raw = await this.request<any[]>(`/repos/${fullName}/invitations?per_page=100`);
+    return (raw ?? []).map(toInvitation);
+  }
+
+  async cancelInvitation(fullName: string, invitationId: string): Promise<void> {
+    await this.request<void>(
+      `/repos/${fullName}/invitations/${encodeURIComponent(invitationId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async removeCollaborator(fullName: string, login: string): Promise<void> {
+    await this.request<void>(
+      `/repos/${fullName}/collaborators/${encodeURIComponent(login)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async searchUsers(query: string, options: { limit?: number } = {}): Promise<ForgeUser[]> {
+    const trimmed = query.trim();
+    if (!trimmed) return [];
+
+    const raw = await this.request<{ items?: any[] } | null>(
+      `/search/users?q=${encodeURIComponent(trimmed)}+type:user&per_page=${Math.min(options.limit ?? 8, 30)}`,
+    );
+
+    // The search index lags account creation by minutes, and organisations are
+    // filtered out above, so a handle typed exactly right can legitimately
+    // return nothing. The invite field must therefore still accept a login it
+    // cannot find here — the invitation itself is what decides.
+    return (raw?.items ?? []).map((item) => ({
+      login: item.login,
+      id: String(item.id),
+      name: item.name ?? null,
+      avatarUrl: item.avatar_url ?? null,
+    }));
+  }
+
   private async defaultBranch(fullName: string): Promise<string> {
     const repo = await this.getRepo(fullName);
     return repo?.defaultBranch ?? 'main';
   }
+}
+
+/**
+ * Reads GitHub's SSO challenge header.
+ *
+ * The shape is `required; url=https://github.com/orgs/acme/sso?...`. The
+ * organisation is recovered from the URL rather than a field of its own,
+ * because GitHub does not send one.
+ */
+export function parseSsoChallenge(
+  header: string | null,
+): { organization: string | null; authorizeUrl: string | null } | null {
+  if (!header || !/required/i.test(header)) return null;
+
+  const url = /url=(\S+)/i.exec(header)?.[1] ?? null;
+  const organization = url ? (/\/orgs\/([^/?#]+)/.exec(url)?.[1] ?? null) : null;
+  return { organization, authorizeUrl: url };
+}
+
+function toInvitation(raw: any): Invitation {
+  return {
+    id: String(raw.id),
+    login: raw.invitee?.login ?? '',
+    userId: raw.invitee?.id != null ? String(raw.invitee.id) : null,
+    avatarUrl: raw.invitee?.avatar_url ?? null,
+    permission: fromGitHubRole(raw.permissions),
+    createdAt: raw.created_at ?? new Date().toISOString(),
+    url: raw.html_url ?? null,
+  };
 }
 
 function toRepo(raw: any): Repo {

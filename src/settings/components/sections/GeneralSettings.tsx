@@ -53,18 +53,6 @@ export function GeneralSettings({ matches }: Props) {
         </SettingRow>
       )}
 
-      {matches('Auto Sync', 'Automatically sync documents to cloud', 'autoSync') && (
-        <SettingRow settingKey="autoSync" label="Cloud: Auto Sync" description="Controls whether documents are automatically synced to the cloud when you edit them." modified={isModified('autoSync')} onReset={() => resetSetting('autoSync')}>
-          <button
-            onClick={() => updateSettings({ autoSync: !settings.autoSync })}
-            className="cursor-pointer py-1.5 px-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl font-medium text-xs flex items-center gap-2 select-none hover:bg-black/10 hover:border-black/20 dark:hover:bg-white/10"
-          >
-            <span className={`w-2 h-2 rounded-full ${settings.autoSync ? 'bg-blue-500 animate-pulse' : 'bg-gray-400'}`} />
-            {settings.autoSync ? 'Enabled' : 'Disabled'}
-          </button>
-        </SettingRow>
-      )}
-
       {matches('Color Theme', 'Choose color theme for the editor and application', 'themeType') && (
         <SettingRow settingKey="themeType" label="Appearance: Color Theme" description="Select the visual color scheme for the workspaces, editor context, panels, and margins." modified={isModified('themeType')} onReset={() => resetSetting('themeType')}>
           <select

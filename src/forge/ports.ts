@@ -23,10 +23,16 @@ import type {
   Collaborator,
   CommitRequest,
   CommitResult,
+  CreateRepoRequest,
   FileContent,
   ForgeAccount,
   ForgeKind,
+  ForgeOrganization,
+  ForgeUser,
+  Invitation,
+  InviteOutcome,
   Repo,
+  RepoPermission,
   TreeEntry,
 } from './types';
 
@@ -75,6 +81,67 @@ export interface ForgePort {
    * separate table that has to be kept in step with it.
    */
   listCollaborators(fullName: string): Promise<Collaborator[]>;
+
+  /**
+   * Creates a repository, with a first commit already in it.
+   *
+   * The initial commit is not optional and not a parameter. An empty
+   * repository has no default branch, so there is no ref to read, nothing to
+   * seed a room from, and no branch for a commit to be based on — everything
+   * downstream of here would have to carry a special case for a state that
+   * lasts until the first push. Creating it populated removes the state.
+   */
+  createRepo(request: CreateRepoRequest): Promise<Repo>;
+
+  /**
+   * Organisations the account may create a repository under.
+   *
+   * Offered rather than assumed. A shared document usually belongs to the
+   * organisation whose members will be invited to it, and a repository created
+   * under the wrong owner cannot be moved without breaking every clone.
+   */
+  listOrganizations(): Promise<ForgeOrganization[]>;
+
+  /**
+   * Asks the provider to invite somebody, at the given permission.
+   *
+   * The provider sends its own invitation and owns the acceptance flow — there
+   * is no invitation of ours to track, and somebody who accepts becomes a
+   * collaborator of the repository rather than a member of anything here.
+   *
+   * Throws `ForgeUserNotFoundError` for an account that does not exist, and
+   * `ForgeSsoError` when the organisation requires an authorisation this token
+   * has not been given.
+   */
+  inviteCollaborator(
+    fullName: string,
+    login: string,
+    permission: RepoPermission,
+  ): Promise<InviteOutcome>;
+
+  /** Invitations sent but not yet accepted. */
+  listInvitations(fullName: string): Promise<Invitation[]>;
+
+  /**
+   * Withdraws an invitation that has not been accepted.
+   *
+   * Separate from `removeCollaborator` because the provider models it
+   * separately: until somebody accepts, there is no collaborator to remove, and
+   * calling the collaborator endpoint for them succeeds while doing nothing.
+   */
+  cancelInvitation(fullName: string, invitationId: string): Promise<void>;
+
+  /** Revokes an accepted collaborator's access. */
+  removeCollaborator(fullName: string, login: string): Promise<void>;
+
+  /**
+   * Finds accounts by name or handle, for the invite field.
+   *
+   * Typing a username exactly right, from memory, is how an invitation gets
+   * sent to a stranger who happens to own the handle. Resolves empty rather
+   * than throwing when the provider has no search available.
+   */
+  searchUsers(query: string, options?: { limit?: number }): Promise<ForgeUser[]>;
 }
 
 /** Supplies the token for a forge adapter, so storage stays out of the adapter. */

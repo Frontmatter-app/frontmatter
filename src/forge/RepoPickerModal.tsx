@@ -11,7 +11,10 @@ import { invoke } from '../filesystem/tauriCommands';
 import { forgeFor, useForgeConnection } from './useForgeConnection';
 import { readToken } from './tokenStore';
 import { ConnectForgePanel } from './ConnectForgePanel';
+import { NewRepoModal } from './NewRepoModal';
+import { DsButton } from '../design/components';
 import type { Repo } from './types';
+import './repoPicker.css';
 
 interface Props {
   isOpen: boolean;
@@ -27,6 +30,7 @@ export function RepoPickerModal({ isOpen, onClose }: Props) {
   const [phase, setPhase] = useState<Phase>('browsing');
   const [message, setMessage] = useState<string | null>(null);
   const [clonedPath, setClonedPath] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     if (!isOpen || status !== 'connected') return;
@@ -128,15 +132,27 @@ export function RepoPickerModal({ isOpen, onClose }: Props) {
           </div>
         ) : (
           <>
-            <input
-              className="repo-picker__search"
-              type="search"
-              placeholder="Search repositories"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              disabled={phase === 'cloning'}
-              autoFocus
-            />
+            <div className="repo-picker__toolbar">
+              <input
+                className="repo-picker__search"
+                type="search"
+                placeholder="Search repositories"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                disabled={phase === 'cloning'}
+                autoFocus
+              />
+              {/* The other half of "pick or create". Somebody starting a shared
+                  document has nothing to pick from yet, and sending them to the
+                  provider's website to make one first is where that flow ends. */}
+              <DsButton
+                size="sm"
+                disabled={phase === 'cloning'}
+                onClick={() => setCreating(true)}
+              >
+                New space
+              </DsButton>
+            </div>
 
             {message && <p className="repo-picker__message">{message}</p>}
 
@@ -176,6 +192,18 @@ export function RepoPickerModal({ isOpen, onClose }: Props) {
           </>
         )}
       </div>
+
+      {/* Cloned straight away rather than merely listed: a repository that has
+          been created but never opened is not yet a space anybody can write
+          in, and the next thing the user wants is to be inside it. */}
+      <NewRepoModal
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={(repo) => {
+          setRepos((current) => (current ? [repo, ...current] : [repo]));
+          void clone(repo);
+        }}
+      />
     </div>
   );
 }

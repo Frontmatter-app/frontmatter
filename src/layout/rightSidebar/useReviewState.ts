@@ -8,7 +8,7 @@ import { analyzeDocument } from "../../review/lintPipeline";
 import { useLintSelection, REVEAL_LINT_ISSUE, APPLY_LINT_FIX } from "../../review/lintSelectionStore";
 import type { LintIgnoreState, LintIssue, ReviewKind } from "../../review/lintTypes";
 import { useSidebarContext } from "../SidebarContext";
-import { guardTeamAuth, guardTeamPermission } from "../../auth/permissionGuards";
+import { guardRepoAuth, guardRepoPermission } from "../../auth/permissionGuards";
 import * as Y from "yjs";
 import { showAlertDialog } from "../../lib/tauriDialog";
 
@@ -24,7 +24,7 @@ interface UseReviewStateParams {
 
 export function useReviewState({ ydoc, stage, currentDocumentId, currentUserName, docText, lintIgnoreState, updateLintIgnoreState }: UseReviewStateParams) {
   const { activeAnnotationId, activeSuggestionId } = useWorkspace();
-  const { user, isTeamContext, teamPerms } = useSidebarContext();
+  const { user, isRepoContext, perms } = useSidebarContext();
 
   const annotationManagerRef = useRef<AnnotationManager | null>(null);
   const sugManagerRef = useRef<SuggestionManager | null>(null);
@@ -125,11 +125,11 @@ export function useReviewState({ ydoc, stage, currentDocumentId, currentUserName
    */
   const settleSuggestion = async (sug: Suggestion, outcome: 'accepted' | 'rejected') => {
     const action = outcome === 'accepted' ? 'accept suggestions' : 'reject suggestions';
-    if (!(await guardTeamAuth(isTeamContext, user, action))) return;
+    if (!(await guardRepoAuth(isRepoContext, user, action))) return;
     // Both outcomes can rewrite the document, so both need the same permission.
     // Reject asked only for `canReviseFile`, which let a reviser delete text a
     // writer had added.
-    if (!(await guardTeamPermission(isTeamContext, teamPerms.canWriteFile(), action))) return;
+    if (!(await guardRepoPermission(perms.canWriteFile(), action))) return;
     if (!sugManagerRef.current || !ydoc) return;
 
     const removesText = outcome === 'accepted' ? sug.type === 'delete' : sug.type === 'insert';
@@ -149,22 +149,22 @@ export function useReviewState({ ydoc, stage, currentDocumentId, currentUserName
 
   const onAddSuggestionReply = (sugId: string, text: string) => {
     if (!sugManagerRef.current) return;
-    if (!isTeamContext) { sugManagerRef.current.addReply(sugId, text, currentUserName); return; }
-    if (!teamPerms.canReviseFile()) { showAlertDialog('Permission Denied', 'You do not have permission to reply to suggestions.'); return; }
+    if (!isRepoContext) { sugManagerRef.current.addReply(sugId, text, currentUserName); return; }
+    if (!perms.canReviseFile()) { showAlertDialog('Permission Denied', 'You do not have permission to reply to suggestions.'); return; }
     sugManagerRef.current.addReply(sugId, text, currentUserName);
   };
 
   const onAddAnnotationReply = (annId: string, text: string) => {
     if (!annotationManagerRef.current) return;
-    if (!isTeamContext) { annotationManagerRef.current.addReply(annId, text, currentUserName); return; }
-    if (!teamPerms.canReviseFile()) { showAlertDialog('Permission Denied', 'You do not have permission to reply to annotations.'); return; }
+    if (!isRepoContext) { annotationManagerRef.current.addReply(annId, text, currentUserName); return; }
+    if (!perms.canReviseFile()) { showAlertDialog('Permission Denied', 'You do not have permission to reply to annotations.'); return; }
     annotationManagerRef.current.addReply(annId, text, currentUserName);
   };
 
   const onResolveAnnotation = (id: string) => {
     if (!annotationManagerRef.current) return;
-    if (!isTeamContext) { annotationManagerRef.current.resolveAnnotation(id); return; }
-    if (!teamPerms.canReviseFile()) { showAlertDialog('Permission Denied', 'You do not have permission to resolve annotations.'); return; }
+    if (!isRepoContext) { annotationManagerRef.current.resolveAnnotation(id); return; }
+    if (!perms.canReviseFile()) { showAlertDialog('Permission Denied', 'You do not have permission to resolve annotations.'); return; }
     annotationManagerRef.current.resolveAnnotation(id);
   };
 

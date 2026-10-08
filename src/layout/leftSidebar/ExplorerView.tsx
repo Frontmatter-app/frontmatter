@@ -44,11 +44,12 @@ export function ExplorerView({ sources, activeKey, openKeys, onContextMenu }: Ex
       if (!dragged) return;
       if (dragged.node.key === targetFolder?.key) return;
 
-      if (dragged.node.source === targetSource.id) {
-        void targetSource.move(dragged.node, targetFolder);
-      } else {
-        void targetSource.transfer?.accept(dragged.node, targetFolder);
-      }
+      // Same-source only, now that there is one source. A cross-source drop
+      // was a conversion rather than a move — local to cloud published a copy,
+      // cloud to local pulled one down — and both ends of that went with the
+      // cloud source.
+      if (dragged.node.source !== targetSource.id) return;
+      void targetSource.move(dragged.node, targetFolder);
     },
     [nodesByKey],
   );

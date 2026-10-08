@@ -7,7 +7,60 @@
 use sqlx::{Row, SqlitePool};
 use std::fs;
 use std::path::{Path, PathBuf};
-use crate::export::utils::toml::strip_frontmatter;
+
+fn looks_like_frontmatter(body: &str) -> bool {
+    let mut saw_content = false;
+    for line in body.lines() {
+        let t = line.trim();
+        if t.is_empty() {
+            continue;
+        }
+        saw_content = true;
+        let is_data = t.contains(':')
+            || t.contains('=')
+            || t.starts_with('-')
+            || t.starts_with('#')
+            || t.starts_with('[');
+        if !is_data {
+            return false;
+        }
+    }
+    saw_content
+}
+
+fn try_strip<'a>(content: &'a str, delim: &str) -> Option<&'a str> {
+    let offset = content.len() - content.trim_start().len();
+    let trimmed = &content[offset..];
+
+    let mut lines = trimmed.split_inclusive('\n');
+    let first = lines.next()?;
+    if first.trim_end() != delim {
+        return None;
+    }
+
+    let body_start = first.len();
+    let mut pos = body_start;
+
+    for line in lines {
+        if line.trim_end() == delim {
+            if !looks_like_frontmatter(&trimmed[body_start..pos]) {
+                return None;
+            }
+            let after = pos + line.len();
+            return Some(trimmed[after..].trim_start_matches(['\n', '\r']));
+        }
+        pos += line.len();
+    }
+
+    None
+}
+
+/// Removes a leading YAML (`---`) or TOML (`+++`) frontmatter block.
+pub fn strip_frontmatter(content: &str) -> &str {
+    try_strip(content, "---")
+        .or_else(|| try_strip(content, "+++"))
+        .unwrap_or(content)
+}
 
 /// Directories that never hold workspace documents. `.app` holds the workspace
 /// database itself, so walking into it would index the app's own storage.
@@ -154,4 +207,41 @@ pub async fn reconcile_workspace(workspace_path: &Path, pool: &SqlitePool) -> Re
     let report = scan_workspace(workspace_path, pool).await?;
     delete_documents(pool, &report.missing).await;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guard_strips_yaml_frontmatter() {
+        assert_eq!(strip_frontmatter("---\ntitle: x\n---\nBody\n"), "Body\n");
+    }
+
+    #[test]
+    fn guard_strips_toml_frontmatter() {
+        assert_eq!(strip_frontmatter("+++\ntitle = \"x\"\n+++\nBody\n"), "Body\n");
+    }
+
+    #[test]
+    fn guard_leaves_plain_markdown_untouched() {
+        let md = "# Title\n\nBody\n";
+        assert_eq!(strip_frontmatter(md), md);
+    }
+
+    #[test]
+    fn spec_thematic_break_is_not_frontmatter() {
+        let md = "---\n\nIntro paragraph\n\n---\n\nSecond section\n";
+        assert_eq!(
+            strip_frontmatter(md),
+            md,
+            "an opening thematic break was mistaken for a frontmatter delimiter"
+        );
+    }
+
+    #[test]
+    fn spec_unterminated_frontmatter_is_left_intact() {
+        let md = "---\ntitle: x\n\nBody with no closing delimiter\n";
+        assert_eq!(strip_frontmatter(md), md);
+    }
 }

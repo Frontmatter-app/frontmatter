@@ -26,6 +26,25 @@ class SnapshotStore(Protocol):
     async def delete(self, key: str) -> None: ...
 
 
+class PrunableStore(Protocol):
+    """A store that can also forget things on a schedule.
+
+    Deliberately a *separate* protocol rather than three more methods on
+    `SnapshotStore`. Snapshots are never swept — a room's state is deleted when
+    the room is, and never on a timer — so requiring every implementation to
+    support enumeration in order to hold a snapshot would be asking for a
+    capability the main job does not need. Room blobs do need it, and callers
+    check for it rather than assuming (see `server/rooms/blobs.py`).
+    """
+
+    async def prune_before(self, prefix: str, cutoff: float) -> int:
+        """Deletes everything under `prefix` last written before `cutoff`.
+
+        `cutoff` is a Unix timestamp. Returns how many objects were removed.
+        """
+        ...
+
+
 def _safe_relative_path(key: str) -> Path:
     """Maps a room key to a path that cannot escape the snapshot root.
 
@@ -77,6 +96,38 @@ class FilesystemSnapshotStore:
 
         await asyncio.get_running_loop().run_in_executor(None, _unlink)
 
+    async def prune_before(self, prefix: str, cutoff: float) -> int:
+        def _sweep() -> int:
+            base = self._root / _safe_relative_path(prefix)
+            if not base.is_dir():
+                return 0
+
+            removed = 0
+            for path in base.rglob("*"):
+                if not path.is_file():
+                    continue
+                try:
+                    if path.stat().st_mtime >= cutoff:
+                        continue
+                    path.unlink()
+                    removed += 1
+                except OSError:
+                    # A file that vanished under us, or one we may not remove.
+                    # Neither is worth failing the whole sweep over.
+                    continue
+
+            # Directories left behind by the files above. Only empty ones go,
+            # so a room whose blobs partly survived keeps its directory.
+            for path in sorted(base.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+                if path.is_dir():
+                    try:
+                        path.rmdir()
+                    except OSError:
+                        continue
+            return removed
+
+        return await asyncio.get_running_loop().run_in_executor(None, _sweep)
+
 
 class S3SnapshotStore:
     """Any S3-compatible bucket: AWS, Cloudflare R2, MinIO, Backblaze."""
@@ -123,6 +174,33 @@ class S3SnapshotStore:
 
     async def delete(self, key: str) -> None:
         await self._run(self._client.delete_object, Bucket=self._bucket, Key=key)
+
+    async def prune_before(self, prefix: str, cutoff: float) -> int:
+        from datetime import datetime, timezone
+
+        deadline = datetime.fromtimestamp(cutoff, tz=timezone.utc)
+
+        def _sweep() -> int:
+            removed = 0
+            paginator = self._client.get_paginator("list_objects_v2")
+            for page in paginator.paginate(Bucket=self._bucket, Prefix=prefix):
+                # Batched into one call per thousand keys, which is both the
+                # API's limit and the difference between one request and a
+                # thousand for a bucket that has been running a while.
+                expired = [
+                    {"Key": item["Key"]}
+                    for item in page.get("Contents", [])
+                    if item["LastModified"] < deadline
+                ]
+                if not expired:
+                    continue
+                self._client.delete_objects(
+                    Bucket=self._bucket, Delete={"Objects": expired, "Quiet": True}
+                )
+                removed += len(expired)
+            return removed
+
+        return await self._run(_sweep)
 
 
 _store: SnapshotStore | None = None

@@ -43,8 +43,7 @@ describe('native menu contract', () => {
   });
 
   it('has no handler left over for an event the menu no longer sends', () => {
-    // menu-export-project is routed by prefix rather than the table.
-    const routed = new Set([...forwardedEvents(), 'menu-export-project']);
+    const routed = new Set(forwardedEvents());
     const orphaned = handledMenuEvents().filter((event) => !routed.has(event));
 
     expect(orphaned, 'these handlers are unreachable from the menu').toEqual([]);
@@ -59,7 +58,7 @@ describe('native menu contract', () => {
     ]);
 
     const unrouted = declaredMenuIds().filter(
-      (id) => !routedIds.has(id) && !id.startsWith('open_recent_') && !id.startsWith('export_project_'),
+      (id) => !routedIds.has(id) && !id.startsWith('open_recent_'),
     );
 
     expect(unrouted, 'these menu ids have no branch in menu_events.rs').toEqual([]);

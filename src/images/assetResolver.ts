@@ -11,13 +11,15 @@
  * It also has to be a path rather than a URL for a second reason: cloud reads
  * are presigned and expire, so a URL baked into the document would go stale.
  *
- * Resolution order is local file, then cache, then a presigned URL. Signing is
- * batched per document and the results are held until the signature window
- * closes, so a document with twenty images costs one authorization round trip.
+ * Resolution order is local file, then the on-disk cache, then the room. The
+ * first two need no network; the third is how an image a co-author pasted two
+ * seconds ago becomes visible here before anybody commits anything. What comes
+ * back from the room is written into the cache, so it resolves locally from
+ * then on and the working copy is complete whether or not the room is still up.
  */
 import { convertFileSrc } from '@tauri-apps/api/core';
-import { DIGEST_LENGTH, signAssets } from './cloud/assetClient';
-import { cachedAssetPath } from './assetCache';
+import { DIGEST_LENGTH, fetchAsset } from './cloud/assetClient';
+import { cacheAsset, cachedAssetPath } from './assetCache';
 
 /** Matches the path portion of a markdown image reference. */
 const IMAGE_REFERENCE = /!\[[^\]]*\]\(([^)\s]+)/g;
@@ -26,9 +28,16 @@ const DIGEST_IN_NAME = new RegExp(`-([0-9a-f]{${DIGEST_LENGTH}})\\.[a-z0-9]+$`);
 
 /** Absolute paths of references known to exist on disk, keyed by reference. */
 const localPaths = new Map<string, string>();
-/** Presigned URLs keyed by digest, valid until `signedUntil`. */
-const signedUrls = new Map<string, string>();
-let signedUntil = 0;
+
+/**
+ * Digests the room has already been asked for and did not have.
+ *
+ * Without this, a document referencing an image nobody has uploaded yet asks
+ * for it on every debounce and every fifteen-minute sweep, for as long as the
+ * document stays open. Cleared whenever a fetch succeeds, since one arriving is
+ * good evidence that others are on their way.
+ */
+const missingFromRoom = new Set<string>();
 
 /**
  * The directory relative references resolve against.
@@ -96,12 +105,6 @@ export function resolveImageUrl(ref: string, docDir?: string): string {
   const known = localPaths.get(ref);
   if (known) return safeConvert(known);
 
-  const digest = digestFromRef(ref);
-  if (digest && Date.now() / 1000 < signedUntil) {
-    const signed = signedUrls.get(digest);
-    if (signed) return signed;
-  }
-
   // Not yet checked. Optimistically point at the local path — for local
   // documents that is the answer, and for cloud ones the widget's error
   // handler shows a placeholder until `prepareAssets` resolves it.
@@ -120,8 +123,22 @@ function safeConvert(absolutePath: string): string {
 
 export interface PrepareOptions {
   documentId: string;
-  isCloud: boolean;
   docDir?: string;
+  /**
+   * Whether to ask the room for anything still missing.
+   *
+   * Defaults to true. There is nothing to configure for a document that is not
+   * in a room — the fetch answers null immediately — so this exists for callers
+   * that want resolution to stay strictly offline.
+   */
+  useRoom?: boolean;
+}
+
+/** The file extension a reference asks for, used to name the cached copy. */
+function extensionOf(ref: string): string {
+  const name = ref.split(/[?#]/)[0].split('/').pop() || '';
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : 'bin';
 }
 
 /**
@@ -129,13 +146,17 @@ export interface PrepareOptions {
  *
  * Local files win: they need no network and work offline. Anything missing
  * locally is looked up in the on-disk cache, and whatever is still missing is
- * signed in one batched call.
+ * asked of the room — which is how an image a co-author pasted a moment ago
+ * appears here without waiting for a commit.
+ *
+ * What the room returns is written into the cache before it is used, so the
+ * next resolution is local and the image survives the room going away.
  *
  * @returns true when something changed and the editor should re-render.
  */
 export async function prepareAssets(
   refs: string[],
-  { documentId, isCloud, docDir }: PrepareOptions,
+  { documentId, docDir, useRoom = true }: PrepareOptions,
 ): Promise<boolean> {
   let changed = false;
   const unresolved: string[] = [];
@@ -163,25 +184,30 @@ export async function prepareAssets(
     unresolved.push(ref);
   }
 
-  if (!isCloud || unresolved.length === 0) return changed;
+  if (!useRoom || unresolved.length === 0) return changed;
 
-  const digests = Array.from(
-    new Set(unresolved.map(digestFromRef).filter((d): d is string => !!d)),
-  );
-  const stillValid = Date.now() / 1000 < signedUntil;
-  const missing = stillValid ? digests.filter((d) => !signedUrls.has(d)) : digests;
-  if (missing.length === 0) return changed;
+  // One at a time rather than in parallel: a document opened with twenty
+  // unresolved images would otherwise fire twenty simultaneous requests at the
+  // room the instant it loads, and they are only worth having as they render.
+  for (const ref of unresolved) {
+    const digest = digestFromRef(ref);
+    if (!digest || missingFromRoom.has(digest)) continue;
 
-  try {
-    const { urls, expiresAt } = await signAssets(documentId, missing);
-    if (!stillValid) signedUrls.clear();
-    for (const [digest, url] of Object.entries(urls)) {
-      signedUrls.set(digest, url);
+    const bytes = await fetchAsset(documentId, digest);
+    if (!bytes) {
+      missingFromRoom.add(digest);
+      continue;
+    }
+
+    // Something arrived, so peers are uploading — anything previously written
+    // off as missing is worth asking for again.
+    missingFromRoom.clear();
+
+    const path = await cacheAsset(digest, extensionOf(ref), bytes);
+    if (path) {
+      localPaths.set(ref, path);
       changed = true;
     }
-    signedUntil = expiresAt;
-  } catch (err) {
-    console.warn('[assets] Could not authorize images for this document:', err);
   }
 
   return changed;
@@ -204,7 +230,6 @@ async function fileExists(path: string): Promise<boolean> {
 /** Test seam. */
 export function __resetAssetResolver(): void {
   localPaths.clear();
-  signedUrls.clear();
-  signedUntil = 0;
+  missingFromRoom.clear();
   baseDir = '';
 }

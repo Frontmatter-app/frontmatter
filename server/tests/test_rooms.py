@@ -31,6 +31,17 @@ class InMemorySnapshotStore:
         self.data.pop(key, None)
 
 
+def write(room: Room, text: str, field: str = "markdown") -> None:
+    """Puts text in a room, the way a client's sync update would.
+
+    Replaces `Room.seed_if_empty`, which was deleted: seeding is the client's
+    job now and deterministic, so the server had no reason to keep a method for
+    it. These tests only ever wanted content in a room.
+    """
+    target = room.doc.get(field, type=Text)
+    target += text
+    room.dirty = True
+
 @pytest.fixture
 def store() -> InMemorySnapshotStore:
     snapshots = InMemorySnapshotStore()
@@ -46,51 +57,64 @@ async def test_new_room_is_empty_and_unbootstrapped(store: InMemorySnapshotStore
     assert room.text() == ""
 
 
-async def test_first_peer_seeds_the_room(store: InMemorySnapshotStore) -> None:
+async def test_a_room_holds_what_a_peer_writes(store: InMemorySnapshotStore) -> None:
     room = Room("user/alice/notes.md")
     await room.bootstrap()
 
-    assert room.seed_if_empty("# Hello") is True
+    write(room, "# Hello")
     assert room.text() == "# Hello"
 
 
-async def test_second_seed_is_refused_so_content_is_not_duplicated(
+async def test_the_same_seed_applied_twice_is_a_no_op(
     store: InMemorySnapshotStore,
 ) -> None:
     """The bug this exists for: two peers each seeding produced two copies.
 
     Both clients opened the same file, both inserted the whole document, and
     the CRDT correctly merged them into the text twice over.
+
+    The server used to guard against it with a `bootstrapped` flag, which could
+    only ever work for peers that arrived one after another. The real fix is on
+    the client: a seed is built under a fixed author id from fixed content, so
+    every machine produces byte-identical updates and applying two of them is a
+    no-op. This is that property, checked from the server's side — it is the
+    server that has to survive receiving both.
     """
+    # The fixed author id is what makes the bytes identical everywhere; it is
+    # constructor-only in pycrdt, as it is in Yjs.
+    seed = Doc(client_id=0)
+    text = seed.get("markdown", type=Text)
+    text += "# Hello"
+    update = seed.get_update()
+
     room = Room("user/alice/notes.md")
     await room.bootstrap()
+    room.doc.apply_update(update)
+    room.doc.apply_update(update)
 
-    room.seed_if_empty("# Hello")
-    assert room.seed_if_empty("# Hello") is False
     assert room.text() == "# Hello"  # not "# Hello# Hello"
 
 
-async def test_room_restored_from_snapshot_refuses_seeding(
+async def test_a_room_restored_from_a_snapshot_keeps_its_content(
     store: InMemorySnapshotStore,
 ) -> None:
-    """A peer joining an existing document must not reseed it from its own copy."""
+    """A peer joining an existing document finds it, rather than an empty one."""
     original = Room("user/alice/notes.md")
     await original.bootstrap()
-    original.seed_if_empty("established content")
+    write(original, "established content")
     await original.persist(force=True)
 
     rejoined = Room("user/alice/notes.md")
     await rejoined.bootstrap()
 
     assert rejoined.bootstrapped is True
-    assert rejoined.seed_if_empty("a client's stale copy") is False
     assert rejoined.text() == "established content"
 
 
 async def test_updates_from_a_peer_converge(store: InMemorySnapshotStore) -> None:
     room = Room("user/alice/notes.md")
     await room.bootstrap()
-    room.seed_if_empty("hello")
+    write(room, "hello")
 
     # A peer edits its own replica and sends the delta.
     peer = Doc()
@@ -108,7 +132,7 @@ async def test_concurrent_edits_from_two_peers_both_survive(
 ) -> None:
     room = Room("user/alice/notes.md")
     await room.bootstrap()
-    room.seed_if_empty("base")
+    write(room, "base")
 
     first = Doc()
     first.apply_update(room.doc.get_update())
@@ -133,7 +157,7 @@ async def test_persist_writes_a_snapshot_that_restores(
 ) -> None:
     room = Room("user/alice/notes.md")
     await room.bootstrap()
-    room.seed_if_empty("durable")
+    write(room, "durable")
     await room.persist(force=True)
 
     assert snapshot_key("user/alice/notes.md") in store.data
@@ -146,7 +170,7 @@ async def test_persist_writes_a_snapshot_that_restores(
 async def test_persist_is_debounced(store: InMemorySnapshotStore) -> None:
     room = Room("user/alice/notes.md")
     await room.bootstrap()
-    room.seed_if_empty("x")
+    write(room, "x")
 
     await room.persist(force=True)
     writes_after_first = store.writes
@@ -177,7 +201,7 @@ async def test_failed_snapshot_leaves_the_room_dirty(store: InMemorySnapshotStor
     set_snapshot_store(FailingStore())
     room = Room("user/alice/notes.md")
     await room.bootstrap()
-    room.seed_if_empty("unsaved")
+    write(room, "unsaved")
 
     await room.persist(force=True)
     assert room.dirty is True
@@ -192,7 +216,8 @@ async def test_corrupt_snapshot_does_not_make_a_document_unopenable(
 
     # Starts empty and reseedable rather than raising and locking the user out.
     assert room.bootstrapped is False
-    assert room.seed_if_empty("recovered") is True
+    write(room, "recovered")
+    assert room.text() == "recovered"
 
 
 async def test_stale_awareness_is_pruned(store: InMemorySnapshotStore) -> None:
@@ -240,7 +265,7 @@ async def test_registry_defers_eviction_so_a_reconnect_is_cheap(
     """
     registry = RoomRegistry()
     room = await registry.acquire("user/alice/notes.md")
-    room.seed_if_empty("content")
+    write(room, "content")
 
     await registry.release(room)
     assert registry.count == 1  # still resident
@@ -255,7 +280,7 @@ async def test_registry_evicts_after_the_idle_window(store: InMemorySnapshotStor
 
     registry = RoomRegistry()
     room = await registry.acquire("user/alice/notes.md")
-    room.seed_if_empty("content")
+    write(room, "content")
     await registry.release(room)
 
     # Pretend the room emptied well in the past.
@@ -270,7 +295,7 @@ async def test_release_flushes_before_the_room_can_be_forgotten(
 ) -> None:
     registry = RoomRegistry()
     room = await registry.acquire("user/alice/notes.md")
-    room.seed_if_empty("written on the way out")
+    write(room, "written on the way out")
 
     await registry.release(room)
 

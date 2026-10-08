@@ -46,6 +46,31 @@ services:
       FM_GITHUB_CLIENT_ID: ${FM_GITHUB_CLIENT_ID:-}
       FM_GITHUB_CLIENT_SECRET: ${FM_GITHUB_CLIENT_SECRET:-}
 
+      # ── Verifying who may open a document ─────────────────────────────────
+      # A GitHub App, so this server can check a client's claim about its own
+      # repository access instead of taking its word. Needs `Metadata: read`
+      # and `Members: read` and nothing else — it cannot read code or write.
+      #
+      # Without it, public repositories still work and private ones are
+      # refused. See SELF_HOSTING.md.
+      FM_GITHUB_APP_ID: ${FM_GITHUB_APP_ID:-}
+      FM_GITHUB_APP_PRIVATE_KEY: ${FM_GITHUB_APP_PRIVATE_KEY:-}
+      FM_GITHUB_APP_PRIVATE_KEY_PATH: ${FM_GITHUB_APP_PRIVATE_KEY_PATH:-}
+
+      # The GitLab side, which cannot be an App because GitLab has none. A
+      # group access token is the closest thing: scoped to one group and
+      # everything under it, revocable in one click, belonging to no human.
+      # Give it `read_api` and nothing else — with `api` it could write.
+      #
+      # The host is checked against the room, so a gitlab.com token never
+      # answers about a self-hosted project that shares a path.
+      FM_GITLAB_TOKEN: ${FM_GITLAB_TOKEN:-}
+      FM_GITLAB_HOST: ${FM_GITLAB_HOST:-gitlab.com}
+
+      # Set true only where everybody with an account here is already trusted
+      # with every repository they could name.
+      FM_ALLOW_UNVERIFIED_PRIVATE_ROOMS: ${FM_ALLOW_UNVERIFIED_PRIVATE_ROOMS:-false}
+
       # Sessions. The access token is short because a JWT cannot be revoked;
       # the refresh token is long because it can be — it is stored, rotated on
       # every use, and retired the moment it looks compromised.

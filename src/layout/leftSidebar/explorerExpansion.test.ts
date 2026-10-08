@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  cloudAncestorKeys,
   localAncestorKeys,
   useExplorerExpansion,
 } from './explorerExpansion';
-import { buildLocalTree, cloudDirKey, localNodeKey } from './explorerModel';
+import { buildLocalTree, localNodeKey } from './explorerModel';
 import type { FileNode } from '../../workspace/workspaceTypes';
 
 describe('expansion state', () => {
@@ -74,17 +73,5 @@ describe('ancestor keys', () => {
 
   it('returns nothing for a file outside the workspace', () => {
     expect(localAncestorKeys('/w', '/elsewhere/one.md')).toEqual([]);
-  });
-
-  it('walks cloud paths the same way', () => {
-    expect(cloudAncestorKeys('part1/chapter/intro')).toEqual([
-      cloudDirKey(''),
-      cloudDirKey('part1'),
-      cloudDirKey('part1/chapter'),
-    ]);
-  });
-
-  it('returns the cloud root for a top-level document', () => {
-    expect(cloudAncestorKeys('intro')).toEqual([cloudDirKey('')]);
   });
 });

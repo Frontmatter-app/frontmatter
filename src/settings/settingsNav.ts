@@ -107,19 +107,19 @@ export const SETTINGS_NAV: SettingsGroupSpec[] = [
         icon: GitBranch,
         keywords: ['git', 'commit', 'branch', 'remote', 'push', 'pull'],
       },
+      {
+        id: 'teamSync',
+        label: 'Team Collaboration',
+        description: 'Real-time editing server and collaborator profile.',
+        icon: Users,
+        keywords: ['sync', 'server', 'collaboration', 'team', 'realtime', 'peer', 'profile', 'sso', 'live', 'account'],
+      },
     ],
   },
   {
-    id: 'account',
-    label: 'Account',
+    id: 'system',
+    label: 'System',
     categories: [
-      {
-        id: 'accounts',
-        label: 'Accounts',
-        description: 'Signed-in accounts and workspace switching.',
-        icon: User,
-        keywords: ['sign in', 'sign out', 'google', 'switch', 'profile'],
-      },
       {
         id: 'updates',
         label: 'Updates',

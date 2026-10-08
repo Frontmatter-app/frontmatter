@@ -93,3 +93,24 @@ front of it if it is exposed.
 - Workspaces are ordinary directories. Opening an untrusted workspace means
   rendering untrusted markdown; we treat preview rendering as a security
   boundary and want to hear about escapes from it.
+
+## Residual risks in collaboration
+
+Two consequences of the collaborative design that no configuration removes.
+Stated here because both are the kind of thing somebody should learn from a
+document rather than from an incident.
+
+**An unverified author's contributions cannot be rolled back, only flagged.**
+A peer joins a room on a claim about its own repository access, which buys a
+fast join, and the server verifies that claim afterwards. If verification later
+disagrees, the peer's access is lowered or revoked — but whatever they already
+wrote is by then merged into a CRDT, and a CRDT has no operation for "undo
+everything one author did". The commit interface flags the room instead, so a
+person reviews the change before it reaches the repository. Where no verifier is
+configured at all, every room is reported as unverified and no claim is checked.
+
+**`.frontmatter/permissions.toml` is client-enforced.** It narrows what the app
+offers; it is not a boundary. The enforced ceiling is the git provider's own
+answer about who may write to the repository. Someone using `git` directly is
+bound by that and by nothing in the file. See
+[SELF_HOSTING.md](SELF_HOSTING.md#permissions).

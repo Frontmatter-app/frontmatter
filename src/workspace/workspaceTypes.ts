@@ -1,4 +1,3 @@
-import type { TeamGroupsMap } from '../auth/teamPermissions';
 
 export const isPathInside = (parent: string, child: string) => {
   const parentNormalized = parent.replace(/\/+$/, '');
@@ -16,7 +15,6 @@ export interface FileNode {
 
 export interface WorkspaceContextType {
   documents: import('../types').DocumentMeta[];
-  cloudFolders: import('../types').CloudFolderMeta[];
   openTabs: string[];
   currentDocumentId: string | null;
   workspacePath: string | null;
@@ -35,9 +33,6 @@ export interface WorkspaceContextType {
   createFileInWorkspace: (parentDir: string, name: string) => Promise<void>;
   createFolderInWorkspace: (parentDir: string, name: string) => Promise<void>;
   deleteFileOrFolderFromWorkspace: (path: string) => Promise<void>;
-  syncToCloud: (filePath: string, cloudPath?: string) => Promise<void>;
-  unsyncFromCloud: (docId: string) => Promise<void>;
-  setOfflineEnabled: (docId: string, enabled: boolean) => Promise<void>;
   activeHeading: string | null;
   setActiveHeading: (heading: string | null) => void;
   activeVersionId: string | null;

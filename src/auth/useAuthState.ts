@@ -8,7 +8,7 @@
  *
  * Signing in is now an email and a password against whichever server the user
  * points the app at, and **no server at all is a supported state** — the editor,
- * workflow, prose linting, git and publishing never needed an account.
+ * workflow, prose linting, and git never needed an account.
  */
 import { useState, useCallback, useEffect, useRef } from 'react';
 import {

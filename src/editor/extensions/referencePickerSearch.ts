@@ -3,116 +3,159 @@ import { invoke } from '../../filesystem/tauriCommands';
 import type { ObjectSearchResult } from '../../types';
 import { executeBlockAndGetOutput } from './transclusionExecution';
 import { referencePickerField, setReferencePickerStateEffect, dismissPicker } from './referencePickerCore';
-import type { SearchItem, PickerScope } from './referencePickerTypes';
-import { getPickerDocumentPath, getPickerScope } from './referencePickerState';
-import { buildRefContent, buildExecContent } from './shared/transclusionUtils';
-import { setTransclusionObjectEffect, getTransclusionYdoc } from './transclusionRenderer';
+import type { PickerAction, PickerScope } from './referencePickerTypes';
+import { referenceContextField } from './referenceContext';
+import { buildRefContent, buildExecContent, markerIdFor } from './shared/transclusionUtils';
+import { setTransclusionObjectEffect, resolveMarkerObject } from './transclusionRenderer';
 import { mapToResolvedObject } from './transclusionTypes';
 
-export async function searchReferences(query: string): Promise<ObjectSearchResult[]> {
-  try {
-    return await invoke<ObjectSearchResult[]>('search_objects', { query });
-  } catch (e) {
-    console.error('Failed to search references:', e);
-    return [];
-  }
-}
+/** Keystrokes land faster than a workspace query returns; wait for a pause. */
+const SEARCH_DEBOUNCE_MS = 120;
 
-export function filterByScope(items: SearchItem[], scope: PickerScope, docPath: string): SearchItem[] {
-  if (scope === 'file') {
-    return items.filter(i => i.result.document_path === docPath);
-  }
-  if (scope === 'folder') {
-    const parentDir = docPath.includes('/') ? docPath.split('/').slice(0, -1).join('/') : '';
-    return items.filter(i => {
-      const d = i.result.document_path;
-      if (d === docPath) return true;
-      if (!parentDir) return false;
-      return d.startsWith(parentDir + '/');
-    });
-  }
-  return items;
+export async function searchReferences(
+  query: string,
+  scope: PickerScope,
+  docPath: string,
+): Promise<ObjectSearchResult[]> {
+  // Scope is applied in SQL rather than here: the query is capped at 50 rows,
+  // so filtering afterwards could discard every row and leave a "This file"
+  // search empty while matches sat just past the cut.
+  return invoke<ObjectSearchResult[]>('search_objects', { query, scope, docPath });
 }
 
 export const referencePickerSearchPlugin = ViewPlugin.fromClass(
   class {
+    private timer: ReturnType<typeof setTimeout> | null = null;
+    /** Bumped per request so a slow response cannot overwrite a newer one. */
+    private generation = 0;
+
     update(update: ViewUpdate) {
       const prev = update.startState.field(referencePickerField);
       const curr = update.state.field(referencePickerField);
 
-      if (curr.active && curr.loading && (curr.query !== prev.query || !prev.active)) {
-        const query = curr.query;
-        const docPath = getPickerDocumentPath();
-        const scope = getPickerScope();
+      if (!curr.active) {
+        this.cancel();
+        return;
+      }
 
-        searchReferences(query)
-          .then((results) => {
-            const latest = update.view.state.field(referencePickerField);
-            if (latest.active && latest.query === query) {
-              const allItems: SearchItem[] = [];
-              results.forEach((res) => {
-                if (res.object_type === 'CodeBlock') {
-                  allItems.push({ result: res, action: 'ref' });
-                  allItems.push({ result: res, action: 'exec' });
-                } else {
-                  allItems.push({ result: res, action: 'ref' });
-                }
-              });
+      const { scope, docPath } = update.state.field(referenceContextField);
+      const scopeChanged = scope !== update.startState.field(referenceContextField).scope;
 
-              const items = filterByScope(allItems, scope, docPath);
+      // Changing scope re-asks the backend rather than re-filtering what is
+      // already loaded. The client used to narrow results itself by comparing
+      // document paths, which disagreed with how they are stored, so "This
+      // file" silently matched nothing.
+      const queryChanged = curr.loading && (curr.query !== prev.query || !prev.active);
+      if (!scopeChanged && !queryChanged) return;
 
-              update.view.dispatch({
-                effects: setReferencePickerStateEffect.of({ allItems, items, loading: false }),
-              });
-            }
-          })
-          .catch(() => {
-            update.view.dispatch({
-              effects: setReferencePickerStateEffect.of({ loading: false }),
-            });
-          });
+      this.cancel();
+      const generation = ++this.generation;
+      const { query } = curr;
+
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        this.run(update.view, generation, query, scope, docPath);
+      }, SEARCH_DEBOUNCE_MS);
+    }
+
+    private async run(
+      view: EditorView,
+      generation: number,
+      query: string,
+      scope: PickerScope,
+      docPath: string,
+    ) {
+      try {
+        const results = await searchReferences(query, scope, docPath);
+        if (generation !== this.generation || !view.dom.isConnected) return;
+
+        const latest = view.state.field(referencePickerField);
+        if (!latest.active || latest.query !== query) return;
+
+        view.dispatch({
+          effects: setReferencePickerStateEffect.of({
+            items: results,
+            loading: false,
+            error: null,
+          }),
+        });
+      } catch (e: any) {
+        if (generation !== this.generation || !view.dom.isConnected) return;
+        // Silent failure here read as "nothing matches", which is a different
+        // and much more misleading statement than "the search did not run".
+        view.dispatch({
+          effects: setReferencePickerStateEffect.of({
+            loading: false,
+            items: [],
+            error: typeof e === 'string' ? e : e?.message || 'Search failed',
+          }),
+        });
       }
     }
-  }
+
+    private cancel() {
+      if (this.timer !== null) {
+        clearTimeout(this.timer);
+        this.timer = null;
+      }
+      this.generation++;
+    }
+
+    destroy() {
+      this.cancel();
+    }
+  },
 );
 
-export async function selectItem(view: EditorView, item: SearchItem) {
+export async function selectItem(
+  view: EditorView,
+  result: ObjectSearchResult,
+  action: PickerAction,
+) {
   const picker = view.state.field(referencePickerField);
   dismissPicker(view);
 
+  const id = result.ref_id || result.uuid;
+
   try {
-    const uuid = item.result.uuid;
-    const wsObj = await invoke<any>('get_object_by_uuid', { objectUuid: uuid });
+    const wsObj = await resolveMarkerObject(id);
     if (!wsObj) {
-      console.error('Selected object not found:', uuid);
+      await invoke('show_alert_dialog', {
+        title: 'Reference Not Found',
+        description: `"${result.ref_id || result.name}" could not be resolved. The workspace index may be out of date.`,
+      });
       return;
     }
 
-    const hash = wsObj.content_hash || '';
-    const ydoc = getTransclusionYdoc();
+    const markerId = markerIdFor(wsObj) || id;
+    let content: string;
 
-    if (item.action === 'ref') {
-      const contentToInsert = buildRefContent(wsObj);
-      invoke('set_transclusion_hash', { objectUuid: uuid, hash }).catch(() => {});
-      if (ydoc) ydoc.getMap('transclusion_hashes').set(uuid, hash);
-      view.dispatch({
-        changes: { from: picker.from, to: picker.to, insert: contentToInsert },
-        effects: setTransclusionObjectEffect.of({ uuid, object: mapToResolvedObject(uuid, wsObj) }),
-      });
-    } else if (item.action === 'exec') {
-      const outputText = await executeBlockAndGetOutput(uuid, wsObj);
+    if (action === 'ref') {
+      content = buildRefContent(wsObj);
+    } else {
+      const outputText = await executeBlockAndGetOutput(view, markerId, wsObj);
       if (outputText === null) return;
-
-      const contentToInsert = buildExecContent(uuid, outputText);
-      invoke('set_transclusion_hash', { objectUuid: uuid, hash }).catch(() => {});
-      if (ydoc) ydoc.getMap('transclusion_hashes').set(uuid, hash);
-
-      view.dispatch({
-        changes: { from: picker.from, to: picker.to, insert: contentToInsert },
-        effects: setTransclusionObjectEffect.of({ uuid, object: mapToResolvedObject(uuid, wsObj) }),
-      });
+      content = buildExecContent(markerId, outputText);
     }
-  } catch (e) {
-    console.error('Failed to insert transclusion:', e);
+
+    if (!view.dom.isConnected) return;
+
+    const hash = wsObj.content_hash || '';
+    const { ydoc } = view.state.field(referenceContextField);
+    invoke('set_transclusion_hash', { objectUuid: markerId, hash }).catch(() => {});
+    if (ydoc) ydoc.getMap('transclusion_hashes').set(markerId, hash);
+
+    view.dispatch({
+      changes: { from: picker.from, to: picker.to, insert: content },
+      effects: setTransclusionObjectEffect.of({
+        id: markerId,
+        object: mapToResolvedObject(markerId, wsObj),
+      }),
+    });
+  } catch (e: any) {
+    await invoke('show_alert_dialog', {
+      title: 'Could Not Insert Reference',
+      description: typeof e === 'string' ? e : e?.message || String(e),
+    }).catch(() => {});
   }
 }

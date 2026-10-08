@@ -12,9 +12,8 @@ import { EditorState, Compartment } from "@codemirror/state";
 import { useSettingsStore } from "../../settings/settingsStore";
 import { useProseScanStore } from "../../review/proseScanStore";
 import { useDocumentAssets } from "../../images/useDocumentAssets";
-import { getContextFromYdoc } from "../../excalidraw/excalidrawService";
+import { getContextFromYdoc } from "../../images/imageContext";
 import { usePlanStore } from "../../billing/PlanProvider";
-import { useSyncStatusStore } from "../../cloud/syncStatusStore";
 import { getCurrentUser } from "../../auth/session";
 import { setCurrentExcalidrawDocumentId, setImageAnnotationManager, setImageAuthorId, setImageYdoc } from "../../editor/extensions/inlinePreview/interactions";
 import { linkCommand } from "../../editor/formatting/commands";
@@ -26,16 +25,15 @@ import { analyzeDocument } from "../../review/lintPipeline";
 import { useLintSelection, REVEAL_LINT_ISSUE, APPLY_LINT_FIX } from "../../review/lintSelectionStore";
 import { EMPTY_IGNORE_STATE, type LintIgnoreState, type LintIssue } from "../../review/lintTypes";
 import { getActiveHeading } from "./headingUtils";
-import { guardTeamPermission } from "../../auth/permissionGuards";
+import { guardRepoPermission } from "../../auth/permissionGuards";
 import {
   useAwareness,
   useEditorAppearance,
   useEditorNavigation,
   useFocusModeAttribute,
-  useTransclusionDocument,
   setEditorReadOnly as setEditorReadOnlyOn,
 } from "../../editor/useEditorShell";
-import { useTeamPermissions } from "../../auth/teamPermissions";
+import { useWorkspacePermissions } from "../../auth/useRepoPermissions";
 import { Transaction } from "@codemirror/state";
 import { v4 as uuid } from "uuid";
 
@@ -89,14 +87,11 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
     smartPunctuation: settings.smartPunctuation ?? true,
   };
   const { user } = useAuth();
-  const { isTeam } = usePlan();
-  const teamPerms = useTeamPermissions();
-  const isTeamContext = isTeam;
+  const perms = useWorkspacePermissions();
   const authorId = user?.display_name || user?.email?.split('@')[0] || 'Teammate';
 
   const awareness = useAwareness(ydoc, documentId);
   useFocusModeAttribute(focusMode);
-  useTransclusionDocument(ydoc);
 
   useEffect(() => {
     setCurrentExcalidrawDocumentId(documentId);
@@ -110,11 +105,7 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
   // whichever document the write view had opened last.
   useDocumentAssets(ydoc, editorView, (() => {
     if (!ydoc || !documentId) return null;
-    const plan = usePlanStore.getState();
-    const isCloud =
-      plan.activeContext.type === "team" ||
-      useSyncStatusStore.getState().cloudDocumentIds.has(documentId);
-    return getContextFromYdoc(ydoc, isCloud, plan.teamId || undefined, getCurrentUser()?.id);
+    return getContextFromYdoc(ydoc, getCurrentUser()?.id);
   })());
 
   // Main editor setup
@@ -165,7 +156,9 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
         onActivate: (issue) => useLintSelection.getState().setActiveIssueId(issue?.id ?? null),
       }),
       autoCorrectExtension(() => autoCorrectRef.current),
-    ], aMgr);
+      // Revise renders existing references but does not insert new ones, so
+      // `@` stays inert here.
+    ], aMgr, { mode: 'revise' });
     handleRef.current = handle;
     setEditorView(handle.view);
 
@@ -317,12 +310,12 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
     if (!v || !s) return;
     // The sidebar guards every other way of touching a note; this path had none
     // at all, so the context menu was a way around the permission check.
-    if (!(await guardTeamPermission(isTeamContext, teamPerms.canReviseFile(), "add notes"))) return;
+    if (!(await guardRepoPermission(perms.canReviseFile(), "add notes"))) return;
     const ytext = ydoc.getText("markdown");
     const st = Y.createRelativePositionFromTypeIndex(ytext, s.from, -1);
     const en = Y.createRelativePositionFromTypeIndex(ytext, s.to, -1);
     annManager.addAnnotation(uuid(), documentId, authorId, st, en, v.state.doc.sliceString(s.from, s.to), noteText);
-  }, [annManager, ydoc, documentId, authorId, isTeamContext, teamPerms]);
+  }, [annManager, ydoc, documentId, authorId, perms]);
 
   const handleInsertLink = useCallback(() => {
     const v = handleRef.current?.view;

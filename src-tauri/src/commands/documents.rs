@@ -40,8 +40,7 @@ pub async fn create_document(
 
     Ok(DocumentMeta {
         id, title, content, stage, file_path,
-        focus_mode: false, cloud_id: None, cloud_synced: false,
-        cloud_path: None, offline_enabled: false, last_cloud_sync: None,
+        focus_mode: false,
         created_at: now.clone(), updated_at: now,
         word_count: 0, excerpt: None, file_created_at: None,
     })
@@ -129,7 +128,7 @@ pub async fn get_document(
 ) -> Result<DocumentMeta, String> {
     let (pool, _) = get_pool(&window, &state).await?;
     let row = sqlx::query(
-        "SELECT id, title, content, stage, file_path, focus_mode, cloud_id, cloud_synced, cloud_path, offline_enabled, last_cloud_sync, created_at, updated_at, word_count, excerpt, file_created_at FROM documents WHERE id = ?"
+        "SELECT id, title, content, stage, file_path, focus_mode, created_at, updated_at, word_count, excerpt, file_created_at FROM documents WHERE id = ?"
     ).bind(&id).fetch_optional(&pool).await.map_err(|e| e.to_string())?;
 
     match row {
@@ -137,9 +136,6 @@ pub async fn get_document(
             id: r.get("id"), title: r.get("title"), content: r.get("content"),
             stage: r.get("stage"), file_path: r.get("file_path"),
             focus_mode: r.get::<i32, _>("focus_mode") != 0,
-            cloud_id: r.get("cloud_id"), cloud_synced: r.get::<i32, _>("cloud_synced") != 0,
-            cloud_path: r.get("cloud_path"), offline_enabled: r.get::<i32, _>("offline_enabled") != 0,
-            last_cloud_sync: r.get("last_cloud_sync"),
             created_at: r.get("created_at"), updated_at: r.get("updated_at"),
             word_count: r.get::<Option<i32>, _>("word_count").unwrap_or(0),
             excerpt: r.get("excerpt"),

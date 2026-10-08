@@ -1,8 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { SettingsModal } from '../settings/SettingsModal';
-import { ActivityMonitorModal } from '../components/ActivityMonitorModal';
-import { AgreementGate } from '../components/AgreementGate';
 import { PromptDialog } from '../components/PromptDialog';
 import { useProductivityTracker } from '../settings/metrics/useProductivityTracker';
 import { useGlobalShortcuts } from '../keyboard/useGlobalShortcuts';
@@ -27,27 +25,6 @@ const keyed = (id: string, node: ReactNode): ReactNode => (
 const ExcalidrawModal = lazy(() =>
   import('../excalidraw/ExcalidrawModal').then((m) => ({ default: m.ExcalidrawModal })),
 );
-
-/**
- * The activity monitor is opened by a window event rather than by a prop, so
- * the feature owns that wiring instead of leaking it into `App`.
- */
-function ActivityMonitorSurface() {
-  const [isOpen, setIsOpen] = useState(false);
-
-  useEffect(() => {
-    const open = () => setIsOpen(true);
-    const close = () => setIsOpen(false);
-    window.addEventListener('open-activity-monitor', open);
-    window.addEventListener('close-activity-monitor', close);
-    return () => {
-      window.removeEventListener('open-activity-monitor', open);
-      window.removeEventListener('close-activity-monitor', close);
-    };
-  }, []);
-
-  return <ActivityMonitorModal isOpen={isOpen} onClose={() => setIsOpen(false)} />;
-}
 
 /**
  * A hook cannot be called conditionally, so a headless feature contributes a
@@ -79,24 +56,6 @@ export const shellFeatures: ShellFeature[] = [
     surface: () => keyed('settings', <SettingsModal />),
     selfTest: () => {
       if (typeof SettingsModal !== 'function') throw new Error('SettingsModal missing');
-    },
-  },
-  {
-    id: 'activity-monitor',
-    name: 'Activity Monitor',
-    surface: () => keyed('activity-monitor', <ActivityMonitorSurface />),
-    selfTest: () => {
-      if (typeof ActivityMonitorModal !== 'function') {
-        throw new Error('ActivityMonitorModal missing');
-      }
-    },
-  },
-  {
-    id: 'agreement-gate',
-    name: 'Terms Agreement',
-    surface: () => keyed('agreement-gate', <AgreementGate />),
-    selfTest: () => {
-      if (typeof AgreementGate !== 'function') throw new Error('AgreementGate missing');
     },
   },
   {

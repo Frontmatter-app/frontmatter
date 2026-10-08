@@ -1,21 +1,10 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useWorkspace } from '../workspace/WorkspaceProvider';
 import { useAuth } from '../auth/AuthProvider';
-import { usePlan } from '../billing/PlanProvider';
 import { registry } from '../yjs/DocumentRegistry';
 import { PresenceData } from '../collab/RoomProvider';
-import { useData } from '../data/DataProvider';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
-interface TeamMemberInfo {
-  uid: string;
-  displayName: string;
-  email: string | null;
-  photoURL: string | null;
-  role: 'owner' | 'member';
-  updatedAt?: Date | null;
-}
 
 interface MergedMember {
   uid: string;
@@ -373,13 +362,10 @@ function MemberPopover({
 export function CollaborationBar({ documentId }: { documentId?: string | null }) {
   const { currentDocumentId } = useWorkspace();
   const { user } = useAuth();
-  const { teamId, activeContext } = usePlan();
-  const { teams, users } = useData();
 
   const docId = documentId ?? currentDocumentId;
 
   const [presence, setPresence] = useState<PresenceData[]>([]);
-  const [teamMembers, setTeamMembers] = useState<TeamMemberInfo[]>([]);
   const [selectedMember, setSelectedMember] = useState<{
     member: MergedMember;
     rect: DOMRect;
@@ -418,63 +404,26 @@ export function CollaborationBar({ documentId }: { documentId?: string | null })
     };
   }, [docId]);
 
-  // ── Team roster from Firestore ──────────────────────────────────────────────
-  useEffect(() => {
-    if (!teamId || activeContext.type !== 'team') {
-      setTeamMembers([]);
-      return;
-    }
-    let cancelled = false;
-
-    const fetchRoster = async () => {
-      try {
-        const team = await teams.get(teamId);
-        if (!team || cancelled) return;
-        const ownerId = team.ownerId || '';
-
-        // The team's membership records already cover the owner and every
-        // group member, and carry the display fields — user documents are
-        // self-readable only now.
-        const roster = await teams.listMembers(teamId);
-        if (cancelled) return;
-        const infos: TeamMemberInfo[] = roster.map((member) => ({
-          uid: member.uid,
-          displayName: member.displayName || member.email?.split('@')[0] || 'Member',
-          email: member.email,
-          photoURL: member.photoURL,
-          role: member.uid === ownerId ? 'owner' : 'member',
-          updatedAt: null,
-        }));
-
-        if (!cancelled) {
-          infos.sort((a, b) => {
-            if (a.role === 'owner') return -1;
-            if (b.role === 'owner') return 1;
-            return a.displayName.localeCompare(b.displayName);
-          });
-          setTeamMembers(infos);
-        }
-      } catch (e) {
-        console.warn('[CollaborationBar] Failed to fetch team members:', e);
-      }
-    };
-
-    fetchRoster();
-    return () => {
-      cancelled = true;
-    };
-  }, [teamId, activeContext.type]);
-
-  // ── Merge roster + live presence ────────────────────────────────────────────
-  const activeUidSet = new Set(presence.map((p) => p.uid));
-
+  // ── Who is here ─────────────────────────────────────────────────────────────
+  //
+  // Presence alone. There used to be a roster fetch here, against a team table
+  // that was removed — `activeContext.type` can no longer be `'team'`, so it
+  // returned early every time and `teamMembers` was permanently empty. Every
+  // line that consulted it was therefore dead, while reading as though the bar
+  // decorated peers with roster detail and listed absent members.
+  //
+  // The roster proper now has a surface of its own: the collaborators panel,
+  // where it is the repository's own collaborator list rather than a table
+  // kept in step with one. This bar answers the narrower question it is placed
+  // to answer — who is in this document right now — and presence is exactly
+  // that fact.
   const selfInfo: MergedMember | null = user
     ? {
         uid: user.id || '',
         displayName: user.display_name || user.email?.split('@')[0] || 'You',
         email: user.email || null,
         photoURL: user.avatar_url || null,
-        role: teamMembers.find((m) => m.uid === user.id)?.role ?? 'member',
+        role: 'member',
         isActive: true,
         isSelf: true,
         color: 'var(--editor-success, #22c55e)',
@@ -482,37 +431,19 @@ export function CollaborationBar({ documentId }: { documentId?: string | null })
       }
     : null;
 
-  // Everyone in the room, whether or not a roster knows them.
-  //
-  // This used to map over the roster and mark those who happened to be present,
-  // which meant a live peer the roster did not list was not merely unlabelled —
-  // they were invisible. Presence is the fact being reported here, so presence
-  // is what it is built from; roster detail decorates a peer when it exists.
-  const roomMembers: MergedMember[] = presence
+  const remoteMembers: MergedMember[] = presence
     .filter((peer) => peer.uid !== user?.id)
-    .map((peer) => {
-      const known = teamMembers.find((m) => m.uid === peer.uid);
-      return {
-        uid: peer.uid,
-        displayName: known?.displayName || peer.displayName || 'Co-author',
-        email: known?.email ?? peer.email,
-        photoURL: known?.photoURL ?? peer.photoURL,
-        role: known?.role ?? 'member',
-        isActive: true,
-        isSelf: false,
-        color: peer.color,
-        updatedAt: new Date(),
-      } as MergedMember;
-    });
-
-  // Listed but not here. Kept after the live peers, since "who is in the
-  // document right now" is the question this bar answers.
-  const absentMembers: MergedMember[] = teamMembers
-    .filter((m) => m.uid !== user?.id && !presence.some((peer) => peer.uid === m.uid))
-    .map((m) => ({ ...m, isActive: false, isSelf: false, color: '#64748b' }))
-    .sort((a, b) => a.displayName.localeCompare(b.displayName));
-
-  const remoteMembers: MergedMember[] = [...roomMembers, ...absentMembers];
+    .map((peer) => ({
+      uid: peer.uid,
+      displayName: peer.displayName || peer.login || 'Co-author',
+      email: peer.email,
+      photoURL: peer.photoURL,
+      role: 'member',
+      isActive: true,
+      isSelf: false,
+      color: peer.color,
+      updatedAt: new Date(),
+    }));
 
   const handleClick = useCallback(
     (member: MergedMember, e: React.MouseEvent) => {

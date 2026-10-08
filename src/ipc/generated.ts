@@ -2,7 +2,7 @@
 // Produced by scripts/generate-ipc.mjs from the #[tauri::command] definitions
 // in src-tauri/src. Run `npm run ipc:gen` after changing a command.
 //
-// 118 commands registered in main.rs.
+// 120 commands registered in main.rs.
 //
 // `unknown` means the Rust type is not a serialisable struct this generator
 // could resolve; narrow it with a cast at the call site.
@@ -41,6 +41,11 @@ export interface DailyMetricsRow {
   issues_resolved: number;
 }
 
+export interface DetectedRuntime {
+  language: string;
+  executable_path: string;
+}
+
 export interface DeviceCodeGrant {
   userCode: string;
   verificationUri: string;
@@ -77,11 +82,6 @@ export interface DocumentMeta {
   stage: string;
   file_path?: string | null;
   focus_mode: boolean;
-  cloud_id?: string | null;
-  cloud_synced: boolean;
-  cloud_path?: string | null;
-  offline_enabled: boolean;
-  last_cloud_sync?: string | null;
   created_at: string;
   updated_at: string;
   word_count: number;
@@ -105,6 +105,7 @@ export interface ExecutionRequest {
   session_id?: string | null;
   continue_of?: string | null;
   working_dir?: string | null;
+  timeout_secs?: number | null;
 }
 
 export interface ExecutionResult {
@@ -113,6 +114,8 @@ export interface ExecutionResult {
   stderr: string;
   exit_code: number;
   duration_ms: number;
+  truncated: boolean;
+  outputs: unknown[];
 }
 
 export interface ExportResult {
@@ -172,11 +175,18 @@ export interface GrammarLint {
   suggestions: string[];
 }
 
-export interface HeadingNode {
-  level: number;
-  text: string;
-  anchor: string;
-  children: unknown[];
+export interface KernelInfo {
+  name: string;
+  display_name: string;
+  language: string;
+}
+
+export interface LanguageInfo {
+  id: string;
+  aliases: string[];
+  extension: string;
+  kind: string;
+  executables: string[];
 }
 
 export interface ObjectSearchResult {
@@ -185,6 +195,8 @@ export interface ObjectSearchResult {
   object_type: string;
   document_path: string;
   start_line: number;
+  ref_id: string;
+  language?: string | null;
 }
 
 export interface OutputQueryResult {
@@ -201,25 +213,6 @@ export interface PendingImport {
   path: string;
   name: string;
   content: string;
-}
-
-export interface ProjectConfig {
-  title?: string | null;
-  author?: string | null;
-  description?: string | null;
-  exclude?: string[];
-  order?: string[];
-  theme?: string | null;
-  excerpt?: Record<string, string>;
-  custom?: unknown | null;
-  index_page?: string | null;
-  base_url?: string | null;
-}
-
-export interface ProjectConfigPayload {
-  values: unknown;
-  config: ProjectConfig;
-  path: string;
 }
 
 export interface ReferenceResult {
@@ -268,27 +261,6 @@ export interface SuccessResponse {
   success: boolean;
 }
 
-export interface ThemeOption {
-  id: string;
-  name: string;
-  description: string;
-  preview_type: string;
-  screenshot?: string | null;
-  source: unknown;
-  author?: string | null;
-  options: ThemeOptionField[];
-  path: string;
-}
-
-export interface ThemeOptionField {
-  key: string;
-  label?: string | null;
-  type: unknown;
-  default?: unknown | null;
-  help?: string | null;
-  choices: string[];
-}
-
 export interface TokenSet {
   accessToken: string;
   refreshToken?: string | null;
@@ -314,9 +286,9 @@ export interface WorkspaceReference {
 
 /** Arguments accepted by each command, camelCased as Tauri expects. */
 export interface IpcArgsMap {
-  'get_default_workspace': { workspaceContextJson?: string | null };
-  'get_last_workspace': { workspaceContextJson?: string | null };
-  'save_last_workspace': { workspaceContextJson?: string | null; path: string };
+  'get_default_workspace': Record<string, never>;
+  'get_last_workspace': Record<string, never>;
+  'save_last_workspace': { path: string };
   'get_window_workspace': Record<string, never>;
   'get_pending_import': Record<string, never>;
   'get_documents': Record<string, never>;
@@ -347,9 +319,6 @@ export interface IpcArgsMap {
   'show_unsaved_dialog': { title: string };
   'show_confirm_dialog': { title: string; description: string };
   'show_alert_dialog': { title: string; description: string };
-  'set_cloud_sync': { id: string; cloudId: string; cloudPath?: string | null };
-  'clear_cloud_sync': { id: string };
-  'set_offline_enabled': { id: string; enabled: boolean };
   'save_snapshot': { documentId: string; snapshot: number[]; label?: string | null; wordCount?: number | null; author?: string | null };
   'get_snapshots': { documentId: string };
   'get_snapshot_data': { id: string };
@@ -367,7 +336,7 @@ export interface IpcArgsMap {
   'get_review_backlog': Record<string, never>;
   'save_focus_session': { documentId: string; wordsWritten: number; startedAt: string };
   'open_file_in_new_window_command': { workspacePath: string; filePath: string };
-  'open_account_window': { accountUid: string; accountToken?: string | null; workspaceContextJson: string; savedAccountsJson?: string | null };
+  'open_account_window': { accountUid: string; accountToken?: string | null; savedAccountsJson?: string | null };
   'start_google_auth': { state: string };
   'open_browser_url': { url: string };
   'open_folder_in_new_window_from_path': { path: string };
@@ -379,14 +348,24 @@ export interface IpcArgsMap {
   'index_workspace': Record<string, never>;
   'index_file': { filePath: string };
   'index_document_content': { documentId: string; markdown: string };
-  'search_objects': { query: string };
+  'search_objects': { query: string; scope?: string | null; docPath?: string | null };
   'find_references': { objectUuid: string };
   'rename_object': { objectUuid: string; newName: string };
   'get_object_by_uuid': { objectUuid: string };
+  'get_object_by_marker': { marker: string };
   'get_references_for_document': { documentPath: string };
   'set_transclusion_hash': { objectUuid: string; hash: string };
   'get_transclusion_hash': { objectUuid: string };
   'execute_block': { request: ExecutionRequest };
+  'list_languages': Record<string, never>;
+  'detect_runtimes': Record<string, never>;
+  'list_kernels': Record<string, never>;
+  'list_kernel_sessions': Record<string, never>;
+  'shutdown_kernel': { session: string };
+  'is_workspace_trusted': Record<string, never>;
+  'trust_workspace': Record<string, never>;
+  'revoke_workspace_trust': Record<string, never>;
+  'list_trusted_workspaces': Record<string, never>;
   'get_outputs': { objectUuid: string };
   'list_runtimes': Record<string, never>;
   'add_runtime': { language: string; executablePath: string; runtimeType: string };
@@ -395,11 +374,6 @@ export interface IpcArgsMap {
   'convert_md_to_html': { markdown: string };
   'export_file_html': { markdown: string };
   'export_file_pdf': { markdown: string };
-  'export_project_zola': { projectType: string; themeName: string; preview?: boolean | null };
-  'list_theme_options': { projectType: string };
-  'read_project_config': Record<string, never>;
-  'save_project_settings': { values: unknown };
-  'save_site_archive': { suggestedName?: string | null };
   'git_is_available': Record<string, never>;
   'git_is_repo': { path: string };
   'git_init': { path: string };
@@ -469,9 +443,6 @@ export interface IpcResultMap {
   'show_unsaved_dialog': string;
   'show_confirm_dialog': boolean;
   'show_alert_dialog': null;
-  'set_cloud_sync': SuccessResponse;
-  'clear_cloud_sync': SuccessResponse;
-  'set_offline_enabled': SuccessResponse;
   'save_snapshot': SnapshotMeta;
   'get_snapshots': SnapshotMeta[];
   'get_snapshot_data': number[];
@@ -505,10 +476,20 @@ export interface IpcResultMap {
   'find_references': ReferenceResult[];
   'rename_object': RenameResult;
   'get_object_by_uuid': unknown | null;
+  'get_object_by_marker': unknown | null;
   'get_references_for_document': WorkspaceReference[];
   'set_transclusion_hash': null;
   'get_transclusion_hash': string | null;
   'execute_block': ExecutionResult;
+  'list_languages': LanguageInfo[];
+  'detect_runtimes': DetectedRuntime[];
+  'list_kernels': KernelInfo[];
+  'list_kernel_sessions': string[];
+  'shutdown_kernel': null;
+  'is_workspace_trusted': boolean;
+  'trust_workspace': null;
+  'revoke_workspace_trust': null;
+  'list_trusted_workspaces': string[];
   'get_outputs': OutputQueryResult[];
   'list_runtimes': RuntimeListItem[];
   'add_runtime': RuntimeListItem;
@@ -517,11 +498,6 @@ export interface IpcResultMap {
   'convert_md_to_html': string;
   'export_file_html': ExportResult;
   'export_file_pdf': ExportResult;
-  'export_project_zola': unknown;
-  'list_theme_options': ThemeOption[];
-  'read_project_config': ProjectConfigPayload;
-  'save_project_settings': ProjectConfigPayload;
-  'save_site_archive': string | null;
   'git_is_available': boolean;
   'git_is_repo': boolean;
   'git_init': null;
@@ -595,9 +571,6 @@ export const IPC_COMMANDS = [
   'show_unsaved_dialog',
   'show_confirm_dialog',
   'show_alert_dialog',
-  'set_cloud_sync',
-  'clear_cloud_sync',
-  'set_offline_enabled',
   'save_snapshot',
   'get_snapshots',
   'get_snapshot_data',
@@ -631,10 +604,20 @@ export const IPC_COMMANDS = [
   'find_references',
   'rename_object',
   'get_object_by_uuid',
+  'get_object_by_marker',
   'get_references_for_document',
   'set_transclusion_hash',
   'get_transclusion_hash',
   'execute_block',
+  'list_languages',
+  'detect_runtimes',
+  'list_kernels',
+  'list_kernel_sessions',
+  'shutdown_kernel',
+  'is_workspace_trusted',
+  'trust_workspace',
+  'revoke_workspace_trust',
+  'list_trusted_workspaces',
   'get_outputs',
   'list_runtimes',
   'add_runtime',
@@ -643,11 +626,6 @@ export const IPC_COMMANDS = [
   'convert_md_to_html',
   'export_file_html',
   'export_file_pdf',
-  'export_project_zola',
-  'list_theme_options',
-  'read_project_config',
-  'save_project_settings',
-  'save_site_archive',
   'git_is_available',
   'git_is_repo',
   'git_init',

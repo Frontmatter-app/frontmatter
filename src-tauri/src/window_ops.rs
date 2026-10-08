@@ -57,6 +57,16 @@ pub async fn release_workspace_if_unused(app: &tauri::AppHandle, workspace_path:
 
     crate::watcher::stop_workspace_watcher(app, workspace_path).await;
 
+    // Kernels are separate processes; closing the workspace has to end them.
+    let sessions = {
+        let mut kernels = state.kernels.lock().await;
+        let keys = kernels.keys_for_workspace(workspace_path);
+        keys.iter().filter_map(|key| kernels.take(key)).collect::<Vec<_>>()
+    };
+    for session in sessions {
+        session.shutdown().await;
+    }
+
     let pool = state.dbs.lock().await.remove(workspace_path);
     if let Some(pool) = pool {
         pool.close().await;
@@ -145,7 +155,6 @@ pub async fn open_folder_in_new_window(
 }
 
 pub async fn open_default_window(app: &tauri::AppHandle) -> Result<(), String> {
-    let default_path =
-        crate::commands::workspace::default_local_folder_for_context_json(Some(r#"{"type":"personal"}"#))?;
+    let default_path = crate::commands::workspace::default_local_folder()?;
     open_folder_in_new_window(app, default_path).await
 }

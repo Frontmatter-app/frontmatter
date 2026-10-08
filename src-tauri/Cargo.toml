@@ -33,10 +33,8 @@ regex = "1"
 once_cell = "1"
 tracing = "0.1"
 linguist = "0.1.10"
-serde_yaml = "0.9"
-toml = "0.8"
-zip = { version = "2", default-features = false, features = ["deflate"] }
-glob = "0.3"
+# Kernels return arbitrary HTML; it is sanitised before it can reach a document.
+ammonia = "4"
 harper-core = "2.8.0"
 
 # HTTP for the OAuth device flow, which cannot run in the webview: the
@@ -49,3 +47,19 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 # crate compiles to a no-op store that silently keeps nothing.
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 
+
+# Jupyter kernels, for languages that carry state between blocks. The ZeroMQ
+# implementation these pull in is native Rust, so there is no C libzmq to build
+# or ship alongside the app.
+jupyter-protocol = "2"
+jupyter-zmq-client = { version = "1", features = ["tokio-runtime"] }
+
+# Process-group signalling for code execution: a timed-out run has to take the
+# whole group with it, not just the process it directly spawned.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# The kernel client ships a canned-response kernel, so the protocol path can be
+# tested without a Jupyter installation.
+[dev-dependencies]
+jupyter-zmq-client = { version = "1", features = ["tokio-runtime", "test-kernel"] }

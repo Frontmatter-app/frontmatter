@@ -25,8 +25,21 @@ fastapi-users[sqlalchemy]==14.0.1
 # TestClient runs on, so the test suite needs it regardless.
 httpx==0.28.1
 
+# Signing the GitHub App's JWT, so this server can check for itself whether
+# somebody really is a collaborator. Both arrive with fastapi-users anyway, but
+# they are a direct dependency now and pinning them by accident is how a
+# transitive bump breaks verification. RS256 needs `cryptography`; PyJWT alone
+# raises at call time rather than at import.
+pyjwt[crypto]==2.10.1
+
 sqlalchemy[asyncio]==2.0.52
 aiosqlite==0.20.0
+
+# Schema migrations. Run in-process at startup (`server/db.py: migrate`), so
+# `docker compose up` remains the whole deployment story and there is no second
+# command to forget. It replaced a `create_all` that could only ever add tables
+# — a changed column type or a dropped index passed it silently.
+alembic==1.14.0
 # Uncomment for Postgres:
 # asyncpg==0.30.0
 

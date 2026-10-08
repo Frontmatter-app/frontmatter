@@ -6,7 +6,7 @@ import { useWordCount } from "../hooks/useWordCount";
 import { useOutline } from "../hooks/useOutline";
 import { SuggestionCard, ReviseView } from "./rightSidebar/ReviseView";
 import { useSidebarContext } from "./SidebarContext";
-import { guardTeamAuth, guardTeamPermission } from "../auth/permissionGuards";
+import { guardRepoAuth, guardRepoPermission } from "../auth/permissionGuards";
 import { showAlertDialog, showPromptDialog } from "../lib/tauriDialog";
 import { StageSwitcher } from "./rightSidebar/StageSwitcher";
 import { HistoryPanel } from "./rightSidebar/HistoryPanel";
@@ -20,7 +20,7 @@ import { useGitHistory } from "../git/useGitHistory";
 
 export function RightSidebar({ className, style }: { className?: string; style?: React.CSSProperties }) {
   const { currentDocumentId, activeHeading, activeVersionId, setActiveVersionId, documents, workspacePath } = useWorkspace();
-  const { user, isTeamContext, isTeamOwner, currentUserName, teamPerms } = useSidebarContext();
+  const { user, isRepoContext, isAdmin, currentUserName, perms } = useSidebarContext();
   const { ydoc, stage, setStage, docText, focusMode, setFocusMode, lintIgnoreState, updateLintIgnoreState } = useYjsDocument(currentDocumentId);
   const wordCount = useWordCount(ydoc);
   const outline = useOutline(ydoc ? ydoc.getText("draft") : null);
@@ -33,10 +33,10 @@ export function RightSidebar({ className, style }: { className?: string; style?:
 
   useEffect(() => { if (currentDocumentId) fetchSnapshots(); }, [currentDocumentId]);
 
-  const canWrite = isTeamOwner || (!isTeamContext || teamPerms.canWriteFile());
+  const canWrite = isAdmin || (!isRepoContext || perms.canWriteFile());
 
   const handleRestoreFromGit = useCallback(async (commitHash: string) => {
-    if (!(await guardTeamAuth(isTeamContext, user, 'restore from git history'))) return;
+    if (!(await guardRepoAuth(isRepoContext, user, 'restore from git history'))) return;
     if (!canWrite) { showAlertDialog('Permission Denied', 'You do not have permission to restore from git history.'); return; }
     const content = await restoreFromCommit(commitHash);
     if (content !== null && ydoc) {
@@ -46,10 +46,10 @@ export function RightSidebar({ className, style }: { className?: string; style?:
         ytext.insert(0, content);
       }, 'git-restore');
     }
-  }, [ydoc, restoreFromCommit, isTeamContext, user, canWrite]);
+  }, [ydoc, restoreFromCommit, isRepoContext, user, canWrite]);
 
   const guardedCreateSnapshot = useCallback(async (label?: string) => {
-    if (!(await guardTeamAuth(isTeamContext, user, 'create snapshots'))) return;
+    if (!(await guardRepoAuth(isRepoContext, user, 'create snapshots'))) return;
     if (!canWrite) { showAlertDialog('Permission Denied', 'You do not have permission to create snapshots.'); return; }
 
     let name = label;
@@ -62,7 +62,7 @@ export function RightSidebar({ className, style }: { className?: string; style?:
       name = answer.trim();
     }
     await createSnapshot(name);
-  }, [createSnapshot, isTeamContext, user, canWrite]);
+  }, [createSnapshot, isRepoContext, user, canWrite]);
 
   const guardedRestoreSnap = useCallback(async (snapId: string) => {
     if (!canWrite) { showAlertDialog('Permission Denied', 'You do not have permission to restore snapshots.'); return; }

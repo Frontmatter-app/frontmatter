@@ -30,12 +30,21 @@ export interface EditorHandle {
   updateLintIssues: (issues: LintIssue[]) => void;
 }
 
+/** What the shell knows about this editor that features may need. */
+export interface EditorOptions {
+  /** Workspace-relative path of the open document. */
+  documentPath?: string;
+  /** Which workflow this editor belongs to. */
+  mode?: 'write' | 'revise';
+}
+
 export function createEditor(
   parent: HTMLElement,
   ytext: Y.Text,
   providerAwareness: any,
   extensions: Extension[] = [],
   annotationManager?: AnnotationManager,
+  options: EditorOptions = {},
 ): EditorHandle {
   const config = getThemeConfig();
   const fontCompartment = new Compartment();
@@ -48,6 +57,8 @@ export function createEditor(
     ytext,
     awareness: providerAwareness,
     annotationManager,
+    documentPath: options.documentPath,
+    mode: options.mode,
   }) as Extension[];
 
   if (registry.skipped.length > 0) {

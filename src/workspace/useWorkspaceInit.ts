@@ -1,9 +1,7 @@
 import { useEffect } from 'react';
 import { invoke } from '../filesystem/tauriCommands';
-import type { ActiveContextType } from '../billing/PlanProvider';
 
 interface UseWorkspaceInitOptions {
-  activeContext: ActiveContextType;
   setWorkspacePath: (path: string | null) => void;
   setIsInitializing: (v: boolean) => void;
   fetchDocs: () => Promise<unknown>;
@@ -11,7 +9,7 @@ interface UseWorkspaceInitOptions {
 }
 
 export function useWorkspaceInit({
-  activeContext, setWorkspacePath, setIsInitializing,
+  setWorkspacePath, setIsInitializing,
   fetchDocs, openDocument,
 }: UseWorkspaceInitOptions) {
   useEffect(() => {
@@ -43,16 +41,10 @@ export function useWorkspaceInit({
 
         let workspaceToOpen: string;
         if (isAccountWindow) {
-          workspaceToOpen = await invoke<string>('get_default_workspace', {
-            workspaceContextJson: JSON.stringify(activeContext),
-          });
+          workspaceToOpen = await invoke<string>('get_default_workspace');
         } else {
-          const lastWorkspace = await invoke<string | null>('get_last_workspace', {
-            workspaceContextJson: JSON.stringify(activeContext),
-          });
-          workspaceToOpen = lastWorkspace || await invoke<string>('get_default_workspace', {
-            workspaceContextJson: JSON.stringify(activeContext),
-          });
+          const lastWorkspace = await invoke<string | null>('get_last_workspace');
+          workspaceToOpen = lastWorkspace || (await invoke<string>('get_default_workspace'));
         }
 
         const result = await invoke<{ path: string; is_valid: boolean } | null>('open_workspace', { path: workspaceToOpen });
@@ -66,5 +58,10 @@ export function useWorkspaceInit({
       }
     };
     init();
-  }, [activeContext]);
+    // Once, on mount. It used to re-run whenever the workspace context changed,
+    // which was the mechanism for switching between a personal and a team
+    // folder; there is one folder now, and re-opening it is not a thing that
+    // should happen because something upstream re-rendered.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 }

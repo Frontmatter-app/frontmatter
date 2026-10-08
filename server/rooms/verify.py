@@ -63,6 +63,32 @@ class NullVerifier:
         return None
 
 
+class ChainVerifier:
+    """Several authorities, each of which answers for its own forge.
+
+    Not a fallback chain and not a vote: every verifier here returns `None` for
+    a coordinate outside its remit, so at most one of them has an opinion about
+    any given room. The first real answer wins because there is only ever one.
+
+    That property is worth stating because the alternative reading is dangerous.
+    If a verifier that *could* answer returned `None` for an outage and the next
+    one answered about a repository that merely shared a path, the chain would
+    be laundering a failure into a verdict about the wrong thing. It does not,
+    because a GitHub App declines every GitLab coordinate outright and a GitLab
+    token declines every coordinate that is not on its own host.
+    """
+
+    def __init__(self, verifiers: list[RepoVerifier]) -> None:
+        self._verifiers = verifiers
+
+    async def verify(self, *, coordinate: RoomCoordinate, claim: Claim) -> Verdict | None:
+        for verifier in self._verifiers:
+            verdict = await verifier.verify(coordinate=coordinate, claim=claim)
+            if verdict is not None:
+                return verdict
+        return None
+
+
 _verifier: RepoVerifier = NullVerifier()
 
 

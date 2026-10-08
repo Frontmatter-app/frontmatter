@@ -9,8 +9,8 @@
 import { useMemo } from 'react';
 import { invoke } from '../../../filesystem/tauriCommands';
 import { showAlertDialog, showConfirmDialog } from '../../../lib/tauriDialog';
-import { guardTeamAuth, guardTeamPermission } from '../../../auth/permissionGuards';
-import type { EffectiveTeamPermissions } from '../../../auth/teamPermissions';
+import { guardRepoAuth, guardRepoPermission } from '../../../auth/permissionGuards';
+import type { EffectiveRepoPermissions } from '../../../auth/useRepoPermissions';
 import { buildLocalTree, isDescendantPath, type ExplorerNode } from '../explorerModel';
 import type { ExplorerCapabilities, ExplorerSource } from '../explorerSource';
 import type { FileNode } from '../../../workspace/workspaceTypes';
@@ -18,10 +18,9 @@ import type { FileNode } from '../../../workspace/workspaceTypes';
 interface LocalSourceOptions {
   workspacePath: string | null;
   directoryTree: FileNode | null;
-  syncedPaths: Set<string>;
-  isTeamContext: boolean;
+  isRepoContext: boolean;
   user: { id: string } | null;
-  teamPerms: EffectiveTeamPermissions;
+  perms: EffectiveRepoPermissions;
   openFileFromPath: (path: string) => Promise<void>;
   createFileInWorkspace: (parentDir: string, name: string) => Promise<void>;
   createFolderInWorkspace: (parentDir: string, name: string) => Promise<void>;
@@ -29,7 +28,6 @@ interface LocalSourceOptions {
   refreshDirectoryTree: () => Promise<void>;
   openWorkspace: () => void;
   /** Pulls a cloud document down to disk. Used for cloud-to-local drops. */
-  saveCloudDocumentLocally: (docId: string) => Promise<void>;
 }
 
 const parentDirOf = (path: string) => {
@@ -40,22 +38,21 @@ const parentDirOf = (path: string) => {
 
 export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource {
   const {
-    workspacePath, directoryTree, syncedPaths, isTeamContext, user, teamPerms,
+    workspacePath, directoryTree, isRepoContext, user, perms,
     openFileFromPath, createFileInWorkspace, createFolderInWorkspace,
     deleteFileOrFolderFromWorkspace, refreshDirectoryTree, openWorkspace,
-    saveCloudDocumentLocally,
   } = opts;
 
   const tree = useMemo(
-    () => buildLocalTree(directoryTree, syncedPaths),
-    [directoryTree, syncedPaths],
+    () => buildLocalTree(directoryTree),
+    [directoryTree],
   );
 
   const capabilities = useMemo<ExplorerCapabilities>(() => {
     // Outside a team every local action is the user's own business. Inside one,
     // the local folder is still personal scratch space, so only the team's
     // "open local files" permission gates it.
-    const allowed = !isTeamContext || teamPerms.isTeamOwner || teamPerms.openLocalFiles;
+    const allowed = !isRepoContext || perms.isAdmin || perms.openLocalFiles;
     return {
       createFile: allowed && !!workspacePath,
       createFolder: allowed && !!workspacePath,
@@ -65,15 +62,14 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
       deleteFolder: allowed,
       move: allowed,
       revealInFinder: true,
-      managePermissions: false,
       offlineToggle: false,
     };
-  }, [isTeamContext, teamPerms, workspacePath]);
+  }, [isRepoContext, perms, workspacePath]);
 
   return useMemo<ExplorerSource>(() => {
     const guard = async (action: string, permitted: boolean) => {
-      if (!(await guardTeamAuth(isTeamContext, user, action))) return false;
-      return guardTeamPermission(isTeamContext, permitted, action);
+      if (!(await guardRepoAuth(isRepoContext, user, action))) return false;
+      return guardRepoPermission(permitted, action);
     };
 
     const targetDir = (folder: ExplorerNode | null) => folder?.path ?? workspacePath ?? '';
@@ -160,15 +156,6 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
         }
       },
 
-      transfer: {
-        label: 'Save local copy',
-        accept: async (node) => {
-          if (node.source !== 'cloud' || !node.docId) return;
-          if (!(await guard('save local copies', capabilities.createFile))) return;
-          await saveCloudDocumentLocally(node.docId);
-        },
-      },
-
       revealInFinder: async (node) => {
         try {
           await invoke('reveal_in_folder', { path: node.path });
@@ -178,8 +165,8 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
       },
     };
   }, [
-    tree, capabilities, workspacePath, isTeamContext, user, openWorkspace,
+    tree, capabilities, workspacePath, isRepoContext, user, openWorkspace,
     openFileFromPath, createFileInWorkspace, createFolderInWorkspace,
-    deleteFileOrFolderFromWorkspace, refreshDirectoryTree, saveCloudDocumentLocally,
+    deleteFileOrFolderFromWorkspace, refreshDirectoryTree,
   ]);
 }
