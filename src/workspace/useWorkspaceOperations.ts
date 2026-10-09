@@ -4,7 +4,7 @@ import { invoke } from '../filesystem/tauriCommands';
 import { registry } from '../yjs/DocumentRegistry';
 import { generateDraftFromMarkdown } from '../yjs/draftUtils';
 import type { DocumentMeta } from '../types';
-import type { EffectiveRepoPermissions } from '../auth/useRepoPermissions';
+import type { EffectiveRepoPermissions } from '../permissions/useRepoPermissions';
 import { canCreateInCurrentContext, canOpenLocalInCurrentContext } from './workspacePermissionGuards';
 import { isPathInside } from './workspaceTypes';
 

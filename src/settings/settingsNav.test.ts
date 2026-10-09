@@ -30,47 +30,13 @@ describe('settings navigation spec', () => {
 });
 
 describe('visibleSettingsNav', () => {
-  // No shipped category is gated today: the open-source build has every
-  // capability, so `requires` has no consumer in SETTINGS_NAV. The mechanism
-  // is kept because teams return with the git-backed work, derived from
-  // repository collaborators — so it is exercised against a synthetic fixture
-  // rather than by pinning a real category that is not gated any more.
-  const gatedNav = [
-    {
-      id: 'synthetic',
-      label: 'Synthetic',
-      categories: [
-        { id: 'open', label: 'Open', description: '', icon: undefined as never, keywords: [] },
-        {
-          id: 'gated',
-          label: 'Gated',
-          description: '',
-          icon: undefined as never,
-          requires: 'team' as const,
-          keywords: [],
-        },
-      ],
-    },
-  ];
-
-  it('hides a gated category without the capability', () => {
-    const visible = visibleSettingsNav(gatedNav, { isTeam: false });
-    expect(findCategory(visible, 'gated')).toBeUndefined();
-    expect(findCategory(visible, 'open')).toBeDefined();
+  it('returns all shipped navigation groups', () => {
+    expect(visibleSettingsNav(SETTINGS_NAV)).toEqual(SETTINGS_NAV);
   });
 
-  it('shows a gated category with the capability', () => {
-    expect(findCategory(visibleSettingsNav(gatedNav, { isTeam: true }), 'gated')).toBeDefined();
-  });
-
-  it('gates nothing in the shipped navigation', () => {
-    // Every capability is available, so filtering must be a no-op.
-    expect(visibleSettingsNav(SETTINGS_NAV, { isTeam: false })).toEqual(SETTINGS_NAV);
-  });
-
-  it('drops a group whose only category was gated away', () => {
-    const groups = [{ id: 'solo', label: 'Solo', categories: [gatedNav[0].categories[1]] }];
-    expect(visibleSettingsNav(groups, { isTeam: false })).toEqual([]);
+  it('drops a group when it has no categories', () => {
+    const groups = [{ id: 'empty', label: 'Empty', categories: [] }];
+    expect(visibleSettingsNav(groups)).toEqual([]);
   });
 });
 

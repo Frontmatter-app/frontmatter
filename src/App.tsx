@@ -1,6 +1,4 @@
 import React from 'react';
-import { AuthProvider } from './auth/AuthProvider';
-import { PlanProvider } from './billing/PlanProvider';
 import { WorkspaceProvider, useWorkspace } from './workspace/WorkspaceProvider';
 import { DesktopLayout } from './layout/DesktopLayout';
 
@@ -49,12 +47,8 @@ function MainApp() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <PlanProvider>
-        <WorkspaceProvider>
-          <MainApp />
-        </WorkspaceProvider>
-      </PlanProvider>
-    </AuthProvider>
+    <WorkspaceProvider>
+      <MainApp />
+    </WorkspaceProvider>
   );
 }

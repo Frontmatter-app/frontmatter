@@ -6,7 +6,7 @@ import { useWordCount } from "../hooks/useWordCount";
 import { useOutline } from "../hooks/useOutline";
 import { SuggestionCard, ReviseView } from "./rightSidebar/ReviseView";
 import { useSidebarContext } from "./SidebarContext";
-import { guardRepoAuth, guardRepoPermission } from "../auth/permissionGuards";
+import { guardRepoAuth, guardRepoPermission } from "../permissions/permissionGuards";
 import { showAlertDialog, showPromptDialog } from "../lib/tauriDialog";
 import { StageSwitcher } from "./rightSidebar/StageSwitcher";
 import { HistoryPanel } from "./rightSidebar/HistoryPanel";

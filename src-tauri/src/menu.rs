@@ -183,7 +183,6 @@ pub fn create_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<MenuB
             &PredefinedMenuItem::minimize(app, None)?,
             &PredefinedMenuItem::maximize(app, None)?,
             &separator()?,
-            &MenuItem::with_id(app, "switch_account", "Collaborator Profile...", true, Some("CmdOrCtrl+Shift+A"))?,
             &MenuItem::with_id(app, "activity_monitor", "Activity Monitor", true, None::<&str>)?,
         ],
     )?;

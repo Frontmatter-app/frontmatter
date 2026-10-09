@@ -17,8 +17,6 @@ import { DsSelect } from '../design/components';
 import { showNativePrompt } from '../components/PromptDialog';
 import { importToAssets, saveAnnotatedImage } from '../images/imageService';
 import type { ImageContext } from '../images/imageTypes';
-import { getCurrentUser } from "../auth/session";
-import { useSyncStatusStore } from '../cloud/syncStatusStore';
 
 /** Sentinel for the picker's "create one" entry, which no slug can collide with. */
 const NEW_DRAWING = ' new';
@@ -53,7 +51,6 @@ export function ExcalidrawModal() {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const [ydoc, setYdoc] = useState<Y.Doc | null>(null);
   const [awareness, setAwareness] = useState<awarenessProtocol.Awareness | null>(null);
-  const [hasRemoteCollab, setHasRemoteCollab] = useState(false);
   const [saving, setSaving] = useState(false);
   // A failed save used to be logged and then closed over anyway, which threw
   // away whatever had just been drawn with no sign that anything went wrong.
@@ -110,8 +107,7 @@ export function ExcalidrawModal() {
    * person's own and its output is a new asset, not a change to anybody's
    * repository.
    */
-  const isReadOnly =
-    !isAnnotating && session.handle?.provider?.credentials()?.access === 'read';
+  const isReadOnly = false;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -122,7 +118,6 @@ export function ExcalidrawModal() {
       const scratch = new Y.Doc();
       setYdoc(scratch);
       setAwareness(new awarenessProtocol.Awareness(scratch));
-      setHasRemoteCollab(false);
       return () => {
         setYdoc(null);
         setAwareness(null);
@@ -135,17 +130,14 @@ export function ExcalidrawModal() {
     if (!handle) {
       setYdoc(null);
       setAwareness(null);
-      setHasRemoteCollab(false);
       return;
     }
 
     setYdoc(handle.doc);
     setAwareness(handle.awareness);
-    setHasRemoteCollab(handle.provider !== null);
     return () => {
       setYdoc(null);
       setAwareness(null);
-      setHasRemoteCollab(false);
       loading.current = false;
     };
   }, [isOpen, isAnnotating, session.handle]);
@@ -240,21 +232,10 @@ export function ExcalidrawModal() {
   const handleRevert = useCallback(() => {
     if (!ydoc) return;
 
-    // The scene is shared, so this is not a personal undo — it deletes what
-    // everybody else has drawn, for everybody. Refused rather than confirmed:
-    // there is no version of "yes, delete my co-authors' work" worth offering
-    // behind a button labelled Revert.
-    const peers = registry.getProvider(documentId || '')?.peers().length ?? 0;
-    const blocker = clearBlocker(peers);
-    if (blocker) {
-      setSaveError(blocker);
-      return;
-    }
-
     clearSceneState(ydoc);
     if (api) (api as any).updateScene({ elements: [], captureUpdate: CaptureUpdateAction.NEVER });
     loading.current = false; setApi(null); close();
-  }, [ydoc, api, close, documentId]);
+  }, [ydoc, api, close]);
 
   if (!isOpen) return null;
 
@@ -310,8 +291,6 @@ export function ExcalidrawModal() {
                 <option value={NEW_DRAWING}>New drawing…</option>
               </DsSelect>
             )}
-
-            {hasRemoteCollab && <span style={bdg}>● Live</span>}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button onClick={handleRevert} style={rvt}>Revert</button>
@@ -337,11 +316,7 @@ export function ExcalidrawModal() {
         <div style={{ flex: 1, minHeight: 0 }}>
           <Excalidraw
             excalidrawAPI={setApi}
-            isCollaborating={hasRemoteCollab}
-            // A read-only peer could draw freely and watch the server drop
-            // every stroke, which reads as the canvas being broken rather than
-            // as a permission they do not have. The editor has said this for a
-            // while; the canvas had not.
+            isCollaborating={false}
             viewModeEnabled={isReadOnly}
             onPointerUpdate={(p) => { if (awareness) awareness.setLocalStateField('pointer', { x: p.pointer.x, y: p.pointer.y }); }}
             UIOptions={{ canvasActions: { changeViewBackgroundColor: true, clearCanvas: true, export: false, loadScene: false, saveToActiveFile: false, saveAsImage: false }, tools: { image: true } }}>

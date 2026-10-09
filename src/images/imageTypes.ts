@@ -17,7 +17,7 @@ export interface ImageResult {
    * `no-room` is the single-player case, and even `failed` leaves the file on
    * disk and in the next commit — what it costs is co-authors seeing it now.
    */
-  delivery?: import('../collab/roomBlobs').BlobDelivery;
+  delivery?: import('./assetClient').BlobDelivery;
 }
 
 export interface UploadState {

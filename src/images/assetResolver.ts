@@ -18,7 +18,7 @@
  * then on and the working copy is complete whether or not the room is still up.
  */
 import { convertFileSrc } from '@tauri-apps/api/core';
-import { DIGEST_LENGTH, fetchAsset } from './cloud/assetClient';
+import { DIGEST_LENGTH, fetchAsset } from './assetClient';
 import { cacheAsset, cachedAssetPath } from './assetCache';
 
 /** Matches the path portion of a markdown image reference. */

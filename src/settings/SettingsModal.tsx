@@ -9,7 +9,6 @@ import {
   visibleSettingsNav,
 } from './settingsNav';
 import '../design/system.css';
-import { usePlan } from '../billing/PlanProvider';
 import { JsonSettingsEditor } from './components/JsonSettingsEditor';
 import { SettingsCategorySidebar } from './components/SettingsCategorySidebar';
 import { SettingsModalHeader } from './components/SettingsModalHeader';
@@ -17,7 +16,6 @@ import { GeneralSettings } from './components/sections/GeneralSettings';
 import { EditorSettings } from './components/sections/EditorSettings';
 import { AppearanceSettings } from './components/sections/AppearanceSettings';
 import { ColorSettings } from './components/sections/ColorSettings';
-import { TeamSyncSection } from './components/sections/TeamSyncSection';
 import { UpdatesSection } from './components/sections/UpdatesSection';
 import { CodeSettings } from './components/sections/CodeSettings';
 import { LivePreviewSettings } from './components/sections/LivePreviewSettings';
@@ -27,7 +25,6 @@ interface SettingsModalProps { onClose?: () => void; }
 
 export function SettingsModal({ onClose }: SettingsModalProps) {
   const { settings, updateSettings, isSettingsOpen, activeSettingsCategory, openSettings, closeSettings } = useSettingsStore();
-  const { isTeam } = usePlan();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [mode, setMode] = useState<'ui' | 'json'>('ui');
@@ -62,7 +59,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
     return label.toLowerCase().includes(q) || desc.toLowerCase().includes(q) || (key && key.toLowerCase().includes(q));
   };
 
-  const availableNav = visibleSettingsNav(SETTINGS_NAV, { isTeam });
+  const availableNav = visibleSettingsNav(SETTINGS_NAV);
   const navGroups = searchSettingsNav(availableNav, searchQuery);
   const activeCategory = resolveActiveCategory(navGroups, activeSettingsCategory);
   const activeSpec = activeCategory ? findCategory(availableNav, activeCategory) : undefined;
@@ -88,8 +85,6 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
       case 'editor': return <EditorSettings {...sectionProps} />;
       case 'appearance': return <AppearanceSettings {...sectionProps} />;
       case 'colors': return <ColorSettings {...sectionProps} />;
-      case 'teamSync':
-      case 'accounts': return <TeamSyncSection />;
       case 'preview': return <LivePreviewSettings matches={matches} />;
       case 'code': return <CodeSettings matches={matches} />;
       case 'updates': return <UpdatesSection checkingUpdates={checkingUpdates} updateStatus={updateStatus} onCheckUpdates={() => { setCheckingUpdates(true); setUpdateStatus('idle'); setTimeout(() => { setCheckingUpdates(false); setUpdateStatus(Math.random() > 0.5 ? 'available' : 'none'); }, 1500); }} onUpdateStatusChange={setUpdateStatus} />;

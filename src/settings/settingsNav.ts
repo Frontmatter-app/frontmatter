@@ -9,7 +9,6 @@ import {
   SlidersHorizontal,
   Type,
   User,
-  Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -21,16 +20,12 @@ import type { LucideIcon } from 'lucide-react';
  * here as pure functions so they can be tested without rendering the modal.
  */
 
-/** Entitlement a category needs before it is worth showing. */
-export type SettingsRequirement = 'team';
-
 export interface SettingsCategorySpec {
   id: string;
   label: string;
   /** One line describing the category, shown under the heading. */
   description: string;
   icon: LucideIcon;
-  requires?: SettingsRequirement;
   /** Extra search terms that do not appear in the label. */
   keywords?: string[];
 }
@@ -97,8 +92,8 @@ export const SETTINGS_NAV: SettingsGroupSpec[] = [
     ],
   },
   {
-    id: 'collaboration',
-    label: 'Collaboration',
+    id: 'versionControl',
+    label: 'Version Control',
     categories: [
       {
         id: 'versionControl',
@@ -106,13 +101,6 @@ export const SETTINGS_NAV: SettingsGroupSpec[] = [
         description: 'Git integration, commits, and remotes.',
         icon: GitBranch,
         keywords: ['git', 'commit', 'branch', 'remote', 'push', 'pull'],
-      },
-      {
-        id: 'teamSync',
-        label: 'Team Collaboration',
-        description: 'Real-time editing server and collaborator profile.',
-        icon: Users,
-        keywords: ['sync', 'server', 'collaboration', 'team', 'realtime', 'peer', 'profile', 'sso', 'live', 'account'],
       },
     ],
   },
@@ -131,23 +119,11 @@ export const SETTINGS_NAV: SettingsGroupSpec[] = [
   },
 ];
 
-export interface Entitlements {
-  isTeam: boolean;
-}
-
-/** Drops categories the current plan cannot use, and any group left empty. */
+/** Returns the visible settings categories. */
 export function visibleSettingsNav(
-  groups: SettingsGroupSpec[],
-  entitlements: Entitlements,
+  groups: SettingsGroupSpec[] = SETTINGS_NAV,
 ): SettingsGroupSpec[] {
-  return groups
-    .map((group) => ({
-      ...group,
-      categories: group.categories.filter(
-        (category) => category.requires !== 'team' || entitlements.isTeam,
-      ),
-    }))
-    .filter((group) => group.categories.length > 0);
+  return groups.filter((group) => group.categories.length > 0);
 }
 
 function categoryMatches(category: SettingsCategorySpec, query: string): boolean {

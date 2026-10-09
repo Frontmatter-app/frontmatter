@@ -1,7 +1,5 @@
 import { useEffect, useRef } from 'react';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
-import { useAuth } from '../../auth/AuthProvider';
-import { usePlan } from '../../billing/PlanProvider';
 import { registry } from '../../yjs/DocumentRegistry';
 import {
   loadLocalMetrics,
@@ -41,9 +39,7 @@ const MIN_SAMPLE_CHARS = 40;
 
 export function useProductivityTracker() {
   const { currentDocumentId } = useWorkspace();
-  const { user } = useAuth();
-
-  const uid = user?.id || '';
+  const uid = 'local';
 
   const pendingEditsRef = useRef<{ [dateStr: string]: number }>({});
   const pendingWritingTimeRef = useRef<{ [dateStr: string]: number }>({});

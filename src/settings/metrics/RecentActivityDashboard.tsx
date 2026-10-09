@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useAuth } from '../../auth/AuthProvider';
 import { useSettingsStore } from '../settingsStore';
 import { loadLocalMetrics, loadLocalMetricsSync, UserMetricsData } from './metricsSync';
 import {
@@ -51,11 +50,10 @@ export function RecentActivityDashboard({
   docHealth,
   onOpenDocument,
 }: RecentActivityDashboardProps) {
-  const { user } = useAuth();
   const { settings } = useSettingsStore();
   const isDark = settings.themeType.startsWith('github_dark');
 
-  const uid = user?.id || 'guest';
+  const uid = 'local';
 
   const [metrics, setMetrics] = useState<UserMetricsData>(() =>
     metricsOverride || loadLocalMetricsSync(uid)

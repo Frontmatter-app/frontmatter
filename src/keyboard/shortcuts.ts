@@ -27,7 +27,6 @@ export interface ShortcutDef {
 const SHORTCUTS: ShortcutDef[] = [
   { id: 'new-document', keys: [mod, 'N'], description: 'New document', combo: { key: 'n', meta: true }, category: 'Document' },
   { id: 'save-document', keys: [mod, 'S'], description: 'Save document', combo: { key: 's', meta: true }, category: 'Document' },
-  { id: 'switch-account', keys: [mod, shift, 'A'], description: 'Collaborator Profile', combo: { key: 'a', meta: true, shift: true }, category: 'Document' },
   { id: 'open-preferences', keys: [mod, ','], description: 'Open preferences', combo: { key: ',', meta: true }, category: 'Document' },
   { id: 'undo', keys: [mod, 'Z'], description: 'Undo', combo: { key: 'z', meta: true }, category: 'Editor' },
   { id: 'redo', keys: [mod, shift, 'Z'], description: 'Redo', combo: { key: 'z', meta: true, shift: true }, category: 'Editor' },

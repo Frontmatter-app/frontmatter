@@ -1,11 +1,9 @@
 import React, { createContext, useContext } from 'react';
-import { useAuth } from '../auth/AuthProvider';
-import { usePlan } from '../billing/PlanProvider';
-import { useWorkspacePermissions, EffectiveRepoPermissions } from '../auth/useRepoPermissions';
+import { useWorkspacePermissions, EffectiveRepoPermissions } from '../permissions/useRepoPermissions';
 import { getCurrentUserName } from '../lib/userName';
 
 interface SidebarContextValue {
-  user: ReturnType<typeof useAuth>['user'];
+  user: any;
   isRepoContext: boolean;
   isAdmin: boolean;
   isAuthor: boolean;
@@ -16,8 +14,6 @@ interface SidebarContextValue {
 const SidebarCtx = createContext<SidebarContextValue | null>(null);
 
 export function SidebarProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
-  const { isAuthor } = usePlan();
   const perms = useWorkspacePermissions();
 
   /**
@@ -35,15 +31,15 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
    * files.
    */
   const isRepoContext = perms.isRepoContext;
-  const currentUserName = getCurrentUserName(user);
+  const currentUserName = 'Local User';
 
   return (
     <SidebarCtx.Provider
       value={{
-        user,
+        user: null,
         isRepoContext,
         isAdmin: perms.isAdmin,
-        isAuthor,
+        isAuthor: true,
         perms,
         currentUserName,
       }}

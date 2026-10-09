@@ -9,7 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./assetCache', () => ({ cachedAssetPath: async () => null }));
-vi.mock('./cloud/assetClient', () => ({
+vi.mock('./assetClient', () => ({
   DIGEST_LENGTH: 16,
   fetchAsset: async () => null,
 }));

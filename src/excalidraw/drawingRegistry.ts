@@ -20,11 +20,6 @@
  */
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
-import { RoomProvider } from '../collab/RoomProvider';
-import { buildClaim, type RoomCoordinate } from '../collab/roomClaim';
-import { requestGrant } from '../collab/roomGrant';
-import { getCollabSocketUrl } from '../api/serverUrl';
-import { getCurrentUser } from '../auth/session';
 import {
   DRAWINGS_DIR,
   DRAWING_EXTENSION,
@@ -52,8 +47,6 @@ export interface DrawingHandle {
   doc: Y.Doc;
   awareness: Awareness;
   target: DrawingTarget;
-  /** Null when the drawing is open but not in a room — offline, or no server. */
-  provider: RoomProvider | null;
   /** What the branch held when this was opened. The basis for a conflict check. */
   baseCommit: string | null;
   /** True when the committed file could not be read as a drawing. */
@@ -76,9 +69,8 @@ export function drawingKey(target: Pick<DrawingTarget, 'repo' | 'branch' | 'path
 
 export interface OpenDrawingOptions {
   forge: ForgePort;
-  /** Provider and host, for the room coordinate. */
-  forgeKind: RoomCoordinate['provider'];
-  host: string;
+  forgeKind?: string;
+  host?: string;
   repo: string;
   branch: string;
   /** Repository-relative path of the document the drawing belongs to. */
@@ -151,12 +143,10 @@ export async function openDrawing(options: OpenDrawingOptions): Promise<DrawingH
       doc,
       awareness,
       target,
-      provider: null,
       baseCommit,
       unreadable,
     };
 
-    handle.provider = await attachRoom(handle, options);
     return handle;
   })();
 
@@ -170,47 +160,7 @@ export async function openDrawing(options: OpenDrawingOptions): Promise<DrawingH
   }
 }
 
-/**
- * Joins the drawing's room, or resolves null.
- *
- * Every reason to have no room is ordinary: no server configured, not signed
- * in, a repository the forge cannot confirm access to. The drawing is still
- * fully editable in all of them — collaboration is the addition, never the
- * precondition.
- */
-async function attachRoom(
-  handle: DrawingHandle,
-  options: OpenDrawingOptions,
-): Promise<RoomProvider | null> {
-  if (!getCurrentUser() || !getCollabSocketUrl()) return null;
-
-  const coordinate: RoomCoordinate = {
-    provider: options.forgeKind,
-    host: options.host,
-    repo: options.repo,
-    branch: options.branch,
-    path: handle.target.path,
-  };
-
-  const claim = await buildClaim(options.forge, coordinate).catch(() => null);
-  if (!claim) return null;
-
-  try {
-    const grant = await requestGrant(coordinate, claim);
-    return new RoomProvider(grant, handle.doc, handle.awareness, {
-      login: claim.login,
-      renew: async () => {
-        const fresh = await buildClaim(options.forge, coordinate, { refresh: true });
-        return fresh ? requestGrant(coordinate, fresh) : null;
-      },
-    });
-  } catch (error) {
-    console.error('[drawing] Could not join the room for this drawing:', error);
-    return null;
-  }
-}
-
-/** Drops a reference. The last one closes the socket and destroys the document. */
+/** Drops a reference. The last one destroys the document. */
 export function releaseDrawing(key: string): void {
   const entry = open.get(key);
   if (!entry) return;
@@ -219,7 +169,6 @@ export function releaseDrawing(key: string): void {
   if (entry.refs > 0) return;
 
   open.delete(key);
-  entry.handle.provider?.destroy();
   entry.handle.awareness.destroy();
   entry.handle.doc.destroy();
 }
@@ -258,7 +207,6 @@ export async function commitDrawing(options: {
   });
 
   handle.baseCommit = result.sha;
-  handle.provider?.reportFlushed();
 }
 
 /** The current scene, for rendering a preview or inspecting what will be saved. */
@@ -331,7 +279,6 @@ export async function listDrawings(
 export function __resetDrawings(): void {
   for (const key of [...open.keys()]) {
     const entry = open.get(key);
-    entry?.handle.provider?.destroy();
     entry?.handle.doc.destroy();
     open.delete(key);
   }

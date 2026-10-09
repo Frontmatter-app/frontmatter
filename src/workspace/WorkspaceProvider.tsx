@@ -1,9 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '../filesystem/tauriCommands';
-import { useAuth } from '../auth/AuthProvider';
-import { usePlan } from '../billing/PlanProvider';
-import { useWorkspacePermissions } from '../auth/useRepoPermissions';
+import { useWorkspacePermissions } from '../permissions/useRepoPermissions';
 import { useWorkspaceDocuments } from './useWorkspaceDocuments';
 import { useWorkspaceInit } from './useWorkspaceInit';
 import { useWorkspaceTabRestore } from './useWorkspaceTabRestore';
@@ -11,7 +9,6 @@ import { useWorkspacePersistence } from './useWorkspacePersistence';
 import { useFileChangeListener, useManualSave, useCloseHandler } from './useWorkspaceEventListeners';
 import { useWorkspaceOperations } from './useWorkspaceOperations';
 import { useMenuEvents } from './useMenuEvents';
-import { useDocumentRoom } from '../collab/useDocumentRoom';
 import { useShallowMemo } from '../lib/useShallowMemo';
 import type { WorkspaceContextType } from './workspaceTypes';
 import type { DocumentMeta } from '../types';
@@ -19,12 +16,7 @@ import type { DocumentMeta } from '../types';
 const WorkspaceContext = createContext<WorkspaceContextType>({} as WorkspaceContextType);
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
-  const { isAuthor } = usePlan();
   const perms = useWorkspacePermissions();
-  // "Is this workspace a repository somebody else could also be in" — the
-  // question every one of these call sites was really asking. It used to come
-  // from a workspace context that could only ever say "personal".
   const isRepoContext = perms.isRepoContext;
 
   const [openTabs, setOpenTabs] = useState<string[]>([]);
@@ -111,17 +103,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useManualSave(currentDocumentId);
   useCloseHandler({ currentDocumentId, documents, workspacePath });
 
-  // Here rather than in the version-control panel: a document that joined its
-  // room only while a sidebar section was expanded would leave two people with
-  // the same file open unable to see each other for no reason they could guess.
-  useDocumentRoom({
-    workspacePath,
-    currentDocumentId,
-    filePath: documents.find(d => d.id === currentDocumentId)?.file_path,
-  });
-
   const ops = useWorkspaceOperations(
-    { user, isAuthor, isRepoContext, perms, workspacePath, currentDocumentId, documents, openTabs },
+    { user: null, isAuthor: true, isRepoContext, perms, workspacePath, currentDocumentId, documents, openTabs },
     { setWorkspacePath, setDocuments, fetchDocs, refreshDirectoryTree, openDocument, closeDocument },
   );
 

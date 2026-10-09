@@ -16,7 +16,6 @@ const GLOBAL_ACTIONS: Record<string, () => void> = {
     }
   },
   'open-preferences': () => useSettingsStore.getState().openSettings(),
-  'switch-account': () => useSettingsStore.getState().openSettings('teamSync'),
   'new-document': () => window.dispatchEvent(new CustomEvent('new-document')),
 };
 

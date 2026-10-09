@@ -5,16 +5,13 @@ import { AnnotationManager } from "../../yjs/annotations";
 import { SuggestionManager } from "../../yjs/suggestions";
 import { AnchorIndex } from "../../yjs/anchorIndex";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
-import { useAuth } from "../../auth/AuthProvider";
-import { usePlan } from "../../billing/PlanProvider";
+import { useWorkspacePermissions } from "../../permissions/useRepoPermissions";
 import { EditorView } from "@codemirror/view";
 import { EditorState, Compartment } from "@codemirror/state";
 import { useSettingsStore } from "../../settings/settingsStore";
 import { useProseScanStore } from "../../review/proseScanStore";
 import { useDocumentAssets } from "../../images/useDocumentAssets";
 import { getContextFromYdoc } from "../../images/imageContext";
-import { usePlanStore } from "../../billing/PlanProvider";
-import { getCurrentUser } from "../../auth/session";
 import { setCurrentExcalidrawDocumentId, setImageAnnotationManager, setImageAuthorId, setImageYdoc } from "../../editor/extensions/inlinePreview/interactions";
 import { linkCommand } from "../../editor/formatting/commands";
 import { getLintIssues, proseLintExtension, revealLintIssue } from "../../editor/extensions/proseLintExtension";
@@ -25,7 +22,7 @@ import { analyzeDocument } from "../../review/lintPipeline";
 import { useLintSelection, REVEAL_LINT_ISSUE, APPLY_LINT_FIX } from "../../review/lintSelectionStore";
 import { EMPTY_IGNORE_STATE, type LintIgnoreState, type LintIssue } from "../../review/lintTypes";
 import { getActiveHeading } from "./headingUtils";
-import { guardRepoPermission } from "../../auth/permissionGuards";
+import { guardRepoPermission } from "../../permissions/permissionGuards";
 import {
   useAwareness,
   useEditorAppearance,
@@ -33,7 +30,6 @@ import {
   useFocusModeAttribute,
   setEditorReadOnly as setEditorReadOnlyOn,
 } from "../../editor/useEditorShell";
-import { useWorkspacePermissions } from "../../auth/useRepoPermissions";
 import { Transaction } from "@codemirror/state";
 import { v4 as uuid } from "uuid";
 
@@ -86,9 +82,8 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
     corrections: settings.autoCorrect ?? true,
     smartPunctuation: settings.smartPunctuation ?? true,
   };
-  const { user } = useAuth();
   const perms = useWorkspacePermissions();
-  const authorId = user?.display_name || user?.email?.split('@')[0] || 'Teammate';
+  const authorId = 'You';
 
   const awareness = useAwareness(ydoc, documentId);
   useFocusModeAttribute(focusMode);
@@ -105,7 +100,7 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
   // whichever document the write view had opened last.
   useDocumentAssets(ydoc, editorView, (() => {
     if (!ydoc || !documentId) return null;
-    return getContextFromYdoc(ydoc, getCurrentUser()?.id);
+    return getContextFromYdoc(ydoc);
   })());
 
   // Main editor setup

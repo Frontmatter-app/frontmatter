@@ -1,6 +1,5 @@
 import { EditorView } from '@codemirror/view';
 import { invoke } from '../../filesystem/tauriCommands';
-import { getCurrentUser } from '../../auth/session';
 import { getContextFromYdoc } from '../../images/imageContext';
 import { referenceContextField, setBlockExecutingEffect } from './referenceContext';
 import { renderKernelOutputs, type RichOutput } from './kernelOutput';
@@ -140,7 +139,7 @@ export async function executeBlockAndGetOutput(
     // Images have to land in the document's asset store, which needs to know
     // which document is open.
     const { ydoc } = view.state.field(referenceContextField);
-    const context = ydoc ? getContextFromYdoc(ydoc, getCurrentUser()?.id) : null;
+    const context = ydoc ? getContextFromYdoc(ydoc) : null;
 
     const streams = {
       stdout: result.stdout,

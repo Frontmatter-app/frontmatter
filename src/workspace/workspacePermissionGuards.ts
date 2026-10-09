@@ -1,5 +1,5 @@
-import { guardRepoAuth, guardRepoPermission } from '../auth/permissionGuards';
-import type { EffectiveRepoPermissions } from '../auth/useRepoPermissions';
+import { guardRepoAuth, guardRepoPermission } from '../permissions/permissionGuards';
+import type { EffectiveRepoPermissions } from '../permissions/useRepoPermissions';
 
 export const canCreateInCurrentContext = async (
   isRepoContext: boolean,

@@ -15,14 +15,6 @@ const settings = { autoSave: false, autoSync: false, versionControl: { enabled: 
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock('../filesystem/tauriCommands', () => ({ invoke: vi.fn(async () => null) }));
 vi.mock('../settings/settingsStore', () => ({ getSettings: () => settings }));
-vi.mock('../billing/PlanProvider', () => ({
-  usePlanStore: { getState: () => ({}), subscribe: vi.fn() },
-}));
-vi.mock('../auth/session', () => ({ getCurrentUser: () => null }));
-vi.mock('../cloud/syncStatusStore', () => ({
-  useSyncStatusStore: { getState: () => ({}) },
-}));
-vi.mock('../collab/RoomProvider', () => ({ RoomProvider: class {} }));
 vi.mock('../images/assetGc', () => ({ sweepLocalAssets: vi.fn(async () => ({ trashed: [] })) }));
 vi.mock('./documentSync', () => ({
   loadDocData: vi.fn(async () => ({ data: { file_path: '/repo/notes.md' }, parsed: {} })),

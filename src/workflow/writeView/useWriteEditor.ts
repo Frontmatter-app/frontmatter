@@ -5,18 +5,14 @@ import { EditorView } from '@codemirror/view';
 import { EditorState, Compartment } from '@codemirror/state';
 import { applyThemeVariablesToDOM } from '../../editor/themes/themeConfig';
 import { useSettingsStore } from '../../settings/settingsStore';
-import { useWorkspacePermissions } from '../../auth/useRepoPermissions';
-import { usePlan } from '../../billing/PlanProvider';
+import { useWorkspacePermissions } from '../../permissions/useRepoPermissions';
 import { formattingKeymap } from '../../editor/formatting/keymap';
 import { setCurrentDocId } from '../../keyboard/useGlobalShortcuts';
 import type { ImageContext } from '../../images/imageTypes';
 import { imageDropExtension } from '../../editor/extensions/imageDrop';
 import { useDocumentAssets } from '../../images/useDocumentAssets';
 import { getContextFromYdoc } from '../../images/imageContext';
-import { usePlanStore } from '../../billing/PlanProvider';
-import { useRoomStore } from '../../collab/roomStore';
-import { readOnlyReasonFor, type ReadOnlyReason } from '../../collab/ReadOnlyNotice';
-import { getCurrentUser } from "../../auth/session";
+import { readOnlyReasonFor, type ReadOnlyReason } from '../../components/ReadOnlyNotice';
 import { SuggestionManager } from '../../yjs/suggestions';
 import { AnnotationManager } from '../../yjs/annotations';
 import {
@@ -25,8 +21,7 @@ import {
   setImageAuthorId,
   setImageYdoc,
 } from '../../editor/extensions/inlinePreview/interactions';
-import { useAuth } from '../../auth/AuthProvider';
-import { guardRepoPermission } from '../../auth/permissionGuards';
+import { guardRepoPermission } from '../../permissions/permissionGuards';
 import { v4 as uuid } from 'uuid';
 import {
   useAwareness,
@@ -71,8 +66,7 @@ export function useWriteEditor(
   const { setActiveHeading, setActiveSuggestionId, documents, workspacePath } = useWorkspace();
   const { settings } = useSettingsStore();
   const perms = useWorkspacePermissions();
-  const { user } = useAuth();
-  const authorId = user?.display_name || user?.email?.split('@')[0] || 'You';
+  const authorId = 'You';
   const awareness = useAwareness(ydoc, documentId);
   // Notes are anchored to the shared document, so the manager has to outlive
   // any one editor mount — the sidebar reads the same map.
@@ -84,7 +78,7 @@ export function useWriteEditor(
    */
   const getImageContext = useCallback((): ImageContext | null => {
     if (!ydoc || !documentId) return null;
-    return getContextFromYdoc(ydoc, getCurrentUser()?.id);
+    return getContextFromYdoc(ydoc);
   }, [ydoc, documentId]);
 
   useFocusModeAttribute(focusMode);
@@ -235,32 +229,18 @@ export function useWriteEditor(
   useEditorNavigation(handleRef);
   useEditorAppearance(handleRef, settings, spellCheckCompartmentRef.current);
 
-  // What the room granted, if this document is in one. Subscribed rather than
-  // read once: a grant renewed at a lower level must reach the editor.
-  const roomAccess = useRoomStore(
-    (state) => (documentId ? state.rooms[documentId]?.access : undefined),
-  );
-
   useEffect(() => {
     if (!documentId) { setIsReadOnly(false); setReadOnlyReason(null); return; }
     const doc = documents.find((d: any) => d.id === documentId);
 
-    // Either source can forbid writing. The room's verdict is the one the
-    // server enforces: without it a reviewer types normally and watches the
-    // server drop every keystroke, which reads as the app being broken rather
-    // than as a permission they do not have.
-    //
-    // The file's path, not the old `filePermissions` group list — rules match
-    // paths now.
     const reason = readOnlyReasonFor({
-      roomAccess,
       canWrite: perms.canWriteFile((doc as any)?.file_path),
     });
 
     setIsReadOnly(reason !== null);
     setReadOnlyReason(reason);
     setEditorReadOnlyOn(handleRef.current, readOnlyCompartmentRef.current, reason !== null);
-  }, [documentId, documents, perms, roomAccess]);
+  }, [documentId, documents, perms]);
 
   const setEditorReadOnly = useCallback((ro: boolean) => {
     setEditorReadOnlyOn(handleRef.current, readOnlyCompartmentRef.current, ro);

@@ -23,7 +23,7 @@
 import { getExtensionFromMime } from './imageUtils';
 import type { ImageContext, ImageResult } from './imageTypes';
 import { useImageStore } from './imageStore';
-import { uploadAsset, digestBytes } from './cloud/assetClient';
+import { uploadAsset, digestBytes } from './assetClient';
 import { noteLocalAsset } from './assetResolver';
 
 const ASSETS_DIR = '.assets';

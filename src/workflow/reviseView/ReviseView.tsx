@@ -2,10 +2,9 @@ import React, { useEffect, useState } from "react";
 import * as Y from "yjs";
 import { EditorContextMenu } from "../../components/EditorContextMenu";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
-import { useWorkspacePermissions } from "../../auth/useRepoPermissions";
+import { useWorkspacePermissions } from "../../permissions/useRepoPermissions";
 import { useReviseEditor } from "./useReviseEditor";
-import { useRoomStore } from "../../collab/roomStore";
-import { ReadOnlyNotice, readOnlyReasonFor, type ReadOnlyReason } from "../../collab/ReadOnlyNotice";
+import { ReadOnlyNotice, readOnlyReasonFor, type ReadOnlyReason } from "../../components/ReadOnlyNotice";
 
 export function ReviseView({
   ydoc,
@@ -32,13 +31,6 @@ export function ReviseView({
     onCloseContextMenu,
   } = useReviseEditor(ydoc, documentId);
 
-  // Revise is the stage that rewrites text on the author's behalf —
-  // autocorrect, accepted suggestions — so a reviewer left writable here would
-  // have the app itself producing edits the server then silently drops.
-  const roomAccess = useRoomStore(
-    (state) => (documentId ? state.rooms[documentId]?.access : undefined),
-  );
-
   useEffect(() => {
     if (!documentId) {
       setReadOnlyReason(null);
@@ -50,13 +42,12 @@ export function ReviseView({
     // `.frontmatter/permissions.toml` match paths, and the team document those
     // group ids named no longer exists.
     const reason = readOnlyReasonFor({
-      roomAccess,
       canWrite: perms.canReviseFile((doc as any)?.file_path),
     });
 
     setReadOnlyReason(reason);
     setEditorReadOnly(reason !== null);
-  }, [documentId, documents, perms, roomAccess, setEditorReadOnly]);
+  }, [documentId, documents, perms, setEditorReadOnly]);
 
   return (
     <div

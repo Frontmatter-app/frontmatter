@@ -8,7 +8,7 @@ import { analyzeDocument } from "../../review/lintPipeline";
 import { useLintSelection, REVEAL_LINT_ISSUE, APPLY_LINT_FIX } from "../../review/lintSelectionStore";
 import type { LintIgnoreState, LintIssue, ReviewKind } from "../../review/lintTypes";
 import { useSidebarContext } from "../SidebarContext";
-import { guardRepoAuth, guardRepoPermission } from "../../auth/permissionGuards";
+import { guardRepoAuth, guardRepoPermission } from "../../permissions/permissionGuards";
 import * as Y from "yjs";
 import { showAlertDialog } from "../../lib/tauriDialog";
 

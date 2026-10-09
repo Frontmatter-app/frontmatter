@@ -126,7 +126,7 @@ export function CheckpointsPanel({ ydoc, documentId, title }: CheckpointsPanelPr
 
           {checkpoints.length === 0 ? (
             <p className="text-[11px] text-gray-400 italic px-1">
-              No checkpoints yet. Team documents also keep a live edit history.
+              No checkpoints yet.
             </p>
           ) : (
             <ul className="flex flex-col gap-0.5">

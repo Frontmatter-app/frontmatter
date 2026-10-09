@@ -44,7 +44,6 @@ const FORWARDED: &[(&str, &str)] = &[
     ("go_prev_section", "menu-prev-section"),
     ("go_next_section", "menu-next-section"),
     // Window
-    ("switch_account", "menu-switch-account"),
     ("activity_monitor", "menu-activity-monitor"),
     // Help & app
     ("keyboard_shortcuts", "menu-keyboard-shortcuts"),

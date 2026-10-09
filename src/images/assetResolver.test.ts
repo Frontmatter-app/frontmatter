@@ -21,7 +21,7 @@ vi.mock('./assetCache', () => ({
 }));
 
 const fetchAsset = vi.fn();
-vi.mock('./cloud/assetClient', () => ({
+vi.mock('./assetClient', () => ({
   DIGEST_LENGTH: 16,
   fetchAsset: (...args: unknown[]) => fetchAsset(...args),
 }));

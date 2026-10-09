@@ -9,8 +9,8 @@
 import { useMemo } from 'react';
 import { invoke } from '../../../filesystem/tauriCommands';
 import { showAlertDialog, showConfirmDialog } from '../../../lib/tauriDialog';
-import { guardRepoAuth, guardRepoPermission } from '../../../auth/permissionGuards';
-import type { EffectiveRepoPermissions } from '../../../auth/useRepoPermissions';
+import { guardRepoAuth, guardRepoPermission } from '../../../permissions/permissionGuards';
+import type { EffectiveRepoPermissions } from '../../../permissions/useRepoPermissions';
 import { buildLocalTree, isDescendantPath, type ExplorerNode } from '../explorerModel';
 import type { ExplorerCapabilities, ExplorerSource } from '../explorerSource';
 import type { FileNode } from '../../../workspace/workspaceTypes';

@@ -2,13 +2,11 @@ import React, { useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import * as Y from 'yjs';
 import { EditorContextMenu } from '../../components/EditorContextMenu';
-import { ReadOnlyNotice } from '../../collab/ReadOnlyNotice';
+import { ReadOnlyNotice } from '../../components/ReadOnlyNotice';
 import { SelectionToolbar } from '../../components/SelectionToolbar';
 import { linkCommand } from '../../editor/formatting/commands';
 import { useWriteEditor } from './useWriteEditor';
 import { getContextFromYdoc } from '../../images/imageContext';
-import { usePlan } from '../../billing/PlanProvider';
-import { useAuth } from '../../auth/AuthProvider';
 
 const WIDTH_MAP: Record<string, string> = { narrow: '560px', medium: '720px', wide: '900px', full: '100%' };
 
@@ -17,12 +15,11 @@ export function WriteView({ ydoc, documentId }: { ydoc: Y.Doc; documentId?: stri
     containerRef, handleRef, focusMode, readOnlyReason, contextMenuPos, hasSelection,
     settings, setContextMenuPos, setHasSelection, selToolbar, setSelToolbar, handleAddNote,
   } = useWriteEditor(ydoc, documentId);
-  const { user } = useAuth();
 
   const imageContext = useMemo(() => {
     if (!ydoc) return null;
-    return getContextFromYdoc(ydoc, user?.id || undefined);
-  }, [ydoc, user?.id]);
+    return getContextFromYdoc(ydoc);
+  }, [ydoc]);
 
   const maxWidth = WIDTH_MAP[settings.editorWidth] || '720px';
 

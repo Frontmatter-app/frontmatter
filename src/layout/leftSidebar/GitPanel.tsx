@@ -3,14 +3,13 @@ import { ChevronDown, ChevronRight, AlertCircle } from 'lucide-react';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
 import { useGitStore } from '../../git/gitStore';
 import { useGitStatus } from '../../git/useGitStatus';
-import { useWorkspacePermissions } from '../../auth/useRepoPermissions';
+import { useWorkspacePermissions } from '../../permissions/useRepoPermissions';
 import { useSettingsStore } from '../../settings/settingsStore';
 import { initRepo, stageFiles, unstageFiles, commitChanges, pushChanges, pullChanges,
   getCurrentBranch, hasRemote, getGitBranches, checkoutBranch, createBranch, addRemote, getRemoteUrl } from '../../git/gitCommands';
 import { showAlertDialog } from '../../lib/tauriDialog';
 import { BranchSection, RemoteSection, ChangesSection } from './gitPanelSections';
 import { CommitDocumentSection } from '../../forge/CommitDocumentSection';
-import { CollaboratorsPanel } from '../../forge/CollaboratorsPanel';
 import type * as Y from 'yjs';
 
 export function GitPanel({ ydoc = null }: { ydoc?: Y.Doc | null }) {
@@ -240,15 +239,6 @@ export function GitPanel({ ydoc = null }: { ydoc?: Y.Doc | null }) {
               active={gitOpen}
             />
           )}
-          {/* Not gated on a local permission: who is on the document is worth
-              seeing whether or not this person may change it, and the panel
-              gates its own owner affordances on the repository's own answer. */}
-          <CollaboratorsPanel
-            workspacePath={workspacePath}
-            documentId={currentDocumentId}
-            filePath={currentDoc?.file_path}
-            active={gitOpen}
-          />
         </div>
       )}
     </div>

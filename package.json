@@ -22,8 +22,7 @@
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --bin frontmatter",
     "test:watch": "vitest",
     "predev": "npm run test",
-    "prebuild": "npm run test",
-    "test:server": "cd server && python -m pytest tests -q"
+    "prebuild": "npm run test"
   },
   "dependencies": {
     "@codemirror/commands": "^6.10.3",

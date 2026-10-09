@@ -4,15 +4,7 @@ import { invoke } from "../filesystem/tauriCommands";
 import { diff_match_patch } from "diff-match-patch";
 import { create } from "zustand";
 import { getSettings } from "../settings/settingsStore";
-import { getCurrentUser } from "../auth/session";
-import { useSyncStatusStore } from "../cloud/syncStatusStore";
 import { Awareness } from "y-protocols/awareness";
-import { RoomProvider, type PresenceData } from "../collab/RoomProvider";
-import { buildClaim, type RoomCoordinate } from "../collab/roomClaim";
-import { useRoomStore } from "../collab/roomStore";
-import type { RoomRole } from "../collab/roomProtocol";
-import { getCollabSocketUrl } from "../api/serverUrl";
-import { requestGrant, type RoomGrant } from "../collab/roomGrant";
 import { ROOM_SEED_ORIGIN, deterministicSeed, seedIfEmpty } from "./roomSeed";
 import { reconcileIntoDocument } from "./gitReconcile";
 import { generateDraftFromMarkdown } from "./draftUtils";
@@ -64,15 +56,12 @@ export class DocumentRegistry {
     { doc: Y.Doc; refs: number; interval?: any; isCloud: boolean; awareness: Awareness }
   >();
   private unlistenFileChanged: (() => void) | null = null;
-  private providers = new Map<string, RoomProvider>();
   private lastSavedContent = new Map<string, string>();
   /** Releases that arrived while an acquire was still in flight. */
   private pendingReleases = new Map<string, number>();
   /** Documents bound to a file in a repository, by document id. */
   private gitDocs = new Map<string, GitBackedDocument>();
   private gitForges = new Map<string, ForgePort>();
-  /** Everyone seen in each document's room this session, keyed by their uid. */
-  private contributors = new Map<string, Map<string, { name: string; email: string }>>();
   /** Attachments in flight, so a re-render cannot start a second one. */
   private attaching = new Map<string, Promise<GitBackedDocument | null>>();
   /** When each document last changed, for the idle commit policy. */
@@ -307,25 +296,8 @@ export class DocumentRegistry {
     this.gitDocs.delete(documentId);
     this.gitForges.delete(documentId);
 
-    const provider = this.providers.get(documentId);
-    // The accumulated set, so a commit fired by the room emptying still credits
-    // the people who were in it. Read before the map is cleared below.
-    const coAuthors = git ? this.coAuthorsFor(documentId) : [];
-    // Who commits is the server's decision, not a count taken here.
-    //
-    // This used to be `provider.peers().length`, read from this peer's own
-    // awareness snapshot as it left. Two people closing the document together
-    // each saw an empty room and each committed; somebody holding only `read`
-    // saw an empty room and failed silently at the forge. The server tracks
-    // write access and disconnection order, so it elects — before the last
-    // writer leaves, while there is still someone to tell.
-    //
-    // With no room at all there is nothing to elect between: this machine is
-    // the only writer there is, and the local answer is the right one.
-    const peersRemaining = provider ? (provider.currentRole().flusher ? 0 : 1) : 0;
-    if (provider) { provider.destroy(); this.providers.delete(documentId); }
-    this.contributors.delete(documentId);
-    useRoomStore.getState().leave(documentId);
+    const coAuthors: Array<{ name: string; email: string }> = [];
+    const peersRemaining = 0;
 
     // The awareness outlives the provider but not the document: the editor
     // bound to it is going away with them.
@@ -377,10 +349,6 @@ export class DocumentRegistry {
     existing.refs--;
     if (existing.refs > 0) return;
     this.teardown(documentId);
-  }
-
-  getProvider(documentId: string): RoomProvider | undefined {
-    return this.providers.get(documentId);
   }
 
   /**
@@ -442,133 +410,6 @@ export class DocumentRegistry {
 
   getGitDocument(documentId: string): GitBackedDocument | undefined {
     return this.gitDocs.get(documentId);
-  }
-
-  /**
-   * Joins the live room for a bound document.
-   *
-   * Rooms are addressed by where the file lives — repository, branch, path —
-   * so everyone who opens it arrives in the same one. That is the whole reason
-   * this hangs off the git binding rather than off the document id: an id is
-   * generated locally and means nothing on anybody else's machine, which is
-   * why two people opening one file could never previously have met.
-   *
-   * Failure is quiet and total: no server, not signed in, no claim to make. In
-   * every case the document stays exactly as usable as it was, just alone.
-   */
-  async attachRoom(
-    documentId: string,
-    forge: ForgePort,
-    coordinate: RoomCoordinate,
-  ): Promise<RoomProvider | null> {
-    if (this.providers.has(documentId)) return this.providers.get(documentId)!;
-    if (!getCurrentUser()) return null;
-    if (!getCollabSocketUrl()) return null;
-
-    const entry = this.docs.get(documentId);
-    if (!entry) return null;
-
-    const claim = await buildClaim(forge, coordinate);
-    // No claim means the forge could not confirm this account may touch the
-    // repository. Joining anyway would be asserting access on a guess.
-    if (!claim) return null;
-
-    try {
-      const grant = await requestGrant(coordinate, claim);
-
-      // Closed while the grant was in flight, or another attach won the race.
-      if (!this.docs.has(documentId) || this.providers.has(documentId)) return null;
-
-      // Before the socket opens, never after: the moment it connects, whatever
-      // this document holds is pushed to the room as this machine's own work.
-      this.adoptSharedIdentity(documentId);
-
-      const provider = new RoomProvider(grant, entry.doc, entry.awareness, {
-        // Already read to build the claim, so publishing it costs nothing —
-        // and without it the collaborators panel cannot tell which live peer
-        // is which name on the repository.
-        login: claim.login,
-        renew: async () => {
-          const fresh = await buildClaim(forge, coordinate, { refresh: true });
-          return fresh ? requestGrant(coordinate, fresh) : null;
-        },
-        // Access can be lowered while the document is open, once verification
-        // catches up with the claim it was joined on. The editor has to hear
-        // about it, or somebody carries on typing into a document whose changes
-        // the server is already dropping.
-        onAccessChange: (access) => {
-          if (access === 'none') {
-            useRoomStore.getState().leave(documentId);
-            return;
-          }
-          useRoomStore.getState().setAccess(documentId, access);
-        },
-        onRole: (role) => this.handleRole(documentId, role),
-      });
-
-      this.providers.set(documentId, provider);
-
-      // Attribution is a fact about the session, so it is recorded as people
-      // arrive rather than read off at commit time — by which point, for the
-      // commit that matters most, they have all left.
-      provider.onPresence((peers) => this.recordContributors(documentId, peers));
-
-      useRoomStore.getState().join(documentId, {
-        roomId: grant.roomId,
-        access: grant.access,
-        verification: grant.verification,
-      });
-      return provider;
-    } catch (e) {
-      console.error('[registry] Could not join the room for this document:', e);
-      return null;
-    }
-  }
-
-  /**
-   * Rewrites a document's text under an identity every machine computes alike.
-   *
-   * The problem this solves is easy to miss and impossible to undo. A CRDT does
-   * not recognise text by reading it: every character is an item labelled with
-   * *who* authored it. Two people who each opened the same file locally hold
-   * the same words under two different sets of labels, so when both join a
-   * room, the room keeps both — the document arrives doubled, and no
-   * merge afterwards can tell which half to drop.
-   *
-   * So before connecting, the shared text is re-authored from the committed
-   * revision using a fixed author id, which every machine produces byte for
-   * byte identically. Whatever this machine had beyond the commit is then
-   * layered back on as an ordinary edit, by its real author, as a minimal diff.
-   *
-   * The cost, stated plainly: comment and suggestion anchors are stored as
-   * positions relative to the *old* items, and those items no longer exist, so
-   * anchors placed before a document first joined a room do not survive the
-   * transition. That is the price of the text acquiring an identity other
-   * people can share, and it is paid once per document.
-   */
-  private adoptSharedIdentity(documentId: string): void {
-    const entry = this.docs.get(documentId);
-    const git = this.gitDocs.get(documentId);
-    if (!entry || !git) return;
-
-    const text = entry.doc.getText('markdown');
-    const working = text.toString();
-    const committed = git.base.text;
-
-    // Already nothing but the deterministic seed — a document opened fresh in
-    // this session, with no local history to replace.
-    if (working === committed && seedIfEmpty(entry.doc, committed)) return;
-
-    entry.doc.transact(() => {
-      if (text.length > 0) text.delete(0, text.length);
-      Y.applyUpdate(entry.doc, deterministicSeed(committed), ROOM_SEED_ORIGIN);
-    }, ROOM_SEED_ORIGIN);
-
-    if (working !== committed) {
-      // Applied as a diff rather than a rewrite, so this machine's unpushed
-      // work arrives in the room as the handful of edits it actually is.
-      reconcileIntoDocument(text, committed, working);
-    }
   }
 
   /**
@@ -657,94 +498,8 @@ export class DocumentRegistry {
    * person. Who contributed is a fact about the session, not about the instant
    * the commit happens to fire, so it is recorded as people arrive.
    */
-  private coAuthorsFor(documentId: string): Array<{ name: string; email: string }> {
-    return [...(this.contributors.get(documentId)?.values() ?? [])];
-  }
-
-  /**
-   * Acts on the server's statement of who is responsible for this room.
-   *
-   * Two of the three things it carries are acted on immediately. Inheriting a
-   * pending flush means somebody left without committing, and the work is
-   * sitting in the room right now — waiting until this peer also leaves would
-   * be waiting for the same failure to happen again. And the contributors are
-   * merged in because a peer who joins *after* everyone else has left has no
-   * local record of them at all; the server's list is the only source.
-   */
-  private handleRole(documentId: string, role: RoomRole): void {
-    if (role.contributors?.length) {
-      // Keyed by address rather than by uid: these come from the server's own
-      // record and carry no client id, and the address is what makes two
-      // sightings of one person one contributor.
-      this.recordContributors(
-        documentId,
-        role.contributors.map((person) => ({
-          uid: `forge:${person.email.toLowerCase()}`,
-          displayName: person.name,
-          email: person.email,
-        })),
-      );
-    }
-
-    useRoomStore.getState().setFlushState(documentId, {
-      isFlusher: role.flusher,
-      noWriter: role.noWriter === true,
-    });
-
-    if (role.flusher && role.pending) {
-      void this.flushInherited(documentId);
-    }
-  }
-
-  /**
-   * Commits a room somebody else left without committing.
-   *
-   * Subject to the same policy as any other automatic commit — a person who
-   * turned automatic commits off does not want one because a co-author closed
-   * their laptop — and reported back either way, so the room stops offering the
-   * job to everyone who joins.
-   */
-  private async flushInherited(documentId: string): Promise<void> {
-    const git = this.gitDocs.get(documentId);
-    const entry = this.docs.get(documentId);
-    if (!git || !entry || this.committing.has(documentId)) return;
-
-    const work = this.commitIfPolicyAllows({
-      git,
-      doc: entry.doc,
-      reason: 'empty',
-      // Nobody else is going to do it: that is what inheriting means.
-      peersRemaining: 0,
-      idleMs: Date.now() - (this.lastChangeAt.get(documentId) ?? 0),
-      coAuthors: this.coAuthorsFor(documentId),
-      extraChanges: this.assetGatherer(documentId, git),
-      onFlushed: () => this.providers.get(documentId)?.reportFlushed(),
-    });
-
-    this.committing.set(documentId, work.catch(() => undefined));
-    try {
-      await work;
-    } finally {
-      this.committing.delete(documentId);
-    }
-  }
-
-  /** Notes a peer as a contributor to this session. Idempotent per person. */
-  private recordContributors(
-    documentId: string,
-    peers: Array<Pick<PresenceData, 'uid' | 'displayName' | 'email'>>,
-  ): void {
-    let seen = this.contributors.get(documentId);
-    for (const peer of peers) {
-      // No address means no trailer. Git needs one, and inventing it would
-      // attribute the work to somebody who does not exist.
-      if (!peer.email) continue;
-      if (!seen) {
-        seen = new Map();
-        this.contributors.set(documentId, seen);
-      }
-      seen.set(peer.uid, { name: peer.displayName || peer.email, email: peer.email });
-    }
+  private coAuthorsFor(_documentId: string): Array<{ name: string; email: string }> {
+    return [];
   }
 
   /**
@@ -788,11 +543,11 @@ export class DocumentRegistry {
       doc,
       reason,
       // Still open, so the room keeps whoever is sitting here writing.
-      peersRemaining: (this.providers.get(documentId)?.peers().length ?? 0) + 1,
+      peersRemaining: 1,
       idleMs: Date.now() - (this.lastChangeAt.get(documentId) ?? 0),
-      coAuthors: this.coAuthorsFor(documentId),
+      coAuthors: [],
       extraChanges: this.assetGatherer(documentId, git),
-      onFlushed: () => this.providers.get(documentId)?.reportFlushed(),
+      onFlushed: () => {},
     });
   }
 

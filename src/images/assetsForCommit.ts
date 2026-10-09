@@ -23,7 +23,7 @@
 import { absolutePathFor, extractImageRefs, digestFromRef } from './assetResolver';
 import { DRAWINGS_DIR } from '../excalidraw/drawingFile';
 import { cachedAssetPath } from './assetCache';
-import { fetchAsset } from './cloud/assetClient';
+import { fetchAsset } from './assetClient';
 import type { ForgePort } from '../forge/ports';
 import type { FileChange } from '../forge/types';
 

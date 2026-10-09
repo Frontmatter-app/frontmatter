@@ -63,7 +63,6 @@ export const MENU_COMMANDS: Record<string, () => void> = {
   'menu-next-section': () => broadcast('move-section', 1),
 
   // -- Window & Help ------------------------------------------------------
-  'menu-switch-account': () => useSettingsStore.getState().openSettings('teamSync'),
   'menu-activity-monitor': () => broadcast('open-activity-monitor'),
   'menu-keyboard-shortcuts': () => broadcast('open-keyboard-shortcuts'),
   'menu-check-updates': () => useSettingsStore.getState().openSettings('updates'),
