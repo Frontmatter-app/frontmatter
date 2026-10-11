@@ -38,8 +38,19 @@ export async function unstageFiles(path: string, files: string[]): Promise<void>
   await invoke('git_unstage', { path, files });
 }
 
-export async function commitChanges(path: string, message: string): Promise<string> {
-  return invoke('git_commit', { path, message });
+/** Commits the index, or only `files` when given (repository-relative or absolute). */
+export async function commitChanges(path: string, message: string, files?: string[]): Promise<string> {
+  return invoke('git_commit', { path, message, files: files ?? null });
+}
+
+/** HEAD's commit hash, or '' before the first commit. */
+export async function getHeadHash(path: string): Promise<string> {
+  return invoke('git_head', { path });
+}
+
+/** Hashes of commits no remote has yet. */
+export async function getUnpushed(path: string): Promise<string[]> {
+  return invoke('git_unpushed', { path });
 }
 
 /**
@@ -86,8 +97,17 @@ export async function pullChanges(
   });
 }
 
-export async function getGitLog(path: string, filePath?: string): Promise<GitCommit[]> {
-  return invoke('git_log', { path, filePath });
+export async function getGitLog(
+  path: string,
+  filePath?: string,
+  page: { limit?: number; skip?: number } = {},
+): Promise<GitCommit[]> {
+  return invoke('git_log', {
+    path,
+    filePath: filePath ?? null,
+    limit: page.limit ?? null,
+    skip: page.skip ?? null,
+  });
 }
 
 export async function getGitBranches(path: string): Promise<GitBranch[]> {
@@ -176,3 +196,29 @@ export interface CloneResult {
 export async function cloneRepository(url: string, destination: string): Promise<CloneResult> {
   return invoke('git_clone', { url, destination });
 }
+
+export async function gitDiff(path: string, filePath: string, staged = false): Promise<string> {
+  return invoke('git_diff', { path, filePath: toRepoRelativePath(path, filePath), staged });
+}
+
+export async function discardChanges(path: string, files: string[]): Promise<void> {
+  const relFiles = files.map(f => toRepoRelativePath(path, f));
+  await invoke('git_discard', { path, files: relFiles });
+}
+
+export async function undoLastCommit(path: string): Promise<void> {
+  await invoke('git_undo_commit', { path });
+}
+
+export async function fetchChanges(path: string): Promise<void> {
+  await invoke('git_fetch', { path, token: await forgeToken() });
+}
+
+export async function createGitCheckpoint(path: string, filePath: string, label?: string): Promise<GitCommit> {
+  return invoke('git_create_checkpoint', { path, filePath: toRepoRelativePath(path, filePath), label });
+}
+
+export async function getGitCheckpoints(path: string, filePath?: string): Promise<GitCommit[]> {
+  return invoke('git_checkpoint_log', { path, filePath: filePath ? toRepoRelativePath(path, filePath) : null });
+}
+

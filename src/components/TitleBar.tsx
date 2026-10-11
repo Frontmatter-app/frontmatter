@@ -3,6 +3,8 @@ import { useSettingsStore } from '../settings/settingsStore';
 import { useWorkspace } from '../workspace/WorkspaceProvider';
 import { registry } from '../yjs/DocumentRegistry';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
+import { ActivityMonitorModal } from './ActivityMonitorModal';
+import { DsMenu, DsMenuItem, DsMenuSeparator, DsMenuLabel } from '../design/components';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Effect, EffectState } from '@tauri-apps/api/window';
@@ -27,8 +29,10 @@ const isMac =
 
 function UserAvatarMenu() {
   const { openSettings } = useSettingsStore();
+  const { openDocument } = useWorkspace();
   const [isOpen, setIsOpen] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showActivityMonitor, setShowActivityMonitor] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -40,6 +44,18 @@ function UserAvatarMenu() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  // Close menu on Escape
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen]);
 
   // Global shortcut: Cmd/Ctrl+Shift+K to open shortcuts modal
   useEffect(() => {
@@ -60,6 +76,12 @@ function UserAvatarMenu() {
     return () => window.removeEventListener('open-keyboard-shortcuts', handler);
   }, []);
 
+  useEffect(() => {
+    const handler = () => setShowActivityMonitor(true);
+    window.addEventListener('open-activity-monitor', handler);
+    return () => window.removeEventListener('open-activity-monitor', handler);
+  }, []);
+
   const handlePreferences = useCallback(() => {
     setIsOpen(false);
     openSettings('general');
@@ -67,7 +89,7 @@ function UserAvatarMenu() {
 
   const handleActivityMonitor = useCallback(() => {
     setIsOpen(false);
-    window.dispatchEvent(new CustomEvent('open-activity-monitor'));
+    setShowActivityMonitor(true);
   }, []);
 
   const handleKeyboardShortcuts = useCallback(() => {
@@ -75,58 +97,58 @@ function UserAvatarMenu() {
     setShowShortcuts(true);
   }, []);
 
+  const handleCheckUpdates = useCallback(() => {
+    setIsOpen(false);
+    openSettings('updates');
+  }, [openSettings]);
+
   return (
     <>
       <div className="relative" ref={menuRef}>
         <button
+          type="button"
           onClick={() => setIsOpen((v) => !v)}
-          className="w-7 h-7 rounded-full border hover:border-black/20 bg-black/5 hover:bg-black/10 flex items-center justify-center shadow-sm transition-all active:scale-90 duration-150 cursor-pointer overflow-hidden flex-shrink-0"
-          style={{ borderColor: 'rgba(0,0,0,0.10)' }}
+          className={cn(
+            "w-7 h-7 rounded-[var(--ds-radius-md)] flex items-center justify-center transition-all cursor-pointer overflow-hidden flex-shrink-0",
+            isOpen
+              ? "bg-[var(--ds-tint-strong)] text-[var(--ds-primary)]"
+              : "text-[var(--ds-fg-secondary)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-tint)]"
+          )}
+          style={{
+            boxShadow: isOpen ? 'var(--ds-ring)' : 'none',
+          }}
           aria-label="Settings menu"
           aria-expanded={isOpen}
+          aria-haspopup="menu"
         >
-          <div className="w-full h-full flex items-center justify-center text-[var(--editor-text-color)] opacity-70 hover:opacity-100 select-none">
-            <Settings className="w-3.5 h-3.5" />
-          </div>
+          <Settings className="w-3.5 h-3.5" />
         </button>
 
         {isOpen && (
           <div
-            className="absolute right-0 mt-2 w-52 rounded-xl border border-black/10 bg-white dark:bg-zinc-900 shadow-xl z-50 text-sm animate-in fade-in zoom-in-95 duration-100"
+            className="absolute right-0 mt-2 z-50 animate-in fade-in zoom-in-95 duration-100"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-1">
-              <button
-                onClick={handlePreferences}
-                className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 text-gray-700 dark:text-gray-200 text-xs flex items-center gap-2 transition cursor-pointer"
-              >
-                <Settings className="w-3.5 h-3.5" /> Preferences
-              </button>
-              <button
-                onClick={handleActivityMonitor}
-                className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 text-gray-700 dark:text-gray-200 text-xs flex items-center gap-2 transition cursor-pointer"
-              >
-                <Activity className="w-3.5 h-3.5 text-emerald-500" /> Activity Monitor
-              </button>
-              <button
-                onClick={handleKeyboardShortcuts}
-                className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 text-gray-700 dark:text-gray-200 text-xs flex items-center justify-between gap-2 transition cursor-pointer"
-              >
-                <span className="flex items-center gap-2">
-                  <Keyboard className="w-3.5 h-3.5" /> Keyboard Shortcuts
-                </span>
-                <span className="flex items-center gap-0.5 opacity-50">
-                  <kbd className="text-[9px] font-semibold px-1 py-0.5 rounded border border-current leading-none">⌘</kbd>
-                  <kbd className="text-[9px] font-semibold px-1 py-0.5 rounded border border-current leading-none">⇧</kbd>
-                  <kbd className="text-[9px] font-semibold px-1 py-0.5 rounded border border-current leading-none">K</kbd>
-                </span>
-              </button>
-              <button
-                className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 text-gray-700 dark:text-gray-200 text-xs flex items-center gap-2 transition cursor-pointer"
-              >
-                <CheckCircle className="w-3.5 h-3.5" /> Check for Updates
-              </button>
-            </div>
+            <DsMenu className="min-w-[210px] shadow-lg">
+              <DsMenuLabel>Frontmatter</DsMenuLabel>
+              <DsMenuItem onClick={handlePreferences} shortcut={isMac ? '⌘,' : 'Ctrl+,'}>
+                <Settings className="w-3.5 h-3.5 flex-shrink-0 opacity-70" />
+                <span>Preferences</span>
+              </DsMenuItem>
+              <DsMenuItem onClick={handleActivityMonitor}>
+                <Activity className="w-3.5 h-3.5 flex-shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span>Activity Monitor</span>
+              </DsMenuItem>
+              <DsMenuItem onClick={handleKeyboardShortcuts} shortcut={isMac ? '⌘⇧K' : 'Ctrl+Shift+K'}>
+                <Keyboard className="w-3.5 h-3.5 flex-shrink-0 opacity-70" />
+                <span>Keyboard Shortcuts</span>
+              </DsMenuItem>
+              <DsMenuSeparator />
+              <DsMenuItem onClick={handleCheckUpdates}>
+                <CheckCircle className="w-3.5 h-3.5 flex-shrink-0 opacity-70" />
+                <span>Check for Updates</span>
+              </DsMenuItem>
+            </DsMenu>
           </div>
         )}
       </div>
@@ -134,6 +156,15 @@ function UserAvatarMenu() {
       <KeyboardShortcutsModal
         isOpen={showShortcuts}
         onClose={() => setShowShortcuts(false)}
+      />
+
+      <ActivityMonitorModal
+        isOpen={showActivityMonitor}
+        onClose={() => setShowActivityMonitor(false)}
+        onOpenDocument={(id) => {
+          openDocument(id);
+          setShowActivityMonitor(false);
+        }}
       />
     </>
   );

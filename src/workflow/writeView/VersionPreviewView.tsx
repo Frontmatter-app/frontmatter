@@ -15,6 +15,7 @@ import { diff_match_patch } from 'diff-match-patch';
 import { SnapshotMeta } from '../../types';
 import { showFileAtCommit } from '../../git/gitCommands';
 import { showConfirmDialog } from '../../lib/tauriDialog';
+import { checkpointBeforeRestore, replaceTextMinimally } from '../../yjs/restoreText';
 import { X } from 'lucide-react';
 
 const dmp = new diff_match_patch();
@@ -216,8 +217,13 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
           const gitText = await showFileAtCommit(workspacePath, versionId, filePath);
           pText = gitText;
           if (active) {
-            setVersionLabel(`Commit: ${versionId.substring(0, 7)}`);
-            setVersionTime('Git Commit');
+            if (versionId === 'HEAD') {
+              setVersionLabel('Uncommitted changes');
+              setVersionTime('vs latest commit (HEAD)');
+            } else {
+              setVersionLabel(`Commit: ${versionId.substring(0, 7)}`);
+              setVersionTime('Git Commit');
+            }
             setVersionWordCount(gitText.trim() ? gitText.trim().split(/\s+/).length : 0);
           }
         }
@@ -402,12 +408,11 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
     : null;
 
   const handleFullRestore = async () => {
-    const confirmed = await showConfirmDialog('Restore Version', 'Replace current document with this full version?');
+    const confirmed = await showConfirmDialog('Restore Version', 'Replace current document with this full version? Your current version is saved as a checkpoint first.');
     if (!confirmed) return;
+    if (!(await checkpointBeforeRestore(ydoc, documentId, 'Before restoring a previous version'))) return;
     ydoc.transact(() => {
-      const ytext = ydoc.getText('markdown');
-      ytext.delete(0, ytext.length);
-      ytext.insert(0, pastText);
+      replaceTextMinimally(ydoc.getText('markdown'), pastText);
     });
     onExit();
   };

@@ -2,7 +2,7 @@
 // Produced by scripts/generate-ipc.mjs from the #[tauri::command] definitions
 // in src-tauri/src. Run `npm run ipc:gen` after changing a command.
 //
-// 120 commands registered in main.rs.
+// 128 commands registered in main.rs.
 //
 // `unknown` means the Rust type is not a serialisable struct this generator
 // could resolve; narrow it with a cast at the call site.
@@ -380,10 +380,12 @@ export interface IpcArgsMap {
   'git_status': { path: string };
   'git_add': { path: string; files: string[] };
   'git_unstage': { path: string; files: string[] };
-  'git_commit': { path: string; message: string };
+  'git_commit': { path: string; message: string; files?: string[] | null };
+  'git_head': { path: string };
+  'git_unpushed': { path: string };
   'git_push': { path: string; remote?: string | null; branch?: string | null; token?: string | null };
   'git_pull': { path: string; remote?: string | null; branch?: string | null; token?: string | null };
-  'git_log': { path: string; filePath?: string | null };
+  'git_log': { path: string; filePath?: string | null; limit?: number | null; skip?: number | null };
   'git_branches': { path: string };
   'git_current_branch': { path: string };
   'git_checkout': { path: string; branch: string };
@@ -397,6 +399,12 @@ export interface IpcArgsMap {
   'git_add_remote': { path: string; name: string; url: string };
   'git_get_remote_url': { path: string };
   'git_repo_root': { path: string };
+  'git_diff': { path: string; filePath: string; staged?: boolean | null };
+  'git_discard': { path: string; files: string[] };
+  'git_undo_commit': { path: string };
+  'git_fetch': { path: string; token?: string | null };
+  'git_create_checkpoint': { path: string; filePath: string; label?: string | null };
+  'git_checkpoint_log': { path: string; filePath?: string | null };
   'git_clone': { url: string; destination: string; token?: string | null };
   'save_as_document': { id: string };
   'get_auto_save': Record<string, never>;
@@ -505,6 +513,8 @@ export interface IpcResultMap {
   'git_add': null;
   'git_unstage': null;
   'git_commit': string;
+  'git_head': string;
+  'git_unpushed': string[];
   'git_push': null;
   'git_pull': null;
   'git_log': GitCommit[];
@@ -521,6 +531,12 @@ export interface IpcResultMap {
   'git_add_remote': null;
   'git_get_remote_url': string;
   'git_repo_root': string;
+  'git_diff': string;
+  'git_discard': null;
+  'git_undo_commit': null;
+  'git_fetch': null;
+  'git_create_checkpoint': GitCommit;
+  'git_checkpoint_log': GitCommit[];
   'git_clone': CloneResult;
   'save_as_document': SaveAsResult | null;
   'get_auto_save': boolean;
@@ -633,6 +649,8 @@ export const IPC_COMMANDS = [
   'git_add',
   'git_unstage',
   'git_commit',
+  'git_head',
+  'git_unpushed',
   'git_push',
   'git_pull',
   'git_log',
@@ -649,6 +667,12 @@ export const IPC_COMMANDS = [
   'git_add_remote',
   'git_get_remote_url',
   'git_repo_root',
+  'git_diff',
+  'git_discard',
+  'git_undo_commit',
+  'git_fetch',
+  'git_create_checkpoint',
+  'git_checkpoint_log',
   'git_clone',
   'save_as_document',
   'get_auto_save',

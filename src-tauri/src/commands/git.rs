@@ -322,11 +322,61 @@ pub async fn git_unstage(path: String, files: Vec<String>) -> Result<(), String>
     Ok(())
 }
 
+/// Commits the index, or — when `files` is given — only those paths.
+///
+/// The per-document "commit this file" action in the history panel needs the
+/// second form: without the pathspec, whatever else happened to be staged in
+/// the workspace rode along in a commit titled for one document.
 #[tauri::command]
-pub async fn git_commit(path: String, message: String) -> Result<String, String> {
+pub async fn git_commit(
+    path: String,
+    message: String,
+    files: Option<Vec<String>>,
+) -> Result<String, String> {
     let root = repo_root(&path).await?;
-    let output = git(args!["commit", "-m", message], root).await?;
+    let mut command = args!["commit", "-m", message];
+    if let Some(files) = files.filter(|f| !f.is_empty()) {
+        command.push("--".to_string());
+        command.extend(files);
+    }
+    let output = git(command, root).await?;
     Ok(output.lines().last().unwrap_or("").to_string())
+}
+
+/// The commit HEAD points at, or an empty string before the first commit.
+///
+/// Cheap enough to read on every status refresh, which is the point: history
+/// only needs refetching when this value changes, not whenever a file is saved
+/// or staged.
+#[tauri::command]
+pub async fn git_head(path: String) -> Result<String, String> {
+    let root = repo_root(&path).await?;
+    Ok(git(args!["rev-parse", "--verify", "-q", "HEAD"], root)
+        .await
+        .map(|out| out.trim().to_string())
+        .unwrap_or_default())
+}
+
+/// Hashes of commits reachable from HEAD that no remote-tracking branch has.
+///
+/// Compared against all remotes rather than the upstream, so a freshly created
+/// branch with no upstream still reports what has not been published. With no
+/// remote at all the answer is empty — labelling every commit "unpushed" in a
+/// purely local repository would be noise.
+#[tauri::command]
+pub async fn git_unpushed(path: String) -> Result<Vec<String>, String> {
+    let root = repo_root(&path).await?;
+    let remotes = git(args!["remote"], root.clone()).await.unwrap_or_default();
+    if remotes.trim().is_empty() {
+        return Ok(vec![]);
+    }
+    let out = git(
+        args!["rev-list", "--max-count=500", "HEAD", "--not", "--remotes"],
+        root,
+    )
+    .await
+    .unwrap_or_default();
+    Ok(out.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
 }
 
 /// Pushes, optionally to a named remote and branch.
@@ -372,36 +422,69 @@ pub async fn git_pull(
     Ok(())
 }
 
+/// Parses `git log -z --format=%H%x1f%h%x1f%s%x1f%an%x1f%aI` output.
+///
+/// Records end in NUL and fields are split on the ASCII unit separator, so a
+/// subject or author name containing `|` — which the previous format could not
+/// tell from a field boundary — survives intact.
+fn parse_log(raw: &str) -> Vec<GitCommit> {
+    raw.split('\0')
+        .filter_map(|record| {
+            let record = record.trim_start_matches('\n');
+            if record.is_empty() {
+                return None;
+            }
+            let mut parts = record.splitn(5, '\u{1f}');
+            Some(GitCommit {
+                hash: parts.next()?.to_string(),
+                short_hash: parts.next()?.to_string(),
+                message: parts.next()?.to_string(),
+                author: parts.next()?.to_string(),
+                date: parts.next()?.to_string(),
+            })
+        })
+        .collect()
+}
+
+/// A repository with no commits yet has no history; that is not a failure.
+fn is_empty_history_error(message: &str) -> bool {
+    message.contains("does not have any commits yet")
+        || message.contains("unknown revision")
+        || message.contains("bad default revision")
+}
+
+/// Commit history, optionally for one file and optionally one page of it.
+///
+/// `--follow` is applied to a single file so a renamed document keeps the
+/// history it had under its old name. Dates are strict ISO 8601 (`%aI`): the
+/// old `%ai` form (`2024-01-01 10:00:00 +0100`) is not something WebKit's
+/// `Date` parses, which is what this app's webview runs on macOS.
 #[tauri::command]
-pub async fn git_log(path: String, file_path: Option<String>) -> Result<Vec<GitCommit>, String> {
+pub async fn git_log(
+    path: String,
+    file_path: Option<String>,
+    limit: Option<u32>,
+    skip: Option<u32>,
+) -> Result<Vec<GitCommit>, String> {
     let root = repo_root(&path).await?;
-    let mut command = args!["log", "--format=%H|%h|%s|%an|%ai", "--date=short"];
+    let mut command = args!["log", "-z", "--format=%H%x1f%h%x1f%s%x1f%an%x1f%aI"];
+    if let Some(n) = limit {
+        command.push(format!("--max-count={n}"));
+    }
+    if let Some(n) = skip.filter(|n| *n > 0) {
+        command.push(format!("--skip={n}"));
+    }
     if let Some(file) = file_path {
+        command.push("--follow".to_string());
         command.push("--".to_string());
         command.push(file);
     }
 
-    let raw = match git(command, root).await {
-        Ok(out) => out,
-        Err(_) => return Ok(vec![]),
-    };
-
-    let mut commits = Vec::new();
-    for line in raw.lines() {
-        // The subject can contain the separator, so bound the split and keep
-        // the remainder intact.
-        let parts: Vec<&str> = line.splitn(5, '|').collect();
-        if parts.len() >= 5 {
-            commits.push(GitCommit {
-                hash: parts[0].to_string(),
-                short_hash: parts[1].to_string(),
-                message: parts[2].to_string(),
-                author: parts[3].to_string(),
-                date: parts[4].to_string(),
-            });
-        }
+    match git(command, root).await {
+        Ok(out) => Ok(parse_log(&out)),
+        Err(e) if is_empty_history_error(&e) => Ok(vec![]),
+        Err(e) => Err(e),
     }
-    Ok(commits)
 }
 
 #[tauri::command]
@@ -527,9 +610,194 @@ pub async fn git_get_remote_url(path: String) -> Result<String, String> {
         .to_string())
 }
 
+#[tauri::command]
+pub async fn git_diff(
+    path: String,
+    file_path: String,
+    staged: Option<bool>,
+) -> Result<String, String> {
+    let root = repo_root(&path).await?;
+    let mut command = args!["diff"];
+    if staged.unwrap_or(false) {
+        command.push("--cached".to_string());
+    }
+    command.push("--".to_string());
+    command.push(file_path);
+    git(command, root).await
+}
+
+#[tauri::command]
+pub async fn git_discard(path: String, files: Vec<String>) -> Result<(), String> {
+    let root = repo_root(&path).await?;
+    if files.is_empty() {
+        let _ = git(args!["restore", "--worktree", "."], root.clone()).await;
+        let _ = git(args!["clean", "-fd"], root).await;
+    } else {
+        let mut restore_cmd = args!["restore", "--worktree", "--"];
+        restore_cmd.extend(files.clone());
+        let _ = git(restore_cmd, root.clone()).await;
+
+        let mut clean_cmd = args!["clean", "-fd", "--"];
+        clean_cmd.extend(files);
+        let _ = git(clean_cmd, root).await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn git_undo_commit(path: String) -> Result<(), String> {
+    let root = repo_root(&path).await?;
+    git(args!["reset", "--soft", "HEAD~1"], root).await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn git_fetch(path: String, token: Option<String>) -> Result<(), String> {
+    let root = repo_root(&path).await?;
+    git_auth(args!["fetch", "--all"], root, token).await?;
+    Ok(())
+}
+
+fn to_repo_rel(root: &str, file_path: &str) -> String {
+    let root_path = Path::new(root);
+    let file = Path::new(file_path);
+    if let Ok(rel) = file.strip_prefix(root_path) {
+        rel.to_string_lossy().to_string()
+    } else {
+        file_path.trim_start_matches('/').to_string()
+    }
+}
+
+/// Creates a lightweight checkpoint commit on the private `refs/frontmatter/checkpoints` ref.
+/// This stores version history in git's object database without touching HEAD or the user's branch.
+#[tauri::command]
+pub async fn git_create_checkpoint(
+    path: String,
+    file_path: String,
+    label: Option<String>,
+) -> Result<GitCommit, String> {
+    let root = repo_root(&path).await?;
+    let repo_rel = to_repo_rel(&root, &file_path);
+    let tmp_index = format!("{}/.git/fm_cp_index_{}", root, uuid::Uuid::new_v4());
+
+    // 1. Add file to temporary index
+    let mut add_cmd = Command::new("git");
+    add_cmd
+        .args(&["add", "-f", "--", &repo_rel])
+        .current_dir(&root)
+        .env("GIT_INDEX_FILE", &tmp_index)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_OPTIONAL_LOCKS", "0");
+    let out = tokio::task::spawn_blocking(move || add_cmd.output())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        let _ = std::fs::remove_file(&tmp_index);
+        return Err(String::from_utf8_lossy(&out.stderr).to_string());
+    }
+
+    // 2. Write tree from temporary index
+    let mut tree_cmd = Command::new("git");
+    tree_cmd
+        .args(&["write-tree"])
+        .current_dir(&root)
+        .env("GIT_INDEX_FILE", &tmp_index)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_OPTIONAL_LOCKS", "0");
+    let tree_out = tokio::task::spawn_blocking(move || tree_cmd.output())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&tmp_index);
+    if !tree_out.status.success() {
+        return Err(String::from_utf8_lossy(&tree_out.stderr).to_string());
+    }
+    let tree_sha = String::from_utf8_lossy(&tree_out.stdout).trim().to_string();
+
+    // 3. Parent ref
+    let ref_name = "refs/frontmatter/checkpoints";
+    let parent = git(args!["rev-parse", "-q", "--verify", ref_name], root.clone())
+        .await
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    // 4. Create commit
+    let msg = label.unwrap_or_else(|| "Checkpoint".to_string());
+    let mut commit_args = args!["commit-tree", tree_sha];
+    if let Some(p) = parent {
+        commit_args.push("-p".to_string());
+        commit_args.push(p);
+    }
+    commit_args.push("-m".to_string());
+    commit_args.push(msg);
+    let commit_sha = git(commit_args, root.clone()).await?.trim().to_string();
+
+    // 5. Update ref
+    git(args!["update-ref", ref_name, &commit_sha], root.clone()).await?;
+
+    // 6. Return parsed commit
+    let log_raw = git(
+        args!["log", "-1", "-z", "--format=%H%x1f%h%x1f%s%x1f%an%x1f%aI", &commit_sha],
+        root,
+    )
+    .await?;
+    let commits = parse_log(&log_raw);
+    commits
+        .into_iter()
+        .next()
+        .ok_or_else(|| "Failed to parse created checkpoint".to_string())
+}
+
+#[tauri::command]
+pub async fn git_checkpoint_log(
+    path: String,
+    file_path: Option<String>,
+) -> Result<Vec<GitCommit>, String> {
+    let root = repo_root(&path).await?;
+    let ref_name = "refs/frontmatter/checkpoints";
+    if git(args!["rev-parse", "-q", "--verify", ref_name], root.clone()).await.is_err() {
+        return Ok(vec![]);
+    }
+    let mut command = args!["log", "-z", "--format=%H%x1f%h%x1f%s%x1f%an%x1f%aI", ref_name];
+    if let Some(file) = file_path {
+        command.push("--follow".to_string());
+        command.push("--".to_string());
+        command.push(file);
+    }
+    match git(command, root).await {
+        Ok(out) => Ok(parse_log(&out)),
+        Err(e) if is_empty_history_error(&e) => Ok(vec![]),
+        Err(e) => Err(e),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_log_records_with_separators_in_the_subject() {
+        let raw = "aaa\u{1f}aa\u{1f}fix a|b\u{1f}Ada\u{1f}2024-01-02T03:04:05+01:00\0\
+                   bbb\u{1f}bb\u{1f}second\u{1f}Bob\u{1f}2024-01-01T00:00:00+00:00\0";
+        let commits = parse_log(raw);
+        assert_eq!(commits.len(), 2);
+        assert_eq!(commits[0].message, "fix a|b");
+        assert_eq!(commits[0].date, "2024-01-02T03:04:05+01:00");
+        assert_eq!(commits[1].short_hash, "bb");
+    }
+
+    #[test]
+    fn empty_log_output_parses_to_no_commits() {
+        assert!(parse_log("").is_empty());
+    }
+
+    #[test]
+    fn recognises_the_empty_repository_errors() {
+        assert!(is_empty_history_error("fatal: your current branch 'main' does not have any commits yet"));
+        assert!(!is_empty_history_error("fatal: not a git repository"));
+    }
 
     #[test]
     fn parses_branch_and_tracking_counts() {

@@ -7,7 +7,7 @@ import { useOutline } from "../hooks/useOutline";
 import { SuggestionCard, ReviseView } from "./rightSidebar/ReviseView";
 import { useSidebarContext } from "./SidebarContext";
 import { guardRepoAuth, guardRepoPermission } from "../permissions/permissionGuards";
-import { showAlertDialog, showPromptDialog } from "../lib/tauriDialog";
+import { showAlertDialog, showConfirmDialog, showPromptDialog } from "../lib/tauriDialog";
 import { StageSwitcher } from "./rightSidebar/StageSwitcher";
 import { HistoryPanel } from "./rightSidebar/HistoryPanel";
 import { SectionNotes } from "./rightSidebar/SectionNotes";
@@ -17,6 +17,9 @@ import { useFocusSession } from "./rightSidebar/useFocusSession";
 import { useSnapshotHistory } from "./rightSidebar/useSnapshotHistory";
 import { useReviewState } from "./rightSidebar/useReviewState";
 import { useGitHistory } from "../git/useGitHistory";
+import { commitFile, createCheckpoint, sync as gitSync } from "../git/gitController";
+import { useGitStore } from "../git/gitStore";
+import { checkpointBeforeRestore, replaceTextMinimally } from "../yjs/restoreText";
 
 export function RightSidebar({ className, style }: { className?: string; style?: React.CSSProperties }) {
   const { currentDocumentId, activeHeading, activeVersionId, setActiveVersionId, documents, workspacePath } = useWorkspace();
@@ -28,25 +31,57 @@ export function RightSidebar({ className, style }: { className?: string; style?:
   const { snapshots, fetchSnapshots, createSnapshot, handleRestoreSnap, handleDeleteSnap, handleClearHistory } = useSnapshotHistory({ currentDocumentId, activeVersionId, setActiveVersionId, ydoc, currentUserName });
   const currentDoc = documents.find(d => d.id === currentDocumentId);
   const currentDocPath = currentDoc?.file_path || null;
-  const { commits: gitCommits, restoreFromCommit } = useGitHistory(workspacePath, currentDocPath);
+  const git = useGitHistory(workspacePath, currentDocPath);
+  const { restoreFromCommit } = git;
+  const gitStore = useGitStore();
+  const isSyncing = gitStore.isPulling || gitStore.isPushing || gitStore.isFetching;
   const { annotations, suggestions, reviewFilter, setReviewFilter, cardRefs, lintIssues, readabilityStats, grammarError, activeAnnotationId, activeSuggestionId, activeLintIssueId, handleCardClick, handleJumpToIssue, handleApplyFix, handleAcceptSuggestion, handleRejectSuggestion, onAddSuggestionReply, onAddAnnotationReply, onResolveAnnotation } = useReviewState({ ydoc, stage, currentDocumentId, currentUserName, docText, lintIgnoreState, updateLintIgnoreState });
 
-  useEffect(() => { if (currentDocumentId) fetchSnapshots(); }, [currentDocumentId]);
+  const isGitRepo = gitStore.repoStatus === 'repo' && !!currentDocPath;
+
+  useEffect(() => {
+    if (currentDocumentId && !isGitRepo) fetchSnapshots();
+  }, [currentDocumentId, isGitRepo]);
 
   const canWrite = isAdmin || (!isRepoContext || perms.canWriteFile());
 
   const handleRestoreFromGit = useCallback(async (commitHash: string) => {
     if (!(await guardRepoAuth(isRepoContext, user, 'restore from git history'))) return;
     if (!canWrite) { showAlertDialog('Permission Denied', 'You do not have permission to restore from git history.'); return; }
+    if (!ydoc || !currentDocumentId) return;
+
+    const confirmed = await showConfirmDialog(
+      'Restore from Commit',
+      'Replace this document with the version from that commit? Your current version is saved as a checkpoint first, so you can come back to it.',
+    );
+    if (!confirmed) return;
+
     const content = await restoreFromCommit(commitHash);
-    if (content !== null && ydoc) {
-      ydoc.transact(() => {
-        const ytext = ydoc.getText('markdown');
-        ytext.delete(0, ytext.length);
-        ytext.insert(0, content);
-      }, 'git-restore');
+    if (content === null) return;
+
+    // The safety net comes before the edit: a restore that cannot be undone is
+    // the thing this guards against.
+    const saved = await checkpointBeforeRestore(ydoc, currentDocumentId, `Before restoring ${commitHash.slice(0, 7)}`, currentUserName);
+    if (!saved) return;
+    await fetchSnapshots();
+
+    ydoc.transact(() => {
+      replaceTextMinimally(ydoc.getText('markdown'), content);
+    }, 'git-restore');
+  }, [ydoc, currentDocumentId, restoreFromCommit, isRepoContext, user, canWrite, currentUserName]);
+
+  const handleCommitFile = useCallback(async () => {
+    if (!currentDocPath) return;
+    if (!(await guardRepoAuth(isRepoContext, user, 'commit'))) return;
+    if (!canWrite || !(isAdmin || !isRepoContext || perms.gitCommit)) {
+      showAlertDialog('Permission Denied', 'You do not have permission to commit.');
+      return;
     }
-  }, [ydoc, restoreFromCommit, isRepoContext, user, canWrite]);
+    const title = currentDoc?.title || 'document';
+    const message = await showPromptDialog('Commit Document', 'Commit message:', `Update ${title}`);
+    if (message === null || !message.trim()) return;
+    await commitFile(currentDocPath, message);
+  }, [currentDocPath, currentDoc, isRepoContext, user, canWrite, isAdmin, perms]);
 
   const guardedCreateSnapshot = useCallback(async (label?: string) => {
     if (!(await guardRepoAuth(isRepoContext, user, 'create snapshots'))) return;
@@ -61,8 +96,12 @@ export function RightSidebar({ className, style }: { className?: string; style?:
       if (answer === null) return;
       name = answer.trim();
     }
-    await createSnapshot(name);
-  }, [createSnapshot, isRepoContext, user, canWrite]);
+    if (isGitRepo && currentDocPath) {
+      await createCheckpoint(currentDocPath, name || undefined);
+    } else {
+      await createSnapshot(name);
+    }
+  }, [createSnapshot, isRepoContext, user, canWrite, isGitRepo, currentDocPath]);
 
   const guardedRestoreSnap = useCallback(async (snapId: string) => {
     if (!canWrite) { showAlertDialog('Permission Denied', 'You do not have permission to restore snapshots.'); return; }
@@ -93,13 +132,27 @@ export function RightSidebar({ className, style }: { className?: string; style?:
 
         {(stage === "write" || stage === "revise") && (
           <HistoryPanel
-            stage={stage} activeVersionId={activeVersionId} snapshots={snapshots}
+            stage={stage} activeVersionId={activeVersionId}
+            snapshots={isGitRepo ? [] : snapshots}
+            isGitRepo={isGitRepo}
             onSetActiveVersion={setActiveVersionId}
             onRestore={guardedRestoreSnap} onDelete={guardedDeleteSnap}
             onClearHistory={guardedClearHistory}
             onCreateSnapshot={guardedCreateSnapshot}
-            gitCommits={gitCommits}
+            gitCommits={git.commits}
+            gitCheckpoints={git.checkpoints}
+            gitUncommitted={git.uncommitted}
+            gitUnpushed={git.unpushed}
+            gitAhead={git.ahead}
+            gitBehind={git.behind}
+            gitHasMore={git.hasMore}
+            gitLoading={git.loading}
+            gitError={git.error}
+            onLoadMoreGit={git.loadMore}
+            onCommitFile={currentDocPath ? handleCommitFile : undefined}
             onRestoreFromGit={handleRestoreFromGit}
+            onSync={() => { void gitSync(); }}
+            isSyncing={isSyncing}
           />
         )}
 

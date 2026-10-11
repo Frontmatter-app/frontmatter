@@ -89,12 +89,20 @@ export function isCodeBlockObject(objectType: any) {
   return objectType === 'CodeBlock' || objectType?.type === 'CodeBlock';
 }
 
-export function buildCodeBlockAttrs(typeObj: any): string {
+/**
+ * Builds code block fence attributes for a transcluded copy.
+ *
+ * `ref=` is intentionally omitted by default: the copy is wrapped in
+ * `<!-- ref: ... -->` markers and must not declare itself as a reference target
+ * on its fence, which would cause the workspace indexer to register a duplicate
+ * block with the same reference ID.
+ */
+export function buildCodeBlockAttrs(typeObj: any, options: { includeRef?: boolean } = {}): string {
   let attrs = '';
   if (typeObj.session) attrs += ` session="${typeObj.session}"`;
   if (typeObj.profile) attrs += ` profile="${typeObj.profile}"`;
   if (typeObj.id) attrs += ` id="${typeObj.id}"`;
-  if (typeObj.ref_id) attrs += ` ref="${typeObj.ref_id}"`;
+  if (options.includeRef && typeObj.ref_id) attrs += ` ref="${typeObj.ref_id}"`;
   if (typeObj.continue_of) attrs += ` chain=${typeObj.continue_of}`;
   if (typeObj.before_line != null) attrs += ` before=${typeObj.before_line}`;
   if (typeObj.after_line != null) attrs += ` after=${typeObj.after_line}`;
@@ -123,7 +131,8 @@ export function buildRefContent(wsObj: any): string {
     const attrs = buildCodeBlockAttrs(typeObj);
     return `\n<!-- ref: ${id} -->\n\`\`\`${lang}${attrs}\n${content}\n\`\`\`\n<!-- /ref -->\n`;
   }
-  return `\n<!-- ref: ${id} -->\n${content}\n<!-- /ref -->\n`;
+  const sanitizedContent = content.replace(/\s*\{(?:ref|rid)=["'][^"']*["']\}\s*$/m, '');
+  return `\n<!-- ref: ${id} -->\n${sanitizedContent}\n<!-- /ref -->\n`;
 }
 
 /**

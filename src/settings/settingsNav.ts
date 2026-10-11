@@ -1,5 +1,4 @@
 import {
-  Code2,
   CreditCard,
   Eye,
   GitBranch,
@@ -61,13 +60,6 @@ export const SETTINGS_NAV: SettingsGroupSpec[] = [
         description: 'How Markdown renders as you write.',
         icon: Eye,
         keywords: ['markdown', 'math', 'katex', 'mermaid', 'diagram', 'inline'],
-      },
-      {
-        id: 'code',
-        label: 'Code Blocks',
-        description: 'Syntax highlighting and runtimes for executable blocks.',
-        icon: Code2,
-        keywords: ['syntax', 'highlight', 'runtime', 'execute', 'python'],
       },
     ],
   },

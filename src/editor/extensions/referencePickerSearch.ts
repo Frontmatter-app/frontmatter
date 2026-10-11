@@ -1,26 +1,54 @@
 import { ViewPlugin, ViewUpdate, EditorView } from '@codemirror/view';
 import { invoke } from '../../filesystem/tauriCommands';
 import type { ObjectSearchResult } from '../../types';
-import { executeBlockAndGetOutput } from './transclusionExecution';
 import { referencePickerField, setReferencePickerStateEffect, dismissPicker } from './referencePickerCore';
 import type { PickerAction, PickerScope } from './referencePickerTypes';
 import { referenceContextField } from './referenceContext';
-import { buildRefContent, buildExecContent, markerIdFor } from './shared/transclusionUtils';
+import { buildRefContent, markerIdFor } from './shared/transclusionUtils';
 import { setTransclusionObjectEffect, resolveMarkerObject } from './transclusionRenderer';
 import { mapToResolvedObject } from './transclusionTypes';
 
 /** Keystrokes land faster than a workspace query returns; wait for a pause. */
 const SEARCH_DEBOUNCE_MS = 120;
 
+export function isReferenceableObject(item: ObjectSearchResult): boolean {
+  if (!item) return false;
+  const rawType =
+    typeof item.object_type === 'string'
+      ? item.object_type
+      : (item.object_type as any)?.type || '';
+  const lower = rawType.toLowerCase();
+
+  // The reference picker is purely for transcludable content blocks (tables, diagrams, math, images).
+  // Code execution blocks, command outputs, and headings are excluded.
+  if (
+    lower.includes('code') ||
+    lower.includes('output') ||
+    lower.includes('exec') ||
+    lower.includes('heading')
+  ) {
+    return false;
+  }
+
+  // Any item carrying an executable programming language is a code block
+  if (item.language && item.language !== 'text') {
+    return false;
+  }
+
+  if (item.name && item.name.toLowerCase().startsWith('code block')) {
+    return false;
+  }
+
+  return true;
+}
+
 export async function searchReferences(
   query: string,
   scope: PickerScope,
   docPath: string,
 ): Promise<ObjectSearchResult[]> {
-  // Scope is applied in SQL rather than here: the query is capped at 50 rows,
-  // so filtering afterwards could discard every row and leave a "This file"
-  // search empty while matches sat just past the cut.
-  return invoke<ObjectSearchResult[]>('search_objects', { query, scope, docPath });
+  const results = await invoke<ObjectSearchResult[]>('search_objects', { query, scope, docPath });
+  return (results || []).filter(isReferenceableObject);
 }
 
 export const referencePickerSearchPlugin = ViewPlugin.fromClass(
@@ -128,15 +156,7 @@ export async function selectItem(
     }
 
     const markerId = markerIdFor(wsObj) || id;
-    let content: string;
-
-    if (action === 'ref') {
-      content = buildRefContent(wsObj);
-    } else {
-      const outputText = await executeBlockAndGetOutput(view, markerId, wsObj);
-      if (outputText === null) return;
-      content = buildExecContent(markerId, outputText);
-    }
+    const content = buildRefContent(wsObj);
 
     if (!view.dom.isConnected) return;
 

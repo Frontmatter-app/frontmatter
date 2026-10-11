@@ -6,18 +6,11 @@ vi.mock('../../filesystem/tauriCommands', () => ({
   invoke: vi.fn(async () => null),
 }));
 
-// The execution-output plugin subscribes to the Tauri event bridge, which does
-// not exist in jsdom.
-vi.mock('@tauri-apps/api/event', () => ({
-  listen: vi.fn(async () => () => {}),
-}));
-
 import * as Y from 'yjs';
 import { EditorView } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
 import { referencesExtension } from './referencesExtension';
 import { setTransclusionObjectEffect } from './transclusionRenderer';
-import { referenceContextField, setBlockExecutingEffect } from './referenceContext';
 import type { ResolvedObject } from './transclusionTypes';
 
 const views: EditorView[] = [];
@@ -156,89 +149,5 @@ describe('shared sync state', () => {
     resolve(view, 'demo', resolved({ content_hash: 'hash-1', transclusion_hash: 'hash-1' }));
 
     expect(statusBars(view)[0].textContent).toContain('Synced');
-  });
-});
-
-describe('execution state', () => {
-  it('shows a spinner while a block runs and clears it when the run ends', () => {
-    const view = mount(block('demo', 'out', 'exec'));
-    resolve(view, 'demo', resolved({ content_hash: 'hash-1', transclusion_hash: 'hash-1' }));
-
-    expect(statusBars(view)[0].querySelector('.exec-spinner')).toBeNull();
-
-    view.dispatch({ effects: setBlockExecutingEffect.of({ uuid: 'demo', running: true }) });
-    expect(statusBars(view)[0].querySelector('.exec-spinner')).not.toBeNull();
-
-    // The widget's `eq` ignored execution state, so this redraw never happened
-    // and a finished run kept spinning until the next keystroke.
-    view.dispatch({ effects: setBlockExecutingEffect.of({ uuid: 'demo', running: false }) });
-    expect(statusBars(view)[0].querySelector('.exec-spinner')).toBeNull();
-  });
-
-  it('shows output as it streams in while the block is running', () => {
-    const view = mount(block('demo', 'out', 'exec'));
-    resolve(view, 'demo', resolved({ content_hash: 'hash-1', transclusion_hash: 'hash-1' }));
-    const { liveOutput } = view.state.field(referenceContextField);
-
-    view.dispatch({ effects: setBlockExecutingEffect.of({ uuid: 'demo', running: true }) });
-
-    const live = () => view.dom.querySelector('.cm-transclusion-live-output');
-    expect(live()).not.toBeNull();
-
-    // Arrives without any transaction — a chunk must not rebuild the document.
-    liveOutput.append('demo', 'step one\n');
-    expect(live()!.textContent).toBe('step one\n');
-
-    liveOutput.append('demo', 'step two\n');
-    expect(live()!.textContent).toBe('step one\nstep two\n');
-  });
-
-  it('shows no output area for a block that is not running', () => {
-    const view = mount(block('demo', 'out', 'exec'));
-    resolve(view, 'demo', resolved());
-
-    expect(view.dom.querySelector('.cm-transclusion-live-output')).toBeNull();
-  });
-
-  it('stops following a block once its run ends', () => {
-    const view = mount(block('demo', 'out', 'exec'));
-    resolve(view, 'demo', resolved());
-    const { liveOutput } = view.state.field(referenceContextField);
-
-    view.dispatch({ effects: setBlockExecutingEffect.of({ uuid: 'demo', running: true }) });
-    liveOutput.append('demo', 'while running');
-    view.dispatch({ effects: setBlockExecutingEffect.of({ uuid: 'demo', running: false }) });
-
-    // The area is gone, and a late chunk has nowhere to land.
-    expect(view.dom.querySelector('.cm-transclusion-live-output')).toBeNull();
-    expect(() => liveOutput.append('demo', 'late')).not.toThrow();
-  });
-
-  it('shows each running block only its own output', () => {
-    const view = mount(`${block('one', 'a', 'exec')}\n\n${block('two', 'b', 'exec')}`);
-    resolve(view, 'one', resolved({ name: 'One' }));
-    resolve(view, 'two', resolved({ name: 'Two' }));
-    const { liveOutput } = view.state.field(referenceContextField);
-
-    view.dispatch({ effects: setBlockExecutingEffect.of({ uuid: 'one', running: true }) });
-    view.dispatch({ effects: setBlockExecutingEffect.of({ uuid: 'two', running: true }) });
-
-    liveOutput.append('one', 'from one');
-    liveOutput.append('two', 'from two');
-
-    const areas = Array.from(view.dom.querySelectorAll('.cm-transclusion-live-output'));
-    expect(areas.map((a) => a.textContent)).toEqual(['from one', 'from two']);
-  });
-
-  it('spins only the block that is running', () => {
-    const view = mount(`${block('one', 'a', 'exec')}\n\n${block('two', 'b', 'exec')}`);
-    resolve(view, 'one', resolved({ name: 'One' }));
-    resolve(view, 'two', resolved({ name: 'Two' }));
-
-    view.dispatch({ effects: setBlockExecutingEffect.of({ uuid: 'one', running: true }) });
-
-    const bars = statusBars(view);
-    expect(bars[0].querySelector('.exec-spinner')).not.toBeNull();
-    expect(bars[1].querySelector('.exec-spinner')).toBeNull();
   });
 });

@@ -98,8 +98,8 @@ describe('picker scope', () => {
     // 26 code blocks produced 52 rows.
     const view = mount();
     invoke.mockResolvedValue([
-      { uuid: 'u1', name: 'n', object_type: 'CodeBlock', document_path: 'a.md', start_line: 1, ref_id: 'one', language: 'python' },
-      { uuid: 'u2', name: 'n', object_type: 'CodeBlock', document_path: 'a.md', start_line: 5, ref_id: 'two', language: 'bash' },
+      { uuid: 'u1', name: 'n', object_type: 'Table', document_path: 'a.md', start_line: 1, ref_id: 'one' },
+      { uuid: 'u2', name: 'n', object_type: 'Diagram', document_path: 'a.md', start_line: 5, ref_id: 'two' },
     ]);
     openPicker(view);
 
@@ -107,6 +107,21 @@ describe('picker scope', () => {
       const { items } = view.state.field(referencePickerField);
       expect(items).toHaveLength(2);
       expect(items.map((r) => r.ref_id)).toEqual(['one', 'two']);
+    });
+  });
+
+  it('excludes CodeBlock and Output objects from reference search results', async () => {
+    const view = mount();
+    invoke.mockResolvedValue([
+      { uuid: 'u1', name: 'n', object_type: 'Table', document_path: 'a.md', start_line: 1, ref_id: 'one' },
+      { uuid: 'u2', name: 'n', object_type: 'CodeBlock', document_path: 'a.md', start_line: 5, ref_id: 'code-block' },
+    ]);
+    openPicker(view);
+
+    await vi.waitFor(() => {
+      const { items } = view.state.field(referencePickerField);
+      expect(items).toHaveLength(1);
+      expect(items[0].ref_id).toBe('one');
     });
   });
 

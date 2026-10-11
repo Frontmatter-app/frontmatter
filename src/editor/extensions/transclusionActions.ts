@@ -2,10 +2,8 @@ import { EditorView } from '@codemirror/view';
 import { invoke } from '../../filesystem/tauriCommands';
 import { setTransclusionObjectEffect, resolveMarkerObject } from './transclusionRenderer';
 import { referenceContextField } from './referenceContext';
-import { executeBlockAndGetOutput } from './transclusionExecution';
 import {
   buildRefContent,
-  buildExecContent,
   replaceTransclusionBlock,
   type TransclusionType,
 } from './shared/transclusionUtils';
@@ -50,14 +48,7 @@ export async function handleTransclusionAction(
       return;
     }
 
-    let content: string;
-    if (type === 'ref') {
-      content = buildRefContent(wsObj);
-    } else {
-      const outputText = await executeBlockAndGetOutput(view, id, wsObj);
-      if (outputText === null) return;
-      content = buildExecContent(id, outputText);
-    }
+    const content = buildRefContent(wsObj);
 
     if (!replaceTransclusionBlock(view, type, id, content)) {
       await report(

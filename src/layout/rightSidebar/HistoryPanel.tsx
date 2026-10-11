@@ -1,8 +1,12 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
-import { ChevronDown, RotateCcw, Trash2, GitBranch, FileText, Search, X, BookmarkPlus } from "lucide-react";
+import {
+  ChevronDown, RotateCcw, Trash2, GitBranch, FileText, Search, X,
+  BookmarkPlus, Bookmark, ArrowUp, ArrowDown, RefreshCw
+} from "lucide-react";
 import { cn } from "../../lib/utils";
 import { SnapshotMeta } from "../../types";
 import { GitCommit } from "../../git/types";
+import type { UncommittedChange } from "../../git/useGitHistory";
 
 function formatRelativeTime(date: Date): string {
   const now = new Date();
@@ -20,11 +24,6 @@ function formatRelativeTime(date: Date): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function formatWordCount(count?: number | null): string {
-  if (count == null) return "";
-  return `${count.toLocaleString()} words`;
-}
-
 interface HistoryPanelProps {
   stage: string;
   activeVersionId: string | null;
@@ -35,18 +34,35 @@ interface HistoryPanelProps {
   onClearHistory: () => void;
   onCreateSnapshot?: (label?: string) => void;
   gitCommits?: GitCommit[];
+  gitCheckpoints?: GitCommit[];
+  /** What is uncommitted about this document, or null when it is clean. */
+  gitUncommitted?: UncommittedChange | null;
+  /** Hashes of commits no remote has yet. */
+  gitUnpushed?: Set<string>;
+  gitAhead?: number;
+  gitBehind?: number;
+  gitHasMore?: boolean;
+  gitLoading?: boolean;
+  gitError?: string | null;
+  onLoadMoreGit?: () => void;
+  /** Commits just this document. Absent when it cannot be committed. */
+  onCommitFile?: () => void;
   onRestoreFromGit?: (commitHash: string) => void;
+  onSync?: () => void;
+  isSyncing?: boolean;
+  isGitRepo?: boolean;
 }
 
 interface HistoryEntry {
   id: string;
-  type: "local" | "git";
+  type: "local" | "git" | "checkpoint";
   label: string;
   sublabel: string;
   date: Date;
   isoDate: string;
   wordCount?: number | null;
   shortHash?: string;
+  unpushed?: boolean;
   author?: string;
   data: SnapshotMeta | GitCommit;
 }
@@ -56,10 +72,23 @@ export function HistoryPanel({
   onSetActiveVersion, onRestore, onDelete, onClearHistory,
   onCreateSnapshot,
   gitCommits = [],
+  gitCheckpoints = [],
+  gitUncommitted = null,
+  gitUnpushed,
+  gitAhead = 0,
+  gitBehind = 0,
+  gitHasMore = false,
+  gitLoading = false,
+  gitError = null,
+  onLoadMoreGit,
+  onCommitFile,
   onRestoreFromGit,
+  onSync,
+  isSyncing = false,
+  isGitRepo = false,
 }: HistoryPanelProps) {
   const [showHistory, setShowHistory] = useState(false);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; id: string; type: "local" | "git" } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; id: string; type: "local" | "git" | "checkpoint" } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -67,9 +96,14 @@ export function HistoryPanel({
 
   if (stage !== "write" && stage !== "revise") return null;
 
+  // Documents in a git workspace use pure Git history (Checkpoints + Commits).
+  // Local SQLite snapshots are retired for git files and only shown for cloud/virtual docs.
+  const isGitTracked = isGitRepo || gitCommits.length > 0 || gitCheckpoints.length > 0 || !!gitUncommitted;
+
   // ── Build merged history ──────────────────────────────────────────────────
-  const localEntries = useMemo<HistoryEntry[]>(() =>
-    snapshots.map((snap, i) => ({
+  const localEntries = useMemo<HistoryEntry[]>(() => {
+    if (isGitTracked) return [];
+    return snapshots.map((snap, i) => ({
       id: snap.id,
       type: "local" as const,
       label: snap.label || `Version ${snapshots.length - i}`,
@@ -79,8 +113,22 @@ export function HistoryPanel({
       wordCount: snap.word_count,
       author: snap.author,
       data: snap,
+    }));
+  }, [snapshots, isGitTracked]);
+
+  const checkpointEntries = useMemo<HistoryEntry[]>(() =>
+    gitCheckpoints.map(cp => ({
+      id: cp.hash,
+      type: "checkpoint" as const,
+      label: cp.message?.replace(/^checkpoint:\s*/i, '') || "Manual Checkpoint",
+      sublabel: `Checkpoint · ${formatRelativeTime(new Date(cp.date))}`,
+      date: new Date(cp.date),
+      isoDate: cp.date,
+      shortHash: cp.shortHash,
+      author: cp.author,
+      data: cp,
     })),
-    [snapshots]
+    [gitCheckpoints]
   );
 
   const gitEntries = useMemo<HistoryEntry[]>(() =>
@@ -92,15 +140,23 @@ export function HistoryPanel({
       date: new Date(commit.date),
       isoDate: commit.date,
       shortHash: commit.shortHash,
+      unpushed: gitUnpushed?.has(commit.hash) ?? false,
       author: commit.author,
       data: commit,
     })),
-    [gitCommits]
+    [gitCommits, gitUnpushed]
+  );
+
+  const unpushedCount = useMemo(
+    () => gitCommits.filter(c => gitUnpushed?.has(c.hash)).length,
+    [gitCommits, gitUnpushed]
   );
 
   const mergedHistory = useMemo(() => {
-    return [...localEntries, ...gitEntries].sort((a, b) => b.date.getTime() - a.date.getTime());
-  }, [localEntries, gitEntries]);
+    return [...checkpointEntries, ...localEntries, ...gitEntries].sort(
+      (a, b) => b.date.getTime() - a.date.getTime()
+    );
+  }, [checkpointEntries, localEntries, gitEntries]);
 
   const selectedEntry = activeVersionId === null ? null : mergedHistory.find(e => e.id === activeVersionId);
   const hasHistory = mergedHistory.length > 0;
@@ -111,13 +167,22 @@ export function HistoryPanel({
     return localEntries.filter(e => e.label.toLowerCase().includes(q) || e.sublabel.toLowerCase().includes(q));
   }, [localEntries, searchQuery]);
 
+  const filteredCheckpoints = useMemo(() => {
+    if (!searchQuery.trim()) return checkpointEntries;
+    const q = searchQuery.toLowerCase();
+    return checkpointEntries.filter(e => e.label.toLowerCase().includes(q) || e.sublabel.toLowerCase().includes(q));
+  }, [checkpointEntries, searchQuery]);
+
   const filteredGit = useMemo(() => {
     if (!searchQuery.trim()) return gitEntries;
     const q = searchQuery.toLowerCase();
     return gitEntries.filter(e => e.label.toLowerCase().includes(q) || e.sublabel.toLowerCase().includes(q));
   }, [gitEntries, searchQuery]);
 
-  const filteredHistory = useMemo(() => [...filteredGit, ...filteredLocal], [filteredGit, filteredLocal]);
+  const filteredHistory = useMemo(
+    () => [...filteredCheckpoints, ...filteredGit, ...filteredLocal],
+    [filteredCheckpoints, filteredGit, filteredLocal]
+  );
 
   useEffect(() => { selectedIndexRef.current = -1; }, [searchQuery]);
 
@@ -141,7 +206,7 @@ export function HistoryPanel({
     } else if (e.key === "Escape") {
       setShowHistory(false);
     }
-  }, [showHistory, filteredHistory, onSetActiveVersion, onRestoreFromGit]);
+  }, [showHistory, filteredHistory, onSetActiveVersion]);
 
   const renderEntry = (entry: HistoryEntry, idx: number) => {
     const isActive = activeVersionId === entry.id;
@@ -182,6 +247,17 @@ export function HistoryPanel({
                 {entry.wordCount.toLocaleString()} w
               </span>
             )}
+            {entry.type === "checkpoint" && entry.shortHash && (
+              <span
+                className="text-[9px] font-mono font-medium px-1 py-0.5 rounded"
+                style={{
+                  background: 'rgba(5,150,105,0.1)',
+                  color: '#059669',
+                }}
+              >
+                cp {entry.shortHash}
+              </span>
+            )}
             {entry.type === "git" && entry.shortHash && (
               <span
                 className="text-[9px] font-mono font-medium px-1 py-0.5 rounded"
@@ -193,13 +269,24 @@ export function HistoryPanel({
                 {entry.shortHash}
               </span>
             )}
+            {entry.type === "git" && entry.unpushed && (
+              <span
+                className="text-[9px] font-medium px-1 py-0.5 rounded"
+                title="Not pushed to a remote yet"
+                style={{ background: 'rgba(217,119,6,0.12)', color: '#b45309' }}
+              >
+                unpushed
+              </span>
+            )}
             <span className="text-[10px]" style={{ color: 'var(--editor-deleted-text-color)' }}>
               {entry.sublabel}
             </span>
           </div>
         </div>
         <div className="flex-shrink-0 mt-0.5">
-          {entry.type === "git" ? (
+          {entry.type === "checkpoint" ? (
+            <Bookmark className="w-3 h-3 text-emerald-600" />
+          ) : entry.type === "git" ? (
             <GitBranch className="w-3 h-3" style={{ color: '#7c3aed' }} />
           ) : (
             <FileText className="w-3 h-3" style={{ color: 'var(--editor-caret-color)' }} />
@@ -209,11 +296,34 @@ export function HistoryPanel({
     );
   };
 
+  const hasSyncActivity = gitAhead > 0 || gitBehind > 0 || unpushedCount > 0;
+
   return (
     <div className="flex flex-col gap-1.5 mb-6 relative" style={{ color: 'var(--editor-text-color)' }}>
-      <h4 className="text-[10px] font-bold tracking-wider text-right" style={{ color: 'var(--editor-deleted-text-color)' }}>
-        History
-      </h4>
+      {/* Header with Title and Sync Indicator */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1.5">
+          {onSync && hasSyncActivity && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onSync(); }}
+              disabled={isSyncing}
+              title={`Sync repository (${gitBehind} behind, ${gitAhead || unpushedCount} ahead)`}
+              className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-violet-50 text-violet-700 hover:bg-violet-100 transition cursor-pointer"
+            >
+              <RefreshCw className={cn("w-2.5 h-2.5", isSyncing && "animate-spin")} />
+              {gitBehind > 0 && (
+                <span className="flex items-center text-blue-600"><ArrowDown className="w-2.5 h-2.5 mr-0.5" />{gitBehind}</span>
+              )}
+              {(gitAhead > 0 || unpushedCount > 0) && (
+                <span className="flex items-center text-violet-600"><ArrowUp className="w-2.5 h-2.5 mr-0.5" />{gitAhead || unpushedCount}</span>
+              )}
+            </button>
+          )}
+        </div>
+        <h4 className="text-[10px] font-bold tracking-wider text-right" style={{ color: 'var(--editor-deleted-text-color)' }}>
+          History
+        </h4>
+      </div>
 
       {/* Trigger button */}
       <button
@@ -226,10 +336,15 @@ export function HistoryPanel({
         onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--editor-secondary-bg)'; }}
         onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
       >
-        <span className={cn("text-right", activeVersionId ? "font-semibold" : "")}
+        <span
+          className={cn("text-right", activeVersionId ? "font-semibold" : "")}
           style={{ color: activeVersionId ? 'var(--editor-caret-color)' : undefined }}
         >
-          {selectedEntry ? selectedEntry.label : "Latest Version"}
+          {activeVersionId === 'HEAD'
+            ? "Uncommitted Changes (vs HEAD)"
+            : selectedEntry
+            ? selectedEntry.label
+            : "Latest Version"}
         </span>
         <ChevronDown
           className={cn("w-3.5 h-3.5 transition-transform flex-shrink-0", showHistory && "rotate-180")}
@@ -248,7 +363,7 @@ export function HistoryPanel({
           }}
           onKeyDown={handleKeyDown}
         >
-          {/* Search */}
+          {/* Search & Checkpoint creation */}
           <div
             className="px-2 py-1.5 border-b flex items-center gap-1.5"
             style={{ borderColor: 'var(--editor-fenced-code-border, #d0d7de)' }}
@@ -274,14 +389,11 @@ export function HistoryPanel({
                 <X className="w-3 h-3" />
               </button>
             )}
-            {/* This callback was accepted, destructured and never rendered, so
-                naming a version was only ever possible from the other panel —
-                and named versions are the ones automatic pruning spares. */}
             {onCreateSnapshot && (
               <button
                 onClick={() => { void onCreateSnapshot(); }}
                 title="Save a named checkpoint of the current document"
-                className="flex-shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium transition"
+                className="flex-shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium transition cursor-pointer"
                 style={{ color: 'var(--editor-caret-color)' }}
                 onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--editor-secondary-bg)'; }}
                 onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
@@ -318,26 +430,106 @@ export function HistoryPanel({
               <div className="text-[10px] mt-0.5 opacity-60">Current document state</div>
             </div>
 
-            {/* Git Commits section */}
-            {filteredGit.length > 0 && (
+            {/* Uncommitted changes: click to view live diff vs HEAD */}
+            {gitUncommitted && (
+              <div
+                onClick={() => { onSetActiveVersion('HEAD'); setShowHistory(false); }}
+                className="px-3 py-2 text-xs border-b flex items-center justify-between gap-2 text-right cursor-pointer transition select-none"
+                style={{
+                  borderColor: 'var(--editor-fenced-code-border, #d0d7de)',
+                  backgroundColor: activeVersionId === 'HEAD' ? 'var(--editor-secondary-bg)' : 'transparent',
+                }}
+              >
+                {onCommitFile ? (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setShowHistory(false); onCommitFile(); }}
+                    title="Commit this document only"
+                    className="flex-shrink-0 px-2 py-1 rounded text-[10px] font-semibold transition cursor-pointer"
+                    style={{ background: 'rgba(124,58,237,0.1)', color: '#7c3aed' }}
+                  >
+                    Commit
+                  </button>
+                ) : <span />}
+                <div className="min-w-0">
+                  <div className="font-medium truncate flex items-center justify-end gap-1.5">
+                    <span className="text-[9px] font-medium px-1 py-0.2 rounded bg-amber-100 text-amber-700">Diff vs HEAD</span>
+                    <span>Uncommitted changes</span>
+                  </div>
+                  <div className="text-[10px] mt-0.5" style={{ color: 'var(--editor-deleted-text-color)' }}>
+                    {gitUncommitted.isNew ? "New file" : "Modified"}
+                    {" · "}
+                    {gitUncommitted.staged && gitUncommitted.unstaged ? "partly staged" : gitUncommitted.staged ? "staged" : "not staged"}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Checkpoints section */}
+            {filteredCheckpoints.length > 0 && (
               <>
                 <div
                   className="px-3 py-1 text-[9px] font-bold uppercase tracking-wider border-b flex items-center justify-end gap-1"
                   style={{
                     borderColor: 'var(--editor-fenced-code-border, #d0d7de)',
                     backgroundColor: 'var(--editor-secondary-bg)',
-                    color: '#7c3aed',
+                    color: '#059669',
                   }}
                 >
-                  <GitBranch className="w-2.5 h-2.5" />
-                  Git Commits
+                  <Bookmark className="w-2.5 h-2.5" />
+                  Checkpoints
                 </div>
-                {filteredGit.map((entry, idx) => renderEntry(entry, idx))}
+                {filteredCheckpoints.map((entry, idx) => renderEntry(entry, idx))}
               </>
             )}
 
-            {/* Local Snapshots section */}
-            {filteredLocal.length > 0 && (
+            {/* Git Commits section */}
+            {(filteredGit.length > 0 || gitError) && (
+              <>
+                <div
+                  className="px-3 py-1 text-[9px] font-bold uppercase tracking-wider border-b flex items-center justify-end gap-1.5"
+                  style={{
+                    borderColor: 'var(--editor-fenced-code-border, #d0d7de)',
+                    backgroundColor: 'var(--editor-secondary-bg)',
+                    color: 'var(--editor-caret-color)',
+                  }}
+                >
+                  {gitBehind > 0 && (
+                    <span className="flex items-center normal-case" title={`${gitBehind} commit(s) to pull`}>
+                      <ArrowDown className="w-2.5 h-2.5" />{gitBehind}
+                    </span>
+                  )}
+                  {gitAhead > 0 && (
+                    <span className="flex items-center normal-case" title={`${gitAhead} commit(s) to push`}>
+                      <ArrowUp className="w-2.5 h-2.5" />{gitAhead}
+                    </span>
+                  )}
+                  {unpushedCount > 0 && gitAhead === 0 && (
+                    <span className="normal-case">{unpushedCount} unpushed</span>
+                  )}
+                  <GitBranch className="w-2.5 h-2.5" />
+                  Git Commits
+                </div>
+                {gitError && (
+                  <div className="px-3 py-1.5 text-[10px] text-right border-b" style={{ color: 'var(--editor-deleted-strike-color)', borderColor: 'var(--editor-fenced-code-border, #d0d7de)' }}>
+                    Couldn't read git history: {gitError}
+                  </div>
+                )}
+                {filteredGit.map((entry, idx) => renderEntry(entry, filteredCheckpoints.length + idx))}
+                {gitHasMore && !searchQuery && onLoadMoreGit && (
+                  <button
+                    onClick={onLoadMoreGit}
+                    disabled={gitLoading}
+                    className="w-full px-3 py-1.5 text-[10px] font-medium border-b transition disabled:opacity-50 cursor-pointer"
+                    style={{ color: 'var(--editor-caret-color)', borderColor: 'var(--editor-fenced-code-border, #d0d7de)' }}
+                  >
+                    {gitLoading ? "Loading…" : "Load older commits"}
+                  </button>
+                )}
+              </>
+            )}
+
+            {/* Local Snapshots section — only for cloud or virtual documents without Git */}
+            {!isGitTracked && filteredLocal.length > 0 && (
               <>
                 <div
                   className="px-3 py-1 text-[9px] font-bold uppercase tracking-wider border-b flex items-center justify-end gap-1"
@@ -350,7 +542,7 @@ export function HistoryPanel({
                   <FileText className="w-2.5 h-2.5" />
                   Local Snapshots
                 </div>
-                {filteredLocal.map((entry, idx) => renderEntry(entry, filteredGit.length + idx))}
+                {filteredLocal.map((entry, idx) => renderEntry(entry, filteredCheckpoints.length + filteredGit.length + idx))}
               </>
             )}
 
@@ -364,7 +556,7 @@ export function HistoryPanel({
         </div>
       )}
 
-      {/* Context menu — local */}
+      {/* Context menu — local snapshot */}
       {contextMenu && contextMenu.type === "local" && (
         <>
           <div className="fixed inset-0 z-[9998]" onClick={() => setContextMenu(null)} />
@@ -412,27 +604,25 @@ export function HistoryPanel({
         </>
       )}
 
-      {/* Context menu — git */}
-      {contextMenu && contextMenu.type === "git" && (
+      {/* Context menu — git commit or checkpoint */}
+      {contextMenu && (contextMenu.type === "git" || contextMenu.type === "checkpoint") && (
         <>
           <div className="fixed inset-0 z-[9998]" onClick={() => setContextMenu(null)} />
           <div
             style={{
               position: "fixed",
               top: `${Math.min(contextMenu.y, window.innerHeight - 100)}px`,
-              left: `${Math.min(contextMenu.x, window.innerWidth - 160)}px`,
+              left: `${Math.min(contextMenu.x, window.innerWidth - 180)}px`,
               backgroundColor: 'var(--editor-bg-color)',
               borderColor: 'var(--editor-fenced-code-border, #d0d7de)',
               color: 'var(--editor-text-color)',
             }}
             onClick={(e) => e.stopPropagation()}
-            className="border rounded-xl shadow-2xl p-1.5 z-[9999] flex flex-col gap-0.5 w-40 font-sans text-xs"
+            className="border rounded-xl shadow-2xl p-1.5 z-[9999] flex flex-col gap-0.5 w-48 font-sans text-xs"
           >
             <button
               onClick={() => {
-                if (confirm("Restore this file to the selected commit state? This will replace your current document content with the version from that commit.")) {
-                  onRestoreFromGit?.(contextMenu.id);
-                }
+                onRestoreFromGit?.(contextMenu.id);
                 setContextMenu(null);
               }}
               className="flex items-center gap-2 w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-opacity-80 transition font-medium cursor-pointer"
@@ -440,7 +630,8 @@ export function HistoryPanel({
               onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--editor-secondary-bg)'; }}
               onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
             >
-              <RotateCcw className="w-3.5 h-3.5" /> Restore from commit
+              <RotateCcw className="w-3.5 h-3.5" />
+              {contextMenu.type === "checkpoint" ? "Restore Checkpoint" : "Restore from commit"}
             </button>
           </div>
         </>

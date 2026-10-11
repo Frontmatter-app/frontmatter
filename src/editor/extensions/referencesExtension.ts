@@ -1,8 +1,6 @@
 import type { Extension } from '@codemirror/state';
 import type * as Y from 'yjs';
 import { referenceConfigFacet, referenceContextField } from './referenceContext';
-import { LiveOutput } from './liveOutput';
-import { executionOutputPlugin } from './executionOutput';
 import { referencePickerExtension } from './referencePickerBundle';
 import {
   resolvedObjectsField,
@@ -39,11 +37,8 @@ export function referencesExtension(options: ReferencesOptions = {}): Extension[
   const { docPath = '', ydoc = null, picker = true } = options;
 
   return [
-    // One store per editor, so two open documents cannot show each other's
-    // in-flight output.
-    referenceConfigFacet.of({ docPath, ydoc, liveOutput: new LiveOutput() }),
+    referenceConfigFacet.of({ docPath, ydoc }),
     referenceContextField,
-    executionOutputPlugin,
     // Order matters: the resolved-object cache must exist before the field that
     // decorates from it, and the async loader runs after both.
     resolvedObjectsField,

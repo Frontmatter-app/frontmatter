@@ -107,7 +107,7 @@ static CODE_BLOCK_END_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^```\s*$").unw
 static HEADING_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(#{1,6})\s+(.+)$").unwrap());
 static IMAGE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^!\[([^\]]*)\]\(([^)]+)\)(.*)$").unwrap());
 static TABLE_ROW_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\|?(\s*[^\|]+\s*\|)+\s*[^\|]*\s*$").unwrap());
-static TABLE_SEP_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\|?(\s*:?-+:?\s*\|)+\s*:?-+:?\s*$").unwrap());
+static TABLE_SEP_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$").unwrap());
 static MATH_BLOCK_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\$\$(.*)$").unwrap());
 static MATH_BLOCK_END_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^.*\$\$\s*(?:\{[^}]*\}\s*)?$").unwrap());
 /// The opening marker of a transclusion, as the editor actually writes it.
@@ -118,7 +118,7 @@ static MATH_BLOCK_END_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^.*\$\$\s*(?:\
 /// always returned nothing.
 static REF_MARKER_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"<!--\s*(ref|exec):\s*([A-Za-z0-9_.\-]+)\s*-->").unwrap());
-static META_PAIR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(\w+)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))"#).unwrap());
+static META_PAIR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(\w+)\s*[:=]\s*(?:"([^"]*)"|'([^']*)'|(\S+))"#).unwrap());
 static INLINE_ATTRS_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\{([^}]*)\}\s*$").unwrap());
 
 fn parse_inline_attrs(line: &str) -> HashMap<String, String> {
@@ -270,7 +270,34 @@ impl WorkspaceIndexer {
                 let code_content = lines[start_line..end_line].join("\n");
                 let content_hash = self.hash_content(&code_content);
 
-                let object_type = self.parse_code_block_metadata(&lang, &meta, &code_content, &rel_path, start_line);
+                let mut object_type = self.parse_code_block_metadata(&lang, &meta, &code_content, &rel_path, start_line);
+
+                let mut advance_to = end_line;
+                let mut trailing_ref = None;
+                if end_line < lines.len() {
+                    let trailing = parse_inline_attrs(lines[end_line]);
+                    if let Some(r) = trailing.get("ref").or_else(|| trailing.get("rid")) {
+                        trailing_ref = Some(r.clone());
+                        advance_to = end_line + 1;
+                    }
+                }
+
+                if let Some(r) = trailing_ref {
+                    match &mut object_type {
+                        ObjectType::Diagram { ref_id, .. } => {
+                            if ref_id.is_none() {
+                                *ref_id = Some(r);
+                            }
+                        }
+                        ObjectType::CodeBlock { ref_id, .. } => {
+                            if ref_id.is_none() {
+                                *ref_id = Some(r);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+
                 let name = self.resolve_name(&object_type, &code_content, &rel_path, start_line, &content_hash).await;
 
                 objects.push(WorkspaceObject {
@@ -288,7 +315,7 @@ impl WorkspaceIndexer {
                     updated_at: chrono::Utc::now().to_rfc3339(),
                 });
 
-                i = end_line;
+                i = advance_to;
                 continue;
             }
 
@@ -311,10 +338,27 @@ impl WorkspaceIndexer {
                     }
                 }
 
-                if let Some(end_line) = end_line {
-                    let raw = lines[start_line - 1..end_line].join("\n");
-                    let attrs = parse_inline_attrs(lines[start_line - 1]);
-                    let ref_id = attrs.get("ref").or_else(|| attrs.get("rid")).cloned();
+                if let Some(end_line_val) = end_line {
+                    let raw = lines[start_line - 1..end_line_val].join("\n");
+                    let start_attrs = parse_inline_attrs(lines[start_line - 1]);
+                    let end_attrs = parse_inline_attrs(lines[end_line_val - 1]);
+                    let mut advance_to = end_line_val;
+                    let mut trailing_ref = None;
+                    if end_line_val < lines.len() {
+                        let trailing = parse_inline_attrs(lines[end_line_val]);
+                        if let Some(r) = trailing.get("ref").or_else(|| trailing.get("rid")) {
+                            trailing_ref = Some(r.clone());
+                            advance_to = end_line_val + 1;
+                        }
+                    }
+
+                    let ref_id = start_attrs
+                        .get("ref")
+                        .or_else(|| start_attrs.get("rid"))
+                        .or_else(|| end_attrs.get("ref").or_else(|| end_attrs.get("rid")))
+                        .cloned()
+                        .or(trailing_ref);
+
                     let content_hash = self.hash_content(&raw);
                     let object_type = ObjectType::MathBlock { ref_id };
                     let name = self.resolve_name(&object_type, &raw, &rel_path, start_line, &content_hash).await;
@@ -325,16 +369,16 @@ impl WorkspaceIndexer {
                         name,
                         document_path: rel_path.to_string(),
                         start_line: start_line as i32,
-                        end_line: end_line as i32,
+                        end_line: end_line_val as i32,
                         start_col,
-                        end_col: lines[end_line - 1].len() as i32,
+                        end_col: lines[end_line_val - 1].len() as i32,
                         content_hash,
                         metadata: serde_json::json!({}),
                         created_at: chrono::Utc::now().to_rfc3339(),
                         updated_at: chrono::Utc::now().to_rfc3339(),
                     });
 
-                    i = end_line;
+                    i = advance_to;
                     continue;
                 }
             }
@@ -374,10 +418,19 @@ impl WorkspaceIndexer {
 
                 let after_md = caps.get(3).map(|m| m.as_str()).unwrap_or("");
                 let attrs = parse_inline_attrs(after_md);
-                let ref_id = attrs.get("ref").or_else(|| attrs.get("rid")).cloned();
-                let content_hash = self.hash_content(&url);
+                let mut ref_id = attrs.get("ref").or_else(|| attrs.get("rid")).cloned();
+                let mut advance_lines = 0;
 
-                let name = self.resolve_image_name(&url, alt.as_deref(), &rel_path).await?;
+                if ref_id.is_none() && i + 1 < lines.len() {
+                    let trailing = parse_inline_attrs(lines[i + 1]);
+                    if let Some(r) = trailing.get("ref").or_else(|| trailing.get("rid")) {
+                        ref_id = Some(r.clone());
+                        advance_lines = 1;
+                    }
+                }
+
+                let content_hash = self.hash_content(&url);
+                let name = self.resolve_image_name(&url, alt.as_deref(), ref_id.as_deref(), &rel_path).await?;
 
                 objects.push(WorkspaceObject {
                     uuid: stable_object_uuid(&rel_path, line_num as i32),
@@ -393,14 +446,16 @@ impl WorkspaceIndexer {
                     created_at: chrono::Utc::now().to_rfc3339(),
                     updated_at: chrono::Utc::now().to_rfc3339(),
                 });
+
+                i += 1 + advance_lines;
+                continue;
             }
 
             // Check for tables
             if TABLE_ROW_RE.is_match(line.trim())
                 && i + 1 < lines.len()
                 && !lines[i + 1].trim().is_empty()
-                && (TABLE_SEP_RE.is_match(lines[i + 1].trim())
-                    || (i + 2 < lines.len() && TABLE_ROW_RE.is_match(lines[i + 2].trim()) && TABLE_SEP_RE.is_match(lines[i + 1].trim())))
+                && TABLE_SEP_RE.is_match(lines[i + 1].trim())
             {
                 let start_line = line_num;
                 let mut end_line = line_num;
@@ -415,16 +470,24 @@ impl WorkspaceIndexer {
 
                 let raw = lines[start_line - 1..end_line].join("\n");
                 let content_hash = self.hash_content(&raw);
-                let name = self.resolve_table_name(&raw, &rel_path).await?;
 
                 let attrs = parse_inline_attrs(lines[i]);
-                let trailing_attrs = if end_line < lines.len() {
-                    parse_inline_attrs(lines[end_line])
+                let mut advance_to = end_line;
+                let mut trailing_ref = None;
+                if end_line < lines.len() {
+                    let trailing = parse_inline_attrs(lines[end_line]);
+                    if let Some(r) = trailing.get("ref").or_else(|| trailing.get("rid")) {
+                        trailing_ref = Some(r.clone());
+                        advance_to = end_line + 1;
+                    }
+                }
+                let ref_id = attrs.get("ref").or_else(|| attrs.get("rid")).cloned().or(trailing_ref);
+
+                let name = if let Some(r) = &ref_id {
+                    self.unique_name(r, "table").await
                 } else {
-                    HashMap::new()
+                    self.resolve_table_name(&raw, &rel_path).await?
                 };
-                let ref_id = attrs.get("ref").or_else(|| attrs.get("rid")).cloned();
-                let ref_id = ref_id.or_else(|| trailing_attrs.get("ref").or_else(|| trailing_attrs.get("rid")).cloned());
 
                 objects.push(WorkspaceObject {
                     uuid: stable_object_uuid(&rel_path, start_line as i32),
@@ -441,7 +504,7 @@ impl WorkspaceIndexer {
                     updated_at: chrono::Utc::now().to_rfc3339(),
                 });
 
-                i = end_line;
+                i = advance_to;
                 continue;
             }
 
@@ -604,21 +667,33 @@ impl WorkspaceIndexer {
                 let filename = Path::new(url).file_stem().and_then(|s| s.to_str()).unwrap_or("image");
                 self.unique_name(filename, "image").await
             }
-            ObjectType::Table { .. } => {
-                self.unique_name("Table", "table").await
+            ObjectType::Table { ref_id } => {
+                if let Some(r) = ref_id {
+                    self.unique_name(r, "table").await
+                } else {
+                    self.unique_name("Table", "table").await
+                }
             }
-            ObjectType::MathBlock { .. } => {
-                let formula = content
-                    .lines()
-                    .map(|line| line.trim().trim_start_matches("$$").trim_end_matches("$$").trim())
-                    .find(|line| !line.is_empty() && !line.starts_with('{'))
-                    .unwrap_or("Math");
-                let base_owned = formula.chars().take(36).collect::<String>();
-                let base = if base_owned.is_empty() { "Math" } else { base_owned.as_str() };
-                self.unique_name(base, "math").await
+            ObjectType::MathBlock { ref_id } => {
+                if let Some(r) = ref_id {
+                    self.unique_name(r, "math").await
+                } else {
+                    let formula = content
+                        .lines()
+                        .map(|line| line.trim().trim_start_matches("$$").trim_end_matches("$$").trim())
+                        .find(|line| !line.is_empty() && !line.starts_with('{'))
+                        .unwrap_or("Math");
+                    let base_owned = formula.chars().take(36).collect::<String>();
+                    let base = if base_owned.is_empty() { "Math" } else { base_owned.as_str() };
+                    self.unique_name(base, "math").await
+                }
             }
-            ObjectType::Diagram { diagram_type, .. } => {
-                self.unique_name(diagram_type, "diagram").await
+            ObjectType::Diagram { diagram_type, ref_id } => {
+                if let Some(r) = ref_id {
+                    self.unique_name(r, "diagram").await
+                } else {
+                    self.unique_name(diagram_type, "diagram").await
+                }
             }
             ObjectType::Output { .. } => {
                 self.unique_name("Output", "output").await
@@ -646,8 +721,8 @@ impl WorkspaceIndexer {
         Ok(name)
     }
 
-    async fn resolve_image_name(&self, url: &str, alt: Option<&str>, doc: &str) -> Result<String, String> {
-        let base = alt.unwrap_or_else(|| Path::new(url).file_stem().and_then(|s| s.to_str()).unwrap_or("image")).to_string();
+    async fn resolve_image_name(&self, url: &str, alt: Option<&str>, ref_id: Option<&str>, doc: &str) -> Result<String, String> {
+        let base = ref_id.or(alt).unwrap_or_else(|| Path::new(url).file_stem().and_then(|s| s.to_str()).unwrap_or("image")).to_string();
         let mut name = base.clone();
         let mut counter = 1;
         loop {
@@ -715,8 +790,9 @@ impl WorkspaceIndexer {
             ref_text.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
         );
         let by_ref = sqlx::query(
-            "SELECT uuid FROM objects WHERE object_type LIKE ? ESCAPE '\\' ORDER BY updated_at DESC LIMIT 1",
+            "SELECT uuid FROM objects WHERE (ref_id = ? OR object_type LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT 1",
         )
+        .bind(ref_text)
         .bind(&pattern)
         .fetch_optional(&self.pool)
         .await
@@ -952,5 +1028,83 @@ mod tests {
     fn ignores_prose_that_merely_mentions_a_reference() {
         assert!(markers("we use {{ref:old-syntax}} no more").is_empty());
         assert!(markers("<!-- a normal comment -->").is_empty());
+    }
+
+    #[test]
+    fn table_sep_regex_matches_standard_markdown_tables() {
+        assert!(TABLE_SEP_RE.is_match("| :--- | :--- | :--- | :--- |"));
+        assert!(TABLE_SEP_RE.is_match("|---|---|"));
+        assert!(TABLE_SEP_RE.is_match("| --- | :---: | ---: |"));
+        assert!(TABLE_SEP_RE.is_match("--- | ---"));
+        assert!(!TABLE_SEP_RE.is_match("|"));
+        assert!(!TABLE_SEP_RE.is_match("plain text"));
+    }
+
+    #[test]
+    fn parse_inline_attrs_supports_ref_variants() {
+        let a1 = parse_inline_attrs("{ref=\"sales-summary\"}");
+        assert_eq!(a1.get("ref").map(|s| s.as_str()), Some("sales-summary"));
+
+        let a2 = parse_inline_attrs("{rid='sales-summary'}");
+        assert_eq!(a2.get("rid").map(|s| s.as_str()), Some("sales-summary"));
+
+        let a3 = parse_inline_attrs("{ref: \"sales-summary\"}");
+        assert_eq!(a3.get("ref").map(|s| s.as_str()), Some("sales-summary"));
+
+        let a4 = parse_inline_attrs("{ref=sales-summary}");
+        assert_eq!(a4.get("ref").map(|s| s.as_str()), Some("sales-summary"));
+    }
+
+    #[tokio::test]
+    async fn indexing_content_extracts_ref_ids_for_all_content_types() {
+        use sqlx::sqlite::SqlitePoolOptions;
+        let pool = SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .expect("in-memory database");
+        crate::schema::migrate_database(&pool).await.expect("schema");
+
+        let indexer = WorkspaceIndexer::new(pool.clone(), PathBuf::from("/test-workspace"));
+
+        let markdown = r#"
+# Demo Document
+
+| Quarter | Target | Revenue | Growth |
+| :--- | :--- | :--- | :--- |
+| Q1 2026 | $100k | $112k | +12% |
+{ref="sales-summary"}
+
+```mermaid
+graph LR
+  A --> B
+```
+{ref="arch-flow"}
+
+$$
+f(x) = \frac{1}{\sqrt{2\pi}}
+$$
+{ref="gaussian-dist"}
+
+![Architecture](https://example.com/logo.png)
+{ref="yjs-logo"}
+"#;
+
+        indexer.index_content_string(markdown, "test.md").await.expect("index content");
+
+        let rows = sqlx::query("SELECT ref_id, object_type, name FROM objects WHERE ref_id IS NOT NULL ORDER BY ref_id ASC")
+            .fetch_all(&pool)
+            .await
+            .expect("fetch indexed objects");
+
+        let ref_ids: Vec<String> = rows.iter().map(|r| r.get("ref_id")).collect();
+        assert_eq!(
+            ref_ids,
+            vec![
+                "arch-flow".to_string(),
+                "gaussian-dist".to_string(),
+                "sales-summary".to_string(),
+                "yjs-logo".to_string(),
+            ]
+        );
     }
 }

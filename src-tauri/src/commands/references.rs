@@ -399,8 +399,9 @@ async fn uuid_for_ref_id(
 
     let pattern = format!("%\"ref_id\":\"{}\"%", escape_like(ref_id));
     let row = sqlx::query(
-        "SELECT uuid FROM objects WHERE object_type LIKE ? ESCAPE '\\' ORDER BY updated_at DESC LIMIT 1",
+        "SELECT uuid FROM objects WHERE (ref_id = ? OR object_type LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT 1",
     )
+    .bind(ref_id)
     .bind(&pattern)
     .fetch_optional(pool)
     .await

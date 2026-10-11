@@ -7,14 +7,46 @@
   --font-serif: "Merriweather", "Georgia", serif;
 }
 
-/* 0. Empty state logo bounce animation */
-@keyframes empty-state-bounce {
-  0%, 100% { transform: translateY(0px); }
-  50%       { transform: translateY(-10px); }
+/* 0. Frontmatter brand empty + loading states (kami tokens, no gradients) */
+.fm-stage {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--ds-space-4); width: 100%; height: 100%; padding: var(--ds-space-7);
+  font-family: var(--ds-font); color: var(--ds-fg);
 }
-@keyframes empty-state-shadow {
-  0%, 100% { transform: scaleX(1); opacity: 0.25; }
-  50%       { transform: scaleX(0.5); opacity: 0.08; }
+.fm-sheet { overflow: visible; }
+.fm-sheet path { stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.fm-paper { fill: var(--ds-surface); stroke: var(--ds-border); }
+.fm-fold { stroke: var(--ds-border); }
+.fm-ink { stroke: var(--ds-fg-meta); }
+.fm-soft { stroke: var(--ds-border); }
+.fm-accent { stroke: var(--ds-primary); stroke-width: 2; }
+.fm-wordmark {
+  margin: var(--ds-space-2) 0 0; font-size: var(--ds-text-xl); font-weight: 500;
+  letter-spacing: 0; line-height: var(--ds-leading-tight); color: var(--ds-fg);
+}
+.fm-wordmark__hash { color: var(--ds-primary); margin-right: 1px; }
+.fm-hint {
+  margin: 0; font-size: var(--ds-text-sm); letter-spacing: var(--ds-tracking-eyebrow);
+  color: var(--ds-fg-meta);
+}
+/* Empty: the page draws itself in once, line by line. */
+.fm-sheet:not(.fm-sheet--loading) .fm-d1,
+.fm-sheet:not(.fm-sheet--loading) .fm-d2,
+.fm-sheet:not(.fm-sheet--loading) .fm-d3,
+.fm-sheet:not(.fm-sheet--loading) .fm-d4,
+.fm-sheet:not(.fm-sheet--loading) .fm-d5,
+.fm-sheet:not(.fm-sheet--loading) .fm-d6 {
+  opacity: 0; animation: fm-in 0.5s var(--ds-ease) forwards;
+}
+/* Loading: the lines breathe in sequence. */
+.fm-sheet--loading path:not(.fm-paper):not(.fm-fold) { animation: fm-breathe 1.4s ease-in-out infinite; }
+.fm-d1 { animation-delay: 0.1s !important; } .fm-d2 { animation-delay: 0.25s !important; }
+.fm-d3 { animation-delay: 0.4s !important; } .fm-d4 { animation-delay: 0.55s !important; }
+.fm-d5 { animation-delay: 0.7s !important; } .fm-d6 { animation-delay: 0.85s !important; }
+@keyframes fm-in { to { opacity: 1; } }
+@keyframes fm-breathe { 0%,100% { opacity: 0.25; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .fm-sheet path { animation: none !important; opacity: 1 !important; }
 }
 
 /* 1. Global Focus Mode styles (fixes scoping bug) */

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import {
+  buildCodeBlockAttrs,
   buildExecContent,
   buildRefContent,
   markerIdFor,
@@ -150,7 +151,7 @@ describe('marker identity', () => {
 });
 
 describe('content builders', () => {
-  it('wraps a code block in markers keyed by its ref id', () => {
+  it('wraps a code block in markers keyed by its ref id without duplicating ref on the fence', () => {
     const content = buildRefContent({
       uuid: 'ignored-uuid',
       content: 'print(1)',
@@ -158,16 +159,30 @@ describe('content builders', () => {
     });
 
     expect(content).toContain('<!-- ref: demo -->');
-    expect(content).toContain('```python ref="demo"');
+    expect(content).toContain('```python\n');
+    expect(content).not.toContain('ref="demo"');
     expect(content.trimEnd().endsWith('<!-- /ref -->')).toBe(true);
     // Round-trips through the parser it is written for.
     expect(scanMarkers(content).ranges).toHaveLength(1);
   });
 
-  it('wraps non-code content without a fence', () => {
-    const content = buildRefContent({ uuid: 'u1', content: '| a | b |', object_type: { type: 'Table' } });
+  it('omits ref attribute by default in buildCodeBlockAttrs to prevent duplicate indexing', () => {
+    expect(buildCodeBlockAttrs({ ref_id: 'test-ref', session: 's1' })).toBe(' session="s1"');
+    expect(buildCodeBlockAttrs({ ref_id: 'test-ref', session: 's1' }, { includeRef: true })).toBe(
+      ' session="s1" ref="test-ref"',
+    );
+  });
+
+  it('wraps non-code content without a fence and strips trailing ref attributes', () => {
+    const content = buildRefContent({
+      uuid: 'u1',
+      content: '| a | b |\n{ref="u1"}',
+      object_type: { type: 'Table' },
+    });
 
     expect(content).toContain('<!-- ref: u1 -->');
+    expect(content).toContain('| a | b |');
+    expect(content).not.toContain('{ref="u1"}');
     expect(content).not.toContain('```');
   });
 

@@ -84,8 +84,8 @@ export const referencePickerTooltip = showTooltip.compute([referencePickerField]
 
       const render = (pState: ReferencePickerState) => {
         const { scope } = view.state.field(referenceContextField);
-        renderStatus(status, pState, scope);
-        renderFooter(footer, scope, pState);
+        renderStatus(status, pState, scope, view);
+        renderFooter(footer, pState);
         renderOptions(list, base, view, pState);
 
         if (pState.items.length === 0) {
@@ -100,7 +100,9 @@ export const referencePickerTooltip = showTooltip.compute([referencePickerField]
 
       return {
         dom,
-
+        mount() {
+          dom.parentElement?.classList.add('cm-tooltip--reference-picker');
+        },
         destroy() {
           for (const attr of [
             'role',
@@ -153,45 +155,139 @@ const SCOPE_LABELS: Record<PickerScope, string> = {
   workspace: 'Workspace',
 };
 
-/**
- * The keys, and which slice of the workspace is being searched.
- *
- * This replaces a row of three radio pills: scope is changed rarely, and it was
- * the largest piece of chrome in a small dropdown.
- */
-function renderFooter(el: HTMLElement, scope: PickerScope, pState: ReferencePickerState) {
-  const runnable = pState.items.some((result) => result.object_type === 'CodeBlock');
-  const keys = ['↵ insert', runnable ? '⌘↵ run' : null, `⇥ ${SCOPE_LABELS[scope]}`].filter(Boolean);
-  el.textContent = keys.join('   ');
-  el.hidden = pState.items.length === 0;
+function renderTypeIcon(type: string): HTMLElement {
+  const container = document.createElement('span');
+  container.className = 'cm-reference-picker__icon-box';
+  container.setAttribute('aria-hidden', 'true');
+
+  const lower = (type || '').toLowerCase();
+  let svg = '';
+
+  if (lower.includes('table')) {
+    svg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/></svg>';
+  } else if (lower.includes('diagram') || lower.includes('mermaid')) {
+    svg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><path d="M6.5 10v4a2 2 0 0 0 2 2h5"/><rect width="7" height="7" x="14" y="14" rx="1"/></svg>';
+  } else if (lower.includes('math')) {
+    svg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v3"/><path d="M4 4l10 8-10 8h16v-3"/></svg>';
+  } else if (lower.includes('image')) {
+    svg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>';
+  } else {
+    svg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
+  }
+
+  container.innerHTML = svg;
+  return container;
 }
 
-function renderStatus(el: HTMLElement, pState: ReferencePickerState, scope: PickerScope) {
+function renderFooter(el: HTMLElement, pState: ReferencePickerState) {
+  el.replaceChildren();
+  if (pState.items.length === 0) {
+    el.hidden = true;
+    return;
+  }
+  el.hidden = false;
+
+  const shortcuts = [
+    { key: '↵', label: 'Insert' },
+    { key: '↑↓', label: 'Navigate' },
+    { key: '⇥', label: 'Scope' },
+    { key: 'esc', label: 'Close' },
+  ];
+
+  for (const item of shortcuts) {
+    const hint = document.createElement('span');
+    hint.className = 'cm-reference-picker__hint';
+
+    const kbd = document.createElement('kbd');
+    kbd.className = 'cm-reference-picker__kbd';
+    kbd.textContent = item.key;
+
+    const lbl = document.createElement('span');
+    lbl.className = 'cm-reference-picker__hint-label';
+    lbl.textContent = item.label;
+
+    hint.appendChild(kbd);
+    hint.appendChild(lbl);
+    el.appendChild(hint);
+  }
+}
+
+function renderStatus(
+  el: HTMLElement,
+  pState: ReferencePickerState,
+  scope: PickerScope,
+  view: EditorView,
+) {
+  el.replaceChildren();
+
   if (pState.loading) {
-    el.textContent = 'Searching…';
+    el.className = 'cm-reference-picker__status';
+    el.textContent = 'Searching references…';
     el.hidden = false;
     return;
   }
 
   if (pState.error) {
+    el.className = 'cm-reference-picker__status cm-reference-picker__status--error';
     el.textContent = `Search failed: ${pState.error}`;
     el.hidden = false;
     return;
   }
 
   if (pState.items.length === 0) {
-    // Only blocks carrying `ref="…"` are indexed as referenceable, so an empty
-    // result is far more often a missing attribute than a missing block.
-    el.textContent = pState.query
-      ? `No blocks match "${pState.query}". A block is referenceable once it carries a ref="…" attribute.`
-      : 'No referenceable blocks in scope. Add ref="…" to a block to reference it.';
+    el.className = 'cm-reference-picker__empty';
     el.hidden = false;
+
+    const icon = document.createElement('div');
+    icon.className = 'cm-reference-picker__empty-icon';
+    icon.innerHTML =
+      '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M8 11h6"/></svg>';
+
+    const title = document.createElement('div');
+    title.className = 'cm-reference-picker__empty-title';
+    title.textContent = pState.query ? `No references matching "${pState.query}"` : 'No references in scope';
+
+    const hint = document.createElement('div');
+    hint.className = 'cm-reference-picker__empty-hint';
+    hint.innerHTML = 'Add <code>{ref="my-name"}</code> to a table, math block, or diagram to reference it.';
+
+    el.appendChild(icon);
+    el.appendChild(title);
+    el.appendChild(hint);
     return;
   }
 
-  const count = `${pState.items.length} result${pState.items.length === 1 ? '' : 's'}`;
-  el.textContent = `${SCOPE_LABELS[scope]} · ${count}`;
+  el.className = 'cm-reference-picker__header';
   el.hidden = false;
+
+  const titleBox = document.createElement('div');
+  titleBox.className = 'cm-reference-picker__title';
+  titleBox.innerHTML =
+    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg> <span>Reference</span>';
+
+  const scopesBox = document.createElement('div');
+  scopesBox.className = 'cm-reference-picker__scopes';
+
+  for (const s of SCOPES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `cm-reference-picker__scope-btn${s.key === scope ? ' cm-reference-picker__scope-btn--active' : ''}`;
+    btn.textContent = s.label;
+    btn.title = `Filter by ${s.label} (Tab)`;
+    btn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      applyScope(view, s.key);
+    });
+    scopesBox.appendChild(btn);
+  }
+
+  const countBadge = document.createElement('span');
+  countBadge.className = 'cm-reference-picker__count';
+  countBadge.textContent = `${pState.items.length}`;
+
+  el.appendChild(titleBox);
+  el.appendChild(scopesBox);
+  el.appendChild(countBadge);
 }
 
 function renderOptions(
@@ -209,7 +305,10 @@ function renderOptions(
     list.appendChild(buildOption(base, view, result, idx, idx === selected));
   });
 
-  list.children[selected]?.scrollIntoView({ block: 'nearest' });
+  const selectedEl = list.children[selected] as HTMLElement | undefined;
+  if (selectedEl && typeof selectedEl.scrollIntoView === 'function') {
+    selectedEl.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 function buildOption(
@@ -226,18 +325,40 @@ function buildOption(
   option.setAttribute('aria-selected', String(isSelected));
   option.dataset.active = String(isSelected);
 
+  const icon = renderTypeIcon(result.object_type);
+
+  const body = document.createElement('div');
+  body.className = 'cm-reference-picker__body';
+
   const name = document.createElement('span');
   name.className = 'cm-reference-picker__name';
   name.textContent = optionLabel(result);
+  body.appendChild(name);
 
-  // `ds-menu__shortcut` already pushes itself to the right of a menu row.
+  if (result.name && result.name !== result.ref_id && !result.name.startsWith('Code Block')) {
+    const sub = document.createElement('span');
+    sub.className = 'cm-reference-picker__sub';
+    sub.textContent = result.name;
+    body.appendChild(sub);
+  }
+
   const meta = document.createElement('span');
   meta.className = 'ds-menu__shortcut cm-reference-picker__meta';
-  const file = result.document_path.split('/').pop() || result.document_path;
-  const kind = result.language || result.object_type.toLowerCase();
-  meta.textContent = `${kind} · ${file}`;
 
-  option.appendChild(name);
+  const badge = document.createElement('span');
+  badge.className = 'cm-reference-picker__badge';
+  badge.textContent = result.object_type;
+
+  const file = result.document_path.split('/').pop() || result.document_path;
+  const fileEl = document.createElement('span');
+  fileEl.className = 'cm-reference-picker__file';
+  fileEl.textContent = file;
+
+  meta.appendChild(badge);
+  meta.appendChild(fileEl);
+
+  option.appendChild(icon);
+  option.appendChild(body);
   option.appendChild(meta);
 
   option.addEventListener('mousedown', (e) => {

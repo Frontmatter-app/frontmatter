@@ -45,13 +45,8 @@ export const transclusionDecoField = StateField.define<DecorationSet>({
   update(deco, tr) {
     const prevResolved = tr.startState.field(resolvedObjectsField);
     const currResolved = tr.state.field(resolvedObjectsField);
-    // Execution state lives in the context field and changes without touching
-    // the document, so it has to be watched explicitly — otherwise a finished
-    // run leaves its spinner on screen until the next keystroke.
-    const prevExecuting = tr.startState.field(referenceContextField).executing;
-    const currExecuting = tr.state.field(referenceContextField).executing;
 
-    if (!tr.docChanged && prevResolved === currResolved && prevExecuting === currExecuting) {
+    if (!tr.docChanged && prevResolved === currResolved) {
       return deco.map(tr.changes);
     }
 
@@ -65,7 +60,7 @@ function buildDecorations(state: EditorState, resolved: { [id: string]: Resoluti
 
   if (ranges.length === 0 && unclosed.length === 0) return Decoration.none;
 
-  const { ydoc, executing } = state.field(referenceContextField);
+  const { ydoc } = state.field(referenceContextField);
   const decorations: Range<Decoration>[] = [];
 
   for (const range of ranges) {
@@ -97,7 +92,7 @@ function buildDecorations(state: EditorState, resolved: { [id: string]: Resoluti
 
     decorations.push(
       Decoration.widget({
-        widget: new StatusWidget(range.type, range.id, name, status, executing.has(range.id), obj),
+        widget: new StatusWidget(range.type, range.id, name, status, false, obj),
         side: -1,
         block: true,
       }).range(state.doc.line(startLine).from),

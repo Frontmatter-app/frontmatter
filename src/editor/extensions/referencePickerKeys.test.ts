@@ -26,12 +26,11 @@ afterEach(() => {
 function result(over: Partial<ObjectSearchResult> = {}): ObjectSearchResult {
   return {
     uuid: 'u1',
-    name: 'Code Block 4f23416b',
-    object_type: 'CodeBlock',
+    name: 'Sales Table',
+    object_type: 'Table',
     document_path: 'notes/a.md',
     start_line: 1,
-    ref_id: 'load-csv',
-    language: 'python',
+    ref_id: 'sales-table',
     ...over,
   };
 }
@@ -81,17 +80,8 @@ describe('picker keys', () => {
     press(view, 'Enter');
 
     expect(selectItem).toHaveBeenCalledTimes(1);
-    expect(selectItem.mock.calls[0][1]).toMatchObject({ ref_id: 'load-csv' });
+    expect(selectItem.mock.calls[0][1]).toMatchObject({ ref_id: 'sales-table' });
     expect(selectItem.mock.calls[0][2]).toBe('ref');
-  });
-
-  it('runs a code block on Mod-Enter', () => {
-    const view = openWith([result()]);
-
-    press(view, 'Enter', true);
-
-    expect(selectItem).toHaveBeenCalledTimes(1);
-    expect(selectItem.mock.calls[0][2]).toBe('exec');
   });
 
   it('acts on whichever result is highlighted', () => {
@@ -103,16 +93,12 @@ describe('picker keys', () => {
     expect(selectItem.mock.calls[0][1]).toMatchObject({ ref_id: 'second' });
   });
 
-  it('does not run something that is not code, and does not leak the key', () => {
-    // A table has nothing to execute; the keystroke must still not reach the
-    // document and type a newline behind the open picker.
-    const view = openWith([result({ object_type: 'Table', language: null })]);
+  it('does not trigger execution on Mod-Enter', () => {
+    const view = openWith([result()]);
 
-    const event = press(view, 'Enter', true);
+    press(view, 'Enter', true);
 
     expect(selectItem).not.toHaveBeenCalled();
-    expect(event.defaultPrevented).toBe(true);
-    expect(view.state.doc.toString()).toBe('@load');
   });
 
   it('leaves Enter alone when the picker is closed', () => {

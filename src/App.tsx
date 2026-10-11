@@ -5,6 +5,7 @@ import { DesktopLayout } from './layout/DesktopLayout';
 import { useSettingsStore } from './settings/settingsStore';
 import { createRegistry } from './features/registry';
 import { shellFeatures } from './features/shellFeatures';
+import { useGitSync } from './git/useGitSync';
 
 // Built once at module scope: the manifest is static, so the resolved graph is
 // too. `App` imports no feature module directly — removing a feature from the
@@ -15,8 +16,12 @@ if (shell.skipped.length > 0) {
 }
 
 function MainApp() {
-  const { isInitializing } = useWorkspace();
+  const { isInitializing, workspacePath } = useWorkspace();
   const { settings } = useSettingsStore();
+
+  // Mounted here, not in a panel: both sidebars read the git store, and neither
+  // may be the one whose visibility decides whether it stays current.
+  useGitSync(settings.versionControl?.enabled ? workspacePath : null);
 
   if (isInitializing) {
     return (

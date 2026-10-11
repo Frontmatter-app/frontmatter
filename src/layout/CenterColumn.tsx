@@ -14,6 +14,7 @@ import type { GrammarLint } from '../review/grammarIssues';
 import { useSettingsStore } from '../settings/settingsStore';
 import { invoke } from '@tauri-apps/api/core';
 import { useChromeStore } from './chromeStore';
+import { FrontmatterEmptyState, FrontmatterLoading } from './FrontmatterBrand';
 
 export function CenterColumn({ className, style }: { className?: string; style?: React.CSSProperties }) {
   const { openTabs, currentDocumentId, activeVersionId, setActiveVersionId, documents, workspacePath } = useWorkspace();
@@ -176,41 +177,18 @@ export function CenterColumn({ className, style }: { className?: string; style?:
 
   if (openTabs.length === 0) {
     return (
-      <div className={cn("flex flex-col items-center justify-center text-center p-8 h-full overflow-y-auto w-full", className)}>
-        <div className="flex flex-col items-center justify-center select-none pointer-events-none">
-          <img
-            src="/app-logo.png"
-            alt="Frontmatter"
-            style={{
-              width: '572px',
-              height: '572px',
-              objectFit: 'contain',
-              opacity: 0.19,
-              animation: 'empty-state-bounce 1.8s ease-in-out infinite',
-            }}
-          />
-        </div>
-
-        <div
-          style={{
-            width: '120px',
-            height: '12px',
-            borderRadius: '50%',
-            background: 'rgba(0, 0, 0, 0.5)',
-            filter: 'blur(4px)',
-            position: 'relative',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            marginTop: '-6px',
-            animation: 'empty-state-shadow 1.8s ease-in-out infinite',
-          }}
-        />
+      <div className={cn("flex flex-col items-center justify-center text-center h-full overflow-y-auto w-full", className)}>
+        <FrontmatterEmptyState />
       </div>
     );
   }
 
   if (!currentDocumentId || !ydoc) {
-    return <div className={cn("flex flex-col items-center justify-center text-gray-400 w-full h-full", className)}>Loading...</div>;
+    return (
+      <div className={cn("flex flex-col items-center justify-center w-full h-full", className)}>
+        <FrontmatterLoading />
+      </div>
+    );
   }
 
   const scrollToTop = () => {
