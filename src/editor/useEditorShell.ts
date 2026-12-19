@@ -19,24 +19,20 @@ import type { EditorHandle } from './createEditor';
  */
 
 /**
- * Resolves the awareness instance the collaboration extension binds to.
+ * Resolves the awareness instance the Yjs editor binding uses.
  *
- * The registry owns one instance per open document, for exactly as long as the
- * document is open, and hands the same one to the room when it connects. That
- * ownership is the fix for a bug with no visible symptom other than the feature
- * never working: this hook used to ask the *provider* for its awareness and,
- * finding none — a provider needs a network round trip, an editor mounts
- * immediately — fall back to building a private instance. `yCollab` binds to
- * whatever it is given at construction and never looks again, so every editor
- * in the app spent its life bound to an awareness with exactly one participant
- * in it. Remote carets were fully implemented and could not appear.
- *
- * A document with no room still gets one, and it stays empty. Nothing branches
- * on whether collaboration is available; the cursor extension simply has no
- * peers to draw.
+ * The registry owns one instance per open document for as long as the document
+ * is open. `yCollab` binds to whatever it is given at construction, so the
+ * editor must receive the registry's instance rather than a private one.
  */
 export function useAwareness(ydoc: Y.Doc | null, documentId?: string): Awareness | null {
-  const [awareness, setAwareness] = useState<Awareness | null>(null);
+  const [awareness, setAwareness] = useState<Awareness | null>(() => {
+    if (!ydoc) return null;
+    if (documentId) {
+      return registry.awarenessFor(documentId) ?? null;
+    }
+    return null;
+  });
 
   useEffect(() => {
     if (!ydoc) { setAwareness(null); return; }
@@ -122,35 +118,36 @@ export interface EditorAppearanceSettings {
  * changing a font keeps the caret, the scroll position and the undo history.
  */
 export function useEditorAppearance(
-  handleRef: RefObject<EditorHandle | null>,
+  handleOrRef: EditorHandle | RefObject<EditorHandle | null> | null,
   settings: EditorAppearanceSettings,
   spellCheckCompartment: Compartment,
 ): void {
   const { fontFamily, fontSize, lineHeight, spellCheck, livePreview } = settings;
+  const handle: EditorHandle | null =
+    handleOrRef && 'current' in handleOrRef ? handleOrRef.current : (handleOrRef as EditorHandle | null);
 
   useEffect(() => {
-    const handle = handleRef.current;
     if (!handle) return;
     handle.view.dispatch({
       effects: handle.fontCompartment.reconfigure(
         createFontTheme(fontFamily, fontSize, lineHeight ?? '1.8'),
       ),
     });
-  }, [handleRef, fontFamily, fontSize, lineHeight]);
+  }, [handle, fontFamily, fontSize, lineHeight]);
 
   useEffect(() => {
-    const handle = handleRef.current;
     if (!handle) return;
     handle.view.dispatch({
       effects: spellCheckCompartment.reconfigure(
         EditorView.contentAttributes.of({ spellcheck: String(spellCheck ?? true) }),
       ),
     });
-  }, [handleRef, spellCheck, spellCheckCompartment]);
+  }, [handle, spellCheck, spellCheckCompartment]);
 
   useEffect(() => {
-    handleRef.current?.view.dispatch({ effects: refreshInlinePreviewEffect.of() });
-  }, [handleRef, livePreview]);
+    if (!handle) return;
+    handle.view.dispatch({ effects: refreshInlinePreviewEffect.of() });
+  }, [handle, livePreview]);
 }
 
 /** Mirrors focus mode onto the body, which is where the CSS hangs off it. */

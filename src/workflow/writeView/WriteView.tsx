@@ -7,6 +7,7 @@ import { SelectionToolbar } from '../../components/SelectionToolbar';
 import { linkCommand } from '../../editor/formatting/commands';
 import { useWriteEditor } from './useWriteEditor';
 import { getContextFromYdoc } from '../../images/imageContext';
+import { showToast } from '../../lib/toast';
 
 const WIDTH_MAP: Record<string, string> = { narrow: '560px', medium: '720px', wide: '900px', full: '100%' };
 
@@ -24,13 +25,13 @@ export function WriteView({ ydoc, documentId }: { ydoc: Y.Doc; documentId?: stri
   const maxWidth = WIDTH_MAP[settings.editorWidth] || '720px';
 
   return (
-    <div className={`w-full h-full pb-32 frontmatter-editor-container relative ${focusMode ? 'focus-mode-active' : ''}`}>
+    <div className={`w-full min-h-full pb-32 frontmatter-editor-container relative ${focusMode ? 'focus-mode-active' : ''}`}>
       <ReadOnlyNotice reason={readOnlyReason} />
       {/* `data-stage` is how the inline-preview interaction layer knows which
           stage it is in. Without it, `getStage()` returned null here and every
           click on an image was swallowed with the caret left where it was. */}
-      <div className="flex items-center justify-center w-full h-full min-h-[300px]" data-stage="write">
-        <div ref={containerRef} className="w-full h-full" style={{ maxWidth }} />
+      <div className="w-full min-h-[300px]" data-stage="write">
+        <div ref={containerRef} className="w-full min-h-[300px] mx-auto" style={{ maxWidth }} />
       </div>
       {createPortal(
         <EditorContextMenu
@@ -40,19 +41,30 @@ export function WriteView({ ydoc, documentId }: { ydoc: Y.Doc; documentId?: stri
           onCopy={() => {
             if (!handleRef.current) return;
             const { from, to } = handleRef.current.view.state.selection.main;
-            navigator.clipboard.writeText(handleRef.current.view.state.sliceDoc(from, to));
+            void navigator.clipboard.writeText(handleRef.current.view.state.sliceDoc(from, to)).catch(() => {
+              showToast('Could not copy to the clipboard.');
+            });
             setContextMenuPos(null);
           }}
           onCut={() => {
             if (!handleRef.current) return;
+            const { from, to } = handleRef.current.view.state.selection.main;
+            void navigator.clipboard.writeText(handleRef.current.view.state.sliceDoc(from, to)).catch(() => {
+              showToast('Could not cut to the clipboard.');
+            });
             handleRef.current.view.dispatch(handleRef.current.view.state.replaceSelection(''));
             handleRef.current.view.focus();
             setContextMenuPos(null);
           }}
           onPaste={async () => {
             if (!handleRef.current) return;
-            handleRef.current.view.dispatch(handleRef.current.view.state.replaceSelection(await navigator.clipboard.readText()));
-            handleRef.current.view.focus();
+            try {
+              const text = await navigator.clipboard.readText();
+              handleRef.current.view.dispatch(handleRef.current.view.state.replaceSelection(text));
+              handleRef.current.view.focus();
+            } catch {
+              showToast('Could not read the clipboard.');
+            }
             setContextMenuPos(null);
           }}
           onDelete={() => {

@@ -13,10 +13,9 @@
  * so nothing here needs a clone, a checkout, or the `git` binary. That keeps
  * committing available to a client that has only a token.
  *
- * **Tokens never leave the client.** The collaboration server is not given
- * repository credentials; the desktop app commits using a token held in the
- * operating system keychain. A compromised sync server therefore cannot write
- * to anybody's repository.
+ * **Tokens never leave the native process.** The desktop app commits using a
+ * token held in the operating system keychain. The webview asks Rust to sign
+ * forge HTTP requests; it never receives the raw token.
  */
 import type {
   Branch,

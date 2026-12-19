@@ -12,27 +12,15 @@
  * one session and then fails for everybody, with reconnecting by hand as the
  * only way back. Refresh happens transparently in `keychainTokens`.
  *
- * Keyed by provider so connecting GitHub does not evict GitLab.
+ * Keyed by provider so a future adapter cannot evict the GitHub token.
  */
 import { invoke } from '../filesystem/tauriCommands';
-import {
-  GITHUB_DEVICE_FLOW,
-  GITLAB_DEVICE_FLOW,
-  refreshAccessToken,
-  type DeviceFlowConfig,
-  type TokenSet,
-} from './deviceFlow';
+import { type TokenSet } from './deviceFlow';
 import type { ForgeKind } from './types';
 import type { TokenProvider } from './ports';
 
 function accountKey(kind: ForgeKind): string {
   return `forge:${kind}`;
-}
-
-function configFor(kind: ForgeKind): DeviceFlowConfig | null {
-  if (kind === 'github') return GITHUB_DEVICE_FLOW;
-  if (kind === 'gitlab') return GITLAB_DEVICE_FLOW;
-  return null;
 }
 
 export async function storeTokenSet(kind: ForgeKind, tokens: TokenSet): Promise<void> {
@@ -42,51 +30,12 @@ export async function storeTokenSet(kind: ForgeKind, tokens: TokenSet): Promise<
   });
 }
 
-export async function readTokenSet(kind: ForgeKind): Promise<TokenSet | null> {
-  const raw = await invoke<string | null>('credential_get', { account: accountKey(kind) });
-  if (!raw) return null;
-
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed.accessToken === 'string') return parsed as TokenSet;
-  } catch {
-    // Not JSON. An older build stored the bare access token, so treat the
-    // whole value as one rather than making the user reconnect.
-  }
-  return { accessToken: raw, refreshToken: null, expiresAt: null };
-}
-
 /**
- * A usable access token, refreshed if it has expired.
- *
- * Returns null when there is no connection, or when the refresh token is spent
- * — the caller's correct response to both is to ask the user to connect.
+ * Tokens stay in the keychain. JavaScript only learns whether a connection
+ * exists; `forge_request` signs provider calls in Rust and refreshes there.
  */
 export async function readToken(kind: ForgeKind): Promise<string | null> {
-  const stored = await readTokenSet(kind);
-  if (!stored) return null;
-
-  const expired = stored.expiresAt !== null && Date.now() >= stored.expiresAt;
-  if (!expired) return stored.accessToken;
-
-  const config = configFor(kind);
-  if (!config || !stored.refreshToken) {
-    // Expired with no way to renew. Clear it so the UI reports a disconnected
-    // provider rather than one that fails every request.
-    await forgetToken(kind);
-    return null;
-  }
-
-  try {
-    const renewed = await refreshAccessToken(config, stored.refreshToken);
-    // GitHub rotates the refresh token on every use, so the new set must be
-    // stored — reusing a spent refresh token revokes the whole grant.
-    await storeTokenSet(kind, renewed);
-    return renewed.accessToken;
-  } catch {
-    await forgetToken(kind);
-    return null;
-  }
+  return (await isConnected(kind)) ? 'connected' : null;
 }
 
 export async function forgetToken(kind: ForgeKind): Promise<void> {

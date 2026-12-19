@@ -10,6 +10,7 @@ import { reconcileIntoDocument } from "./gitReconcile";
 import { generateDraftFromMarkdown } from "./draftUtils";
 import { saveToLocalDb, syncDraftNodesToDb, loadDocData, applyDocData, buildDocSavePayload } from "./documentSync";
 import { sweepLocalAssets } from "../images/assetGc";
+import { dirOf } from "../images/imageContext";
 import { assetsForCommit, documentAssetSource, drawingsForCommit } from "../images/assetsForCommit";
 import type { FileChange } from "../forge/types";
 import { GitBackedDocument, type CommitOutcome, type GitDocumentTarget } from "./gitBackedDocument";
@@ -482,22 +483,7 @@ export class DocumentRegistry {
     };
   }
 
-  /**
-   * Everyone who was in the document this session, as commit trailers.
-   *
-   * A collaborative session produces one commit containing several people's
-   * writing, and attributing it solely to whoever pressed the button would be a
-   * quiet lie about who wrote what. Peers who have hidden their address are
-   * dropped rather than given a fabricated one.
-   *
-   * **Accumulated, not sampled.** This used to read the peers currently
-   * connected, which made the trailers empty in the one case that most needed
-   * them: the default policy commits when the room empties, and the room
-   * emptying is precisely the moment when nobody else is connected. Every
-   * automatic commit of a shared session was therefore attributed to one
-   * person. Who contributed is a fact about the session, not about the instant
-   * the commit happens to fire, so it is recorded as people arrive.
-   */
+  /** Co-author trailers. This build is single-user, so the list is empty. */
   private coAuthorsFor(_documentId: string): Array<{ name: string; email: string }> {
     return [];
   }
@@ -619,14 +605,16 @@ export class DocumentRegistry {
     // are moved to `.assets/trash`, and only once they are a day old.
     const filePath = doc.getMap("meta").get("file_path") as string | undefined;
     if (filePath) {
-      const docDir = filePath.substring(0, filePath.lastIndexOf("/"));
-      sweepLocalAssets(doc, docDir)
-        .then(({ trashed }) => {
-          if (trashed.length > 0) {
-            console.info(`[assets] Moved ${trashed.length} unreferenced image(s) to .assets/trash`);
-          }
-        })
-        .catch((e) => console.warn("[assets] Sweep failed:", e));
+      const docDir = dirOf(filePath);
+      if (docDir) {
+        sweepLocalAssets(doc, docDir)
+          .then(({ trashed }) => {
+            if (trashed.length > 0) {
+              console.info(`[assets] Moved ${trashed.length} unreferenced image(s) to .assets/trash`);
+            }
+          })
+          .catch((e) => console.warn("[assets] Sweep failed:", e));
+      }
     }
   }
 

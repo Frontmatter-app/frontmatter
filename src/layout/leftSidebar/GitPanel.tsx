@@ -6,6 +6,7 @@ import * as git from '../../git/gitController';
 import { useWorkspacePermissions } from '../../permissions/useRepoPermissions';
 import { useSettingsStore } from '../../settings/settingsStore';
 import { GitHeaderBar, RemoteSection, ChangesSection } from './gitPanelSections';
+import { CommitDocumentSection } from '../../forge/CommitDocumentSection';
 import type * as Y from 'yjs';
 
 /**
@@ -15,7 +16,7 @@ import type * as Y from 'yjs';
  * ahead/behind sync indicator, staged/unstaged changes, inline diff preview,
  * keyboard shortcuts, and undo commit.
  */
-export function GitPanel({ ydoc: _ydoc = null }: { ydoc?: Y.Doc | null }) {
+export function GitPanel({ ydoc = null }: { ydoc?: Y.Doc | null }) {
   const {
     workspacePath,
     currentDocumentId,
@@ -240,6 +241,14 @@ export function GitPanel({ ydoc: _ydoc = null }: { ydoc?: Y.Doc | null }) {
             addingRemote={addingRemote}
             onAddRemote={handleAddRemote}
             isRepoContext={isRepoContext}
+          />
+
+          <CommitDocumentSection
+            workspacePath={workspacePath}
+            documentId={currentDocumentId}
+            filePath={documents.find(d => d.id === currentDocumentId)?.file_path}
+            ydoc={ydoc}
+            active={gitOpen}
           />
         </div>
       )}

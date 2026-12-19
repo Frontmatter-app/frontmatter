@@ -100,11 +100,11 @@ async fn git(args: Vec<String>, cwd: String) -> Result<String, String> {
 /// connected in the app.
 async fn git_auth(args: Vec<String>, cwd: String, token: Option<String>) -> Result<String, String> {
     match token {
-        Some(secret) => tokio::task::spawn_blocking(move || {
-            run_git_authenticated(&args, &cwd, &secret)
-        })
-        .await
-        .map_err(|e| format!("git task failed: {e}"))?,
+        Some(secret) => {
+            tokio::task::spawn_blocking(move || run_git_authenticated(&args, &cwd, &secret))
+                .await
+                .map_err(|e| format!("git task failed: {e}"))?
+        }
         None => git(args, cwd).await,
     }
 }
@@ -132,6 +132,23 @@ async fn repo_root(path: &str) -> Result<String, String> {
 #[tauri::command]
 pub async fn git_is_available() -> Result<bool, String> {
     Ok(git(args!["--version"], ".".to_string()).await.is_ok())
+}
+
+/// The name git will put on the next commit, if one is configured.
+#[tauri::command]
+pub async fn git_user_name(path: Option<String>) -> Result<Option<String>, String> {
+    let cwd = path.unwrap_or_else(|| ".".to_string());
+    match git(args!["config", "--get", "user.name"], cwd).await {
+        Ok(name) => {
+            let trimmed = name.trim().to_string();
+            if trimmed.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(trimmed))
+            }
+        }
+        Err(_) => Ok(None),
+    }
 }
 
 #[tauri::command]
@@ -305,7 +322,10 @@ pub async fn git_unstage(path: String, files: Vec<String>) -> Result<(), String>
     let root = repo_root(&path).await?;
 
     let (restore, remove) = if files.is_empty() {
-        (args!["restore", "--staged", "."], args!["rm", "--cached", "-r", "."])
+        (
+            args!["restore", "--staged", "."],
+            args!["rm", "--cached", "-r", "."],
+        )
     } else {
         let mut restore = args!["restore", "--staged", "--"];
         restore.extend(files.clone());
@@ -376,7 +396,11 @@ pub async fn git_unpushed(path: String) -> Result<Vec<String>, String> {
     )
     .await
     .unwrap_or_default();
-    Ok(out.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
+    Ok(out
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect())
 }
 
 /// Pushes, optionally to a named remote and branch.
@@ -399,7 +423,12 @@ pub async fn git_push(
             command.push(target);
         }
     }
-    git_auth(command, root, token).await?;
+    git_auth(
+        command,
+        root,
+        token.or_else(crate::commands::credentials::stored_forge_token),
+    )
+    .await?;
     Ok(())
 }
 
@@ -418,7 +447,12 @@ pub async fn git_pull(
             command.push(target);
         }
     }
-    git_auth(command, root, token).await?;
+    git_auth(
+        command,
+        root,
+        token.or_else(crate::commands::credentials::stored_forge_token),
+    )
+    .await?;
     Ok(())
 }
 
@@ -572,7 +606,11 @@ pub async fn git_write_gitignore(path: String, patterns: Vec<String>) -> Result<
 }
 
 #[tauri::command]
-pub async fn git_show_file(path: String, commit: String, file_path: String) -> Result<String, String> {
+pub async fn git_show_file(
+    path: String,
+    commit: String,
+    file_path: String,
+) -> Result<String, String> {
     let root = repo_root(&path).await?;
     git(args!["show", format!("{commit}:{file_path}")], root).await
 }
@@ -654,7 +692,12 @@ pub async fn git_undo_commit(path: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn git_fetch(path: String, token: Option<String>) -> Result<(), String> {
     let root = repo_root(&path).await?;
-    git_auth(args!["fetch", "--all"], root, token).await?;
+    git_auth(
+        args!["fetch", "--all"],
+        root,
+        token.or_else(crate::commands::credentials::stored_forge_token),
+    )
+    .await?;
     Ok(())
 }
 
@@ -683,7 +726,7 @@ pub async fn git_create_checkpoint(
     // 1. Add file to temporary index
     let mut add_cmd = Command::new("git");
     add_cmd
-        .args(&["add", "-f", "--", &repo_rel])
+        .args(["add", "-f", "--", &repo_rel])
         .current_dir(&root)
         .env("GIT_INDEX_FILE", &tmp_index)
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -700,7 +743,7 @@ pub async fn git_create_checkpoint(
     // 2. Write tree from temporary index
     let mut tree_cmd = Command::new("git");
     tree_cmd
-        .args(&["write-tree"])
+        .args(["write-tree"])
         .current_dir(&root)
         .env("GIT_INDEX_FILE", &tmp_index)
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -739,7 +782,13 @@ pub async fn git_create_checkpoint(
 
     // 6. Return parsed commit
     let log_raw = git(
-        args!["log", "-1", "-z", "--format=%H%x1f%h%x1f%s%x1f%an%x1f%aI", &commit_sha],
+        args![
+            "log",
+            "-1",
+            "-z",
+            "--format=%H%x1f%h%x1f%s%x1f%an%x1f%aI",
+            &commit_sha
+        ],
         root,
     )
     .await?;
@@ -757,10 +806,18 @@ pub async fn git_checkpoint_log(
 ) -> Result<Vec<GitCommit>, String> {
     let root = repo_root(&path).await?;
     let ref_name = "refs/frontmatter/checkpoints";
-    if git(args!["rev-parse", "-q", "--verify", ref_name], root.clone()).await.is_err() {
+    if git(args!["rev-parse", "-q", "--verify", ref_name], root.clone())
+        .await
+        .is_err()
+    {
         return Ok(vec![]);
     }
-    let mut command = args!["log", "-z", "--format=%H%x1f%h%x1f%s%x1f%an%x1f%aI", ref_name];
+    let mut command = args![
+        "log",
+        "-z",
+        "--format=%H%x1f%h%x1f%s%x1f%an%x1f%aI",
+        ref_name
+    ];
     if let Some(file) = file_path {
         command.push("--follow".to_string());
         command.push("--".to_string());
@@ -795,7 +852,9 @@ mod tests {
 
     #[test]
     fn recognises_the_empty_repository_errors() {
-        assert!(is_empty_history_error("fatal: your current branch 'main' does not have any commits yet"));
+        assert!(is_empty_history_error(
+            "fatal: your current branch 'main' does not have any commits yet"
+        ));
         assert!(!is_empty_history_error("fatal: not a git repository"));
     }
 
@@ -845,7 +904,8 @@ mod tests {
 
     #[test]
     fn adds_missing_ignore_entries_without_dropping_existing_ones() {
-        let dir = std::env::temp_dir().join(format!("frontmatter_gitignore_{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("frontmatter_gitignore_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(".gitignore"), "node_modules/\n").unwrap();
 
@@ -864,7 +924,8 @@ mod tests {
 
     #[test]
     fn does_not_duplicate_existing_ignore_entries() {
-        let dir = std::env::temp_dir().join(format!("frontmatter_gitignore2_{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("frontmatter_gitignore2_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(".gitignore"), ".app/\n.DS_Store\n").unwrap();
 

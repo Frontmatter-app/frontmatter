@@ -17,6 +17,8 @@ import { DsSelect } from '../design/components';
 import { showNativePrompt } from '../components/PromptDialog';
 import { importToAssets, saveAnnotatedImage } from '../images/imageService';
 import type { ImageContext } from '../images/imageTypes';
+import { withActiveEditor } from '../editor/activeEditor';
+import { applyImage } from '../editor/formatting/commands';
 
 /** Sentinel for the picker's "create one" entry, which no slug can collide with. */
 const NEW_DRAWING = ' new';
@@ -184,7 +186,12 @@ export function ExcalidrawModal() {
         // ordinary commit path.
         await writeDrawingLocally(ctx.docDir, slug ?? 'drawing', readSceneFromDoc(ydoc));
 
-        useExcalidrawStore.getState().onSave?.(result.url);
+        const onSaveCb = useExcalidrawStore.getState().onSave;
+        if (onSaveCb) {
+          onSaveCb(result.url);
+        } else {
+          withActiveEditor((activeView) => applyImage(activeView, result.url));
+        }
         setSaving(false); setApi(null); close();
         return;
       }

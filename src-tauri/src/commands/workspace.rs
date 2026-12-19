@@ -1,8 +1,8 @@
 use serde::Serialize;
 use sqlx::Row;
 use std::str::FromStr;
-use tauri::Manager;
 use tauri::Emitter;
+use tauri::Manager;
 
 #[derive(Serialize)]
 pub struct DocumentMeta {
@@ -41,6 +41,37 @@ pub fn default_local_folder() -> Result<std::path::PathBuf, String> {
     Ok(home.join("Frontmatter").join("Personal"))
 }
 
+fn app_config_dir() -> Result<std::path::PathBuf, String> {
+    let dir = dirs::config_dir()
+        .ok_or("Could not determine the application config directory")?
+        .join("com.frontmatter.app");
+    Ok(dir)
+}
+
+fn last_workspace_config_path() -> Result<std::path::PathBuf, String> {
+    Ok(app_config_dir()?.join("config.json"))
+}
+
+fn migrate_legacy_last_workspace() {
+    let Ok(dest) = last_workspace_config_path() else {
+        return;
+    };
+    if dest.exists() {
+        return;
+    }
+    let Ok(legacy_root) = default_local_folder() else {
+        return;
+    };
+    let legacy = legacy_root.join(".app").join("config.json");
+    if !legacy.exists() {
+        return;
+    }
+    if let Some(parent) = dest.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::copy(&legacy, &dest);
+}
+
 #[tauri::command]
 pub async fn open_workspace(
     app: tauri::AppHandle,
@@ -53,7 +84,8 @@ pub async fn open_workspace(
     } else {
         let folder = rfd::AsyncFileDialog::new()
             .set_title("Open Local Folder")
-            .pick_folder().await;
+            .pick_folder()
+            .await;
         match folder {
             Some(f) => f.path().to_path_buf(),
             None => return Ok(None),
@@ -61,17 +93,27 @@ pub async fn open_workspace(
     };
 
     let app_dir = resolved_path.join(".app");
-    if !app_dir.exists() { std::fs::create_dir_all(&app_dir).map_err(|e| e.to_string())?; }
+    if !app_dir.exists() {
+        std::fs::create_dir_all(&app_dir).map_err(|e| e.to_string())?;
+    }
 
     let db_path = app_dir.join("project.db");
-    if !db_path.exists() { std::fs::File::create(&db_path).map_err(|e| e.to_string())?; }
+    if !db_path.exists() {
+        std::fs::File::create(&db_path).map_err(|e| e.to_string())?;
+    }
 
     let db_url = format!("sqlite:{}", db_path.to_string_lossy());
-    let conn_options = sqlx::sqlite::SqliteConnectOptions::from_str(&db_url).map_err(|e| e.to_string())?;
-    let pool = sqlx::sqlite::SqlitePoolOptions::new().max_connections(5)
-        .connect_with(conn_options).await.map_err(|e| e.to_string())?;
+    let conn_options =
+        sqlx::sqlite::SqliteConnectOptions::from_str(&db_url).map_err(|e| e.to_string())?;
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(5)
+        .connect_with(conn_options)
+        .await
+        .map_err(|e| e.to_string())?;
 
-    crate::schema::migrate_database(&pool).await.map_err(|e| e.to_string())?;
+    crate::schema::migrate_database(&pool)
+        .await
+        .map_err(|e| e.to_string())?;
 
     let label = window.label().to_string();
     let path_str = resolved_path.to_string_lossy().to_string();
@@ -101,7 +143,8 @@ pub async fn open_workspace(
         if let Some(pool) = db_guard.get(&path_str_clone) {
             let pool = pool.clone();
             drop(db_guard);
-            let indexer = crate::commands::indexer::WorkspaceIndexer::new(pool, workspace_path_clone);
+            let indexer =
+                crate::commands::indexer::WorkspaceIndexer::new(pool, workspace_path_clone);
             let _ = indexer.index_workspace().await;
             // Notify the frontend that reconciliation is done so it can refresh the document list
             let _ = app_handle.emit("workspace-reconciled", ());
@@ -109,8 +152,12 @@ pub async fn open_workspace(
     });
 
     crate::watcher::start_workspace_watcher(app.clone(), resolved_path.clone());
+    crate::fs_scope::allow_workspace(&app, &resolved_path)?;
 
-    Ok(Some(WorkspaceMeta { path: path_str, is_valid: true }))
+    Ok(Some(WorkspaceMeta {
+        path: path_str,
+        is_valid: true,
+    }))
 }
 
 #[tauri::command]
@@ -120,68 +167,88 @@ pub async fn get_documents(
 ) -> Result<Vec<DocumentMeta>, String> {
     let label = window.label();
     let ws_guard = state.window_workspaces.lock().await;
-    let path = match ws_guard.get(label) { Some(p) => p.clone(), None => return Ok(vec![]) };
+    let path = match ws_guard.get(label) {
+        Some(p) => p.clone(),
+        None => return Ok(vec![]),
+    };
     drop(ws_guard);
     let db_guard = state.dbs.lock().await;
-    let pool = match db_guard.get(&path) { Some(p) => p, None => return Ok(vec![]) };
+    let pool = match db_guard.get(&path) {
+        Some(p) => p,
+        None => return Ok(vec![]),
+    };
 
     let rows = sqlx::query(
         "SELECT id, title, content, stage, file_path, focus_mode, created_at, updated_at, word_count, excerpt, file_created_at FROM documents ORDER BY updated_at DESC"
     ).fetch_all(pool).await.map_err(|e| e.to_string())?;
 
-    Ok(rows.iter().map(|row| {
-        DocumentMeta {
-            id: row.get("id"), title: row.get("title"), content: row.get("content"),
-            stage: row.get("stage"), file_path: row.get("file_path"),
+    Ok(rows
+        .iter()
+        .map(|row| DocumentMeta {
+            id: row.get("id"),
+            title: row.get("title"),
+            content: row.get("content"),
+            stage: row.get("stage"),
+            file_path: row.get("file_path"),
             focus_mode: row.get::<i32, _>("focus_mode") != 0,
-            created_at: row.get("created_at"), updated_at: row.get("updated_at"),
+            created_at: row.get("created_at"),
+            updated_at: row.get("updated_at"),
             word_count: row.get::<Option<i32>, _>("word_count").unwrap_or(0),
             excerpt: row.get("excerpt"),
             file_created_at: row.get("file_created_at"),
-        }
-    }).collect())
-}
-
-#[tauri::command]
-pub fn get_default_workspace() -> Result<String, String> {
-    let default_path = default_local_folder()?;
-    Ok(default_path.to_string_lossy().to_string())
+        })
+        .collect())
 }
 
 #[tauri::command]
 pub async fn get_last_workspace() -> Result<Option<String>, String> {
-    let default_path = default_local_folder()?;
-    let app_dir = default_path.join(".app");
-    if !app_dir.exists() { return Ok(None); }
+    migrate_legacy_last_workspace();
+    let config_path = last_workspace_config_path()?;
+    if !config_path.exists() {
+        return Ok(None);
+    }
 
-    let config_path = app_dir.join("config.json");
-    if !config_path.exists() { return Ok(None); }
+    let content = tokio::fs::read_to_string(&config_path)
+        .await
+        .map_err(|e| e.to_string())?;
+    let config: serde_json::Value =
+        serde_json::from_str(&content).map_err(|_| "Invalid config".to_string())?;
+    let last = config
+        .get("last_workspace")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
 
-    let content = tokio::fs::read_to_string(&config_path).await.map_err(|e| e.to_string())?;
-    let config: serde_json::Value = serde_json::from_str(&content).map_err(|_| "Invalid config".to_string())?;
-    let last = config.get("last_workspace").and_then(|v| v.as_str()).map(|s| s.to_string());
-
-    if let Some(ref path) = last { if std::path::Path::new(path).exists() { return Ok(last); } }
+    if let Some(ref path) = last {
+        if std::path::Path::new(path).exists() {
+            return Ok(last);
+        }
+    }
     Ok(None)
 }
 
 #[tauri::command]
 pub async fn save_last_workspace(path: String) -> Result<(), String> {
-    let default_path = default_local_folder()?;
-    let app_dir = default_path.join(".app");
-    if !app_dir.exists() { std::fs::create_dir_all(&app_dir).map_err(|e| e.to_string())?; }
-
-    let config_path = app_dir.join("config.json");
+    migrate_legacy_last_workspace();
+    let config_path = last_workspace_config_path()?;
+    if let Some(parent) = config_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
     let mut config: serde_json::Value = if config_path.exists() {
-        let content = tokio::fs::read_to_string(&config_path).await.map_err(|e| e.to_string())?;
+        let content = tokio::fs::read_to_string(&config_path)
+            .await
+            .map_err(|e| e.to_string())?;
         serde_json::from_str(&content).unwrap_or(serde_json::json!({}))
     } else {
         serde_json::json!({})
     };
 
     config["last_workspace"] = serde_json::Value::String(path);
-    tokio::fs::write(&config_path, serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?)
-        .await.map_err(|e| e.to_string())?;
+    tokio::fs::write(
+        &config_path,
+        serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
 
     Ok(())
 }

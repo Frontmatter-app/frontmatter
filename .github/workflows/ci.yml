@@ -15,7 +15,7 @@ env:
 
 jobs:
   web:
-    name: Frontend (types + vitest)
+    name: Frontend (lint + types + vitest)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,12 +25,13 @@ jobs:
           node-version: 20
           cache: npm
 
-      # `npm ci` runs no lifecycle build here, so this does not trigger the
-      # predev/prebuild test hooks. Steps below run the suites explicitly.
       - run: npm ci
 
+      - name: Lint
+        run: npm run lint:eslint
+
       - name: Typecheck
-        run: npm run lint
+        run: npm run lint:types
 
       # Fails if src/ipc/generated.ts is stale relative to the Rust commands.
       # Included in the vitest run, called out here because it is the step most
@@ -39,7 +40,7 @@ jobs:
         run: npm run test:web
 
   rust:
-    name: Rust (cargo test)
+    name: Rust (fmt, clippy, test)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,76 +59,21 @@ jobs:
             file
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
 
+      - name: Format
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --bin frontmatter -- -D warnings
+
       - name: Test
         run: npm run test:rust
-
-  server:
-    name: Server (pytest)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-
-      - run: pip install -r server/requirements.txt pytest pytest-asyncio httpx
-      - run: python -m pytest tests -q
-        working-directory: server
-
-  container:
-    name: Container (real deployment artifact)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      # This is the job that matters most: it builds the same image a
-      # self-hoster runs and drives it over HTTP and a real websocket. The
-      # pytest job above exercises the app in-process, which cannot catch
-      # packaging faults — a config value that only fails when it arrives from
-      # the environment, a missing file in the image, a wrong working
-      # directory. One such bug (FM_CORS_ORIGINS) was found by the container
-      # and invisible to the in-process tests.
-      - name: Build the image
-        run: docker compose build
-
-      - name: Start it
-        run: docker compose up -d
-
-      - name: Wait for health
-        run: |
-          for _ in $(seq 1 60); do
-            if curl -sf http://localhost:8000/health >/dev/null; then
-              echo "healthy"; exit 0
-            fi
-            sleep 2
-          done
-          echo "::error::server never became healthy"
-          docker compose logs server
-          exit 1
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Verify the running server
-        run: |
-          pip install websockets pycrdt
-          ./scripts/verify-server.sh http://localhost:8000
-
-      - name: Server logs
-        if: always()
-        run: docker compose logs server
-
-      - name: Stop
-        if: always()
-        run: docker compose down -v
 
   licenses:
     name: License hygiene

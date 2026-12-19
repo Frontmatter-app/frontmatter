@@ -14,13 +14,19 @@ import type { GrammarLint } from '../review/grammarIssues';
 import { useSettingsStore } from '../settings/settingsStore';
 import { invoke } from '@tauri-apps/api/core';
 import { useChromeStore } from './chromeStore';
-import { FrontmatterEmptyState, FrontmatterLoading } from './FrontmatterBrand';
+import { EditorSkeleton } from '../design/SkeletonLoader';
+import { EmptyDocumentState } from './EmptyDocumentState';
 
 export function CenterColumn({ className, style }: { className?: string; style?: React.CSSProperties }) {
-  const { openTabs, currentDocumentId, activeVersionId, setActiveVersionId, documents, workspacePath } = useWorkspace();
+  const {
+    openTabs, currentDocumentId, activeVersionId, setActiveVersionId,
+    documents, workspacePath, openDocument, createDocument,
+  } = useWorkspace();
   const [ydoc, setYdoc] = useState<Y.Doc | null>(null);
   const [stage, setStage] = useState<Stage>('write');
   const [title, setTitle] = useState("Untitled Document");
+  const [focusMode, setFocusMode] = useState(false);
+  const [showBackToTop, setShowBackToTop] = useState(false);
 
   // The View menu asks for a stage; the document owns the authoritative value,
   // so apply the request to the Yjs meta map and clear it.
@@ -175,18 +181,55 @@ export function CenterColumn({ className, style }: { className?: string; style?:
     };
   }, [ydoc, currentDocumentId, showProseLint, grammarCheck, stage]);
 
-  if (openTabs.length === 0) {
+  useEffect(() => {
+    if (!ydoc) {
+      setFocusMode(false);
+      return;
+    }
+    const checkFocus = () => {
+      setFocusMode(Boolean(ydoc.getMap('meta').get('focus_mode')));
+    };
+    checkFocus();
+    ydoc.getMap('meta').observe(checkFocus);
+    return () => ydoc.getMap('meta').unobserve(checkFocus);
+  }, [ydoc]);
+
+  useEffect(() => {
+    const handleToggle = () => {
+      if (!ydoc) return;
+      const current = Boolean(ydoc.getMap('meta').get('focus_mode'));
+      ydoc.getMap('meta').set('focus_mode', !current);
+    };
+    window.addEventListener('toggle-focus-mode', handleToggle);
+    return () => window.removeEventListener('toggle-focus-mode', handleToggle);
+  }, [ydoc]);
+
+  const openMostRecent = () => {
+    if (documents.length === 0) return;
+    const sorted = [...documents].sort((a, b) => {
+      const tA = new Date(a.updated_at || a.created_at || 0).getTime();
+      const tB = new Date(b.updated_at || b.created_at || 0).getTime();
+      return tB - tA;
+    });
+    openDocument(sorted[0].id);
+  };
+
+  if (openTabs.length === 0 || !currentDocumentId) {
     return (
-      <div className={cn("flex flex-col items-center justify-center text-center h-full overflow-y-auto w-full", className)}>
-        <FrontmatterEmptyState />
+      <div className={cn("flex flex-col items-center justify-center w-full h-full", className)} style={style}>
+        <EmptyDocumentState
+          hasDocuments={documents.length > 0}
+          onCreate={() => { void createDocument(); }}
+          onOpenRecent={openMostRecent}
+        />
       </div>
     );
   }
 
-  if (!currentDocumentId || !ydoc) {
+  if (!ydoc) {
     return (
-      <div className={cn("flex flex-col items-center justify-center w-full h-full", className)}>
-        <FrontmatterLoading />
+      <div className={cn("flex flex-col items-center justify-center w-full h-full", className)} style={style}>
+        <EditorSkeleton style={{ width: '100%', height: '100%' }} />
       </div>
     );
   }
@@ -206,7 +249,11 @@ export function CenterColumn({ className, style }: { className?: string; style?:
     >
       <div className="flex-1 flex flex-col px-[2px] min-w-0 w-full overflow-hidden">
 
-        <main id="center-column-main" className="flex-1 overflow-y-auto pb-32 h-full">
+        <main
+          id="center-column-main"
+          className="flex-1 overflow-y-auto pb-32 h-full"
+          onScroll={(event) => setShowBackToTop(event.currentTarget.scrollTop > 240)}
+        >
           {activeVersionId ? (
             <VersionPreviewView
               ydoc={ydoc}
@@ -225,46 +272,30 @@ export function CenterColumn({ className, style }: { className?: string; style?:
           ) : null}
         </main>
 
-        <button
-          onClick={scrollToTop}
-          title="Back to top"
-          style={{
-            position: 'absolute',
-            bottom: '24px',
-            right: '24px',
-            width: '32px',
-            height: '32px',
-            borderRadius: '50%',
-            border: '1.5px solid rgba(0,0,0,0.15)',
-            background: 'rgba(255,255,255,0.72)',
-            backdropFilter: 'blur(8px)',
-            WebkitBackdropFilter: 'blur(8px)',
-            color: 'rgba(0,0,0,0.45)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-            zIndex: 10,
-            transition: 'border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease',
-            boxShadow: '0 1px 6px rgba(0,0,0,0.06)',
-          }}
-          onMouseEnter={e => {
-            const btn = e.currentTarget;
-            btn.style.borderColor = 'rgba(0,0,0,0.3)';
-            btn.style.color = 'rgba(0,0,0,0.7)';
-            btn.style.boxShadow = '0 3px 10px rgba(0,0,0,0.10)';
-            btn.style.transform = 'translateY(-1px)';
-          }}
-          onMouseLeave={e => {
-            const btn = e.currentTarget;
-            btn.style.borderColor = 'rgba(0,0,0,0.15)';
-            btn.style.color = 'rgba(0,0,0,0.45)';
-            btn.style.boxShadow = '0 1px 6px rgba(0,0,0,0.06)';
-            btn.style.transform = 'translateY(0)';
-          }}
-        >
-          <ArrowUp style={{ width: '14px', height: '14px' }} />
-        </button>
+        {showBackToTop && (
+          <button
+            onClick={scrollToTop}
+            title="Back to top"
+            className="absolute bottom-6 right-6 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer z-10 border border-[var(--ds-border,var(--editor-fenced-code-border))] bg-[var(--editor-bg-color)] text-[var(--editor-text-color)] opacity-70 hover:opacity-100"
+          >
+            <ArrowUp style={{ width: '14px', height: '14px' }} />
+          </button>
+        )}
+
+        {focusMode && (
+          <button
+            type="button"
+            className="ds-focus-exit-pill"
+            onClick={() => {
+              if (ydoc) ydoc.getMap('meta').set('focus_mode', false);
+            }}
+            title="Exit focus mode (Esc or ⌘⇧F)"
+          >
+            <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: 'var(--ds-success, #4a6b3a)' }} />
+            <span>Focus Mode</span>
+            <span style={{ opacity: 0.6, fontSize: '10px', marginLeft: 4 }}>Esc</span>
+          </button>
+        )}
       </div>
     </div>
   );

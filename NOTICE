@@ -63,9 +63,8 @@ Compiled into the shipped frontend bundle by Vite. Versions are pinned in
     @lezer/markdown ........................ MIT
     y-codemirror.next ...................... MIT
 
-  Collaboration
+  Documents
     yjs .................................... MIT
-    y-websocket ............................ MIT
     y-protocols ............................ MIT
 
   Rendering
@@ -87,7 +86,6 @@ Compiled into the shipped frontend bundle by Vite. Versions are pinned in
         or endorsed by Excalidraw.
 
   Platform and utilities
-    firebase ............................... Apache-2.0
     diff-match-patch ....................... Apache-2.0
     zustand ................................ MIT
     motion ................................. MIT
@@ -98,30 +96,6 @@ Compiled into the shipped frontend bundle by Vite. Versions are pinned in
 
   Build-time only (not redistributed): vite, typescript, vitest, esbuild,
   jsdom, @testing-library/*, autoprefixer, tsx, @tauri-apps/cli.
-
-
-================================================================================
-4. Server components
-================================================================================
-
-The collaboration server under `server/` is part of Frontmatter and is
-covered by the AGPL. Its Python dependencies are installed at deploy time
-rather than redistributed:
-
-  fastapi ................................. MIT
-  pycrdt .................................. MIT
-  firebase-admin .......................... Apache-2.0
-  httpx ................................... BSD-3-Clause
-  boto3 ................................... Apache-2.0
-
-
-================================================================================
-5. Themes
-================================================================================
-
-The publishing themes under `themes/` are authored for Frontmatter and are
-covered by this repository's AGPL license. Individual themes that vendor
-third-party CSS or fonts carry their own attribution in the theme directory.
 
 
 ================================================================================

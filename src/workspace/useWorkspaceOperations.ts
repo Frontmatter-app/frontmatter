@@ -47,6 +47,15 @@ export function useWorkspaceOperations(
     }
   }, [isRepoContext, user, perms, workspacePath, currentDocumentId, setters]);
 
+  const handleCreateBlankDocument = useCallback(async (title?: string) => {
+    if (!(await canCreateInCurrentContext(isRepoContext, user, perms))) return null;
+    const newId = uuidv4();
+    await invoke('create_document', { id: newId, title: title || 'Untitled Document', content: '', filePath: null });
+    await setters.fetchDocs();
+    setters.openDocument(newId);
+    return newId;
+  }, [isRepoContext, user, perms, setters]);
+
   const handleOpenExternalDocument = useCallback(async () => {
     if (!(await canOpenLocalInCurrentContext(isRepoContext, user, perms))) return;
     try {
@@ -126,7 +135,7 @@ export function useWorkspaceOperations(
   }, [isRepoContext, user, perms, setters]);
 
   return {
-    handleCreateDocument, handleOpenExternalDocument, handleDeleteDocument,
+    handleCreateDocument, handleCreateBlankDocument, handleOpenExternalDocument, handleDeleteDocument,
     handleOpenFileFromPath, handleCreateFileInWorkspace, handleCreateFolderInWorkspace,
     handleDeleteFileOrFolder, handleOpenWorkspace,
   };

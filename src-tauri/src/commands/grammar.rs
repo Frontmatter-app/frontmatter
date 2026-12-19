@@ -203,9 +203,15 @@ mod tests {
     #[test]
     fn catches_the_mistakes_a_rule_can_describe() {
         let cases: [(&str, &str); 6] = [
-            ("This is wrongs and I like it. what do you think these does?", "capitalization"),
+            (
+                "This is wrongs and I like it. what do you think these does?",
+                "capitalization",
+            ),
             ("She dont know.", "spelling"),
-            ("This is is a sentence with teh repeated word.", "repetition"),
+            (
+                "This is is a sentence with teh repeated word.",
+                "repetition",
+            ),
             ("I has a apple and a orange.", "agreement"),
             ("Their going to there house over they're.", "grammar"),
             ("He could of gone.", "wordchoice"),

@@ -229,8 +229,9 @@ pub async fn search_objects_in(
         q = q.bind(value);
     }
     // Exact ref first, then refs starting with the query, then the rest.
-    q = q.bind(trimmed.to_string()).bind(format!("{}%", escape_like(trimmed)));
-
+    q = q
+        .bind(trimmed.to_string())
+        .bind(format!("{}%", escape_like(trimmed)));
 
     let rows = q.fetch_all(pool).await.map_err(|e| e.to_string())?;
 
@@ -319,15 +320,13 @@ pub async fn rename_object(
     };
 
     let now = chrono::Utc::now().to_rfc3339();
-    let result = sqlx::query(
-        "UPDATE objects SET name = ?, updated_at = ? WHERE uuid = ?"
-    )
-    .bind(&new_name)
-    .bind(&now)
-    .bind(&object_uuid)
-    .execute(pool)
-    .await
-    .map_err(|e| e.to_string())?;
+    let result = sqlx::query("UPDATE objects SET name = ?, updated_at = ? WHERE uuid = ?")
+        .bind(&new_name)
+        .bind(&now)
+        .bind(&object_uuid)
+        .execute(pool)
+        .await
+        .map_err(|e| e.to_string())?;
 
     Ok(RenameResult {
         updated_count: result.rows_affected() as i32,
@@ -389,10 +388,7 @@ pub async fn get_object_by_marker(
 }
 
 /// The newest object declaring `ref="<ref_id>"`, if any.
-async fn uuid_for_ref_id(
-    pool: &sqlx::SqlitePool,
-    ref_id: &str,
-) -> Result<Option<String>, String> {
+async fn uuid_for_ref_id(pool: &sqlx::SqlitePool, ref_id: &str) -> Result<Option<String>, String> {
     if ref_id.is_empty() {
         return Ok(None);
     }
@@ -425,7 +421,8 @@ async fn load_object(
 
     if let Some(row) = row {
         let object_type_str: String = row.get("object_type");
-        let object_type: crate::commands::indexer::ObjectType = serde_json::from_str(&object_type_str).map_err(|e| e.to_string())?;
+        let object_type: crate::commands::indexer::ObjectType =
+            serde_json::from_str(&object_type_str).map_err(|e| e.to_string())?;
 
         let document_path: String = row.get("document_path");
         let start_line: i32 = row.get("start_line");
@@ -443,11 +440,12 @@ async fn load_object(
         } else {
             // Look up by virtual path (__cloud__/<id>.md) — we need the document id.
             // The document_path for cloud docs is "__cloud__/<id>.md", so we strip the prefix.
-            let doc_id = if document_path.starts_with("__cloud__/") && document_path.ends_with(".md") {
-                Some(document_path["__cloud__/".len()..document_path.len() - 3].to_string())
-            } else {
-                None
-            };
+            let doc_id =
+                if document_path.starts_with("__cloud__/") && document_path.ends_with(".md") {
+                    Some(document_path["__cloud__/".len()..document_path.len() - 3].to_string())
+                } else {
+                    None
+                };
 
             if let Some(ref did) = doc_id {
                 let db_row = sqlx::query("SELECT content FROM documents WHERE id = ?")
@@ -463,7 +461,11 @@ async fn load_object(
                     if raw.starts_with('{') {
                         serde_json::from_str::<serde_json::Value>(&raw)
                             .ok()
-                            .and_then(|v| v.get("markdown").and_then(|m| m.as_str()).map(|s| s.to_string()))
+                            .and_then(|v| {
+                                v.get("markdown")
+                                    .and_then(|m| m.as_str())
+                                    .map(|s| s.to_string())
+                            })
                     } else {
                         Some(raw)
                     }
@@ -480,10 +482,10 @@ async fn load_object(
             let start = (start_line as usize - 1).min(lines.len());
             let end = (end_line as usize).min(lines.len());
             if start < end {
-                let is_code_block = match &object_type {
-                    crate::commands::indexer::ObjectType::CodeBlock { .. } => true,
-                    _ => false,
-                };
+                let is_code_block = matches!(
+                    &object_type,
+                    crate::commands::indexer::ObjectType::CodeBlock { .. }
+                );
 
                 if is_code_block {
                     if end - start > 2 {
@@ -587,7 +589,7 @@ pub async fn set_transclusion_hash(
     let pool = db_guard.get(&workspace_path).ok_or("No database pool")?;
 
     sqlx::query(
-        "INSERT OR REPLACE INTO transclusion_hashes (uuid, hash, updated_at) VALUES (?, ?, ?)"
+        "INSERT OR REPLACE INTO transclusion_hashes (uuid, hash, updated_at) VALUES (?, ?, ?)",
     )
     .bind(&object_uuid)
     .bind(&hash)
@@ -611,13 +613,11 @@ pub async fn get_transclusion_hash(
     let db_guard = state.dbs.lock().await;
     let pool = db_guard.get(&workspace_path).ok_or("No database pool")?;
 
-    let row = sqlx::query(
-        "SELECT hash FROM transclusion_hashes WHERE uuid = ?"
-    )
-    .bind(&object_uuid)
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| e.to_string())?;
+    let row = sqlx::query("SELECT hash FROM transclusion_hashes WHERE uuid = ?")
+        .bind(&object_uuid)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())?;
 
     Ok(row.map(|r| r.get("hash")))
 }
@@ -640,13 +640,7 @@ mod tests {
 
     /// Inserts an object whose `object_type` blob is written the way the
     /// indexer writes it.
-    async fn insert(
-        pool: &sqlx::SqlitePool,
-        uuid: &str,
-        name: &str,
-        doc: &str,
-        object_type: &str,
-    ) {
+    async fn insert(pool: &sqlx::SqlitePool, uuid: &str, name: &str, doc: &str, object_type: &str) {
         // `ref_id` is a real column now, written from the blob exactly as
         // `persist_objects` does.
         let ref_id = serde_json::from_str::<serde_json::Value>(object_type)
@@ -686,11 +680,34 @@ mod tests {
         // `name` and `document_path`, so typing what was on screen found
         // nothing at all.
         let pool = pool_with_objects().await;
-        insert(&pool, "u1", &hashed_name(1), "test.md", &code_block("fail-exit")).await;
-        insert(&pool, "u2", &hashed_name(2), "test.md", &code_block("fail-no-language")).await;
-        insert(&pool, "u3", &hashed_name(3), "test.md", &code_block("load-csv")).await;
+        insert(
+            &pool,
+            "u1",
+            &hashed_name(1),
+            "test.md",
+            &code_block("fail-exit"),
+        )
+        .await;
+        insert(
+            &pool,
+            "u2",
+            &hashed_name(2),
+            "test.md",
+            &code_block("fail-no-language"),
+        )
+        .await;
+        insert(
+            &pool,
+            "u3",
+            &hashed_name(3),
+            "test.md",
+            &code_block("load-csv"),
+        )
+        .await;
 
-        let found = search_objects_in(&pool, "fail", "workspace", "", "").await.unwrap();
+        let found = search_objects_in(&pool, "fail", "workspace", "", "")
+            .await
+            .unwrap();
 
         let refs: Vec<_> = found.iter().map(|r| r.ref_id.as_str()).collect();
         assert_eq!(refs.len(), 2, "expected both fail-* blocks, got {refs:?}");
@@ -701,11 +718,27 @@ mod tests {
     #[tokio::test]
     async fn an_exact_ref_outranks_a_prefix_which_outranks_a_substring() {
         let pool = pool_with_objects().await;
-        insert(&pool, "u1", &hashed_name(1), "a.md", &code_block("reload-csv")).await;
-        insert(&pool, "u2", &hashed_name(2), "a.md", &code_block("load-csv-extra")).await;
+        insert(
+            &pool,
+            "u1",
+            &hashed_name(1),
+            "a.md",
+            &code_block("reload-csv"),
+        )
+        .await;
+        insert(
+            &pool,
+            "u2",
+            &hashed_name(2),
+            "a.md",
+            &code_block("load-csv-extra"),
+        )
+        .await;
         insert(&pool, "u3", &hashed_name(3), "a.md", &code_block("load")).await;
 
-        let found = search_objects_in(&pool, "load", "workspace", "", "").await.unwrap();
+        let found = search_objects_in(&pool, "load", "workspace", "", "")
+            .await
+            .unwrap();
 
         assert_eq!(
             found.iter().map(|r| r.ref_id.as_str()).collect::<Vec<_>>(),
@@ -716,19 +749,47 @@ mod tests {
     #[tokio::test]
     async fn a_block_can_still_be_found_by_its_name_or_document() {
         let pool = pool_with_objects().await;
-        insert(&pool, "u1", "Sales Summary", "reports/q3.md", &code_block("r1")).await;
+        insert(
+            &pool,
+            "u1",
+            "Sales Summary",
+            "reports/q3.md",
+            &code_block("r1"),
+        )
+        .await;
 
-        assert_eq!(search_objects_in(&pool, "Sales", "workspace", "", "").await.unwrap().len(), 1);
-        assert_eq!(search_objects_in(&pool, "q3", "workspace", "", "").await.unwrap().len(), 1);
+        assert_eq!(
+            search_objects_in(&pool, "Sales", "workspace", "", "")
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            search_objects_in(&pool, "q3", "workspace", "", "")
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
     }
 
     #[tokio::test]
     async fn a_code_block_reports_its_language_and_other_blocks_do_not() {
         let pool = pool_with_objects().await;
         insert(&pool, "u1", "n", "a.md", &code_block("code")).await;
-        insert(&pool, "u2", "n", "a.md", "{\"type\":\"Table\",\"ref_id\":\"table\"}").await;
+        insert(
+            &pool,
+            "u2",
+            "n",
+            "a.md",
+            "{\"type\":\"Table\",\"ref_id\":\"table\"}",
+        )
+        .await;
 
-        let found = search_objects_in(&pool, "", "workspace", "", "").await.unwrap();
+        let found = search_objects_in(&pool, "", "workspace", "", "")
+            .await
+            .unwrap();
         let by_ref = |id: &str| found.iter().find(|r| r.ref_id == id).unwrap().clone();
 
         assert_eq!(by_ref("code").language, Some("python".to_string()));
@@ -741,7 +802,9 @@ mod tests {
         insert(&pool, "u1", "n", "a.md", &code_block("load_csv")).await;
         insert(&pool, "u2", "n", "a.md", &code_block("loadxcsv")).await;
 
-        let found = search_objects_in(&pool, "load_csv", "workspace", "", "").await.unwrap();
+        let found = search_objects_in(&pool, "load_csv", "workspace", "", "")
+            .await
+            .unwrap();
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].ref_id, "load_csv");
@@ -769,16 +832,28 @@ mod tests {
             simplify_object_type("{\"type\":\"Table\",\"ref_id\":\"t\"}"),
             Some("Table")
         );
-        assert_eq!(simplify_object_type("{\"type\":\"Heading\",\"level\":1}"), None);
+        assert_eq!(
+            simplify_object_type("{\"type\":\"Heading\",\"level\":1}"),
+            None
+        );
         assert_eq!(simplify_object_type("nonsense"), None);
     }
 
     #[test]
     fn extract_ref_id_reads_the_attribute() {
-        assert_eq!(extract_language(&code_block("demo")), Some("python".to_string()));
+        assert_eq!(
+            extract_language(&code_block("demo")),
+            Some("python".to_string())
+        );
         // A table has no language, and `text` names the absence of one.
-        assert_eq!(extract_language("{\"type\":\"Table\",\"ref_id\":\"t\"}"), None);
-        assert_eq!(extract_language("{\"type\":\"CodeBlock\",\"language\":\"text\"}"), None);
+        assert_eq!(
+            extract_language("{\"type\":\"Table\",\"ref_id\":\"t\"}"),
+            None
+        );
+        assert_eq!(
+            extract_language("{\"type\":\"CodeBlock\",\"language\":\"text\"}"),
+            None
+        );
         assert_eq!(extract_language("not json"), None);
     }
 
@@ -795,7 +870,9 @@ mod tests {
         )
         .await;
 
-        let found = search_objects_in(&pool, "", "workspace", "", "").await.unwrap();
+        let found = search_objects_in(&pool, "", "workspace", "", "")
+            .await
+            .unwrap();
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].name, "Tagged");
@@ -814,16 +891,28 @@ mod tests {
         )
         .await;
 
-        assert!(search_objects_in(&pool, "", "workspace", "", "").await.unwrap().is_empty());
+        assert!(search_objects_in(&pool, "", "workspace", "", "")
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]
     async fn file_scope_is_applied_in_sql() {
         let pool = pool_with_objects().await;
         insert(&pool, "u1", "Here", "notes/a.md", &code_block("here")).await;
-        insert(&pool, "u2", "Elsewhere", "notes/b.md", &code_block("elsewhere")).await;
+        insert(
+            &pool,
+            "u2",
+            "Elsewhere",
+            "notes/b.md",
+            &code_block("elsewhere"),
+        )
+        .await;
 
-        let found = search_objects_in(&pool, "", "file", "notes/a.md", "").await.unwrap();
+        let found = search_objects_in(&pool, "", "file", "notes/a.md", "")
+            .await
+            .unwrap();
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].document_path, "notes/a.md");
@@ -835,10 +924,19 @@ mod tests {
         insert(&pool, "u1", "Self", "notes/a.md", &code_block("self")).await;
         insert(&pool, "u2", "Sibling", "notes/b.md", &code_block("sibling")).await;
         // A different folder that merely starts with the same characters.
-        insert(&pool, "u3", "Lookalike", "notes-archive/c.md", &code_block("look")).await;
+        insert(
+            &pool,
+            "u3",
+            "Lookalike",
+            "notes-archive/c.md",
+            &code_block("look"),
+        )
+        .await;
         insert(&pool, "u4", "Root", "top.md", &code_block("root")).await;
 
-        let found = search_objects_in(&pool, "", "folder", "notes/a.md", "").await.unwrap();
+        let found = search_objects_in(&pool, "", "folder", "notes/a.md", "")
+            .await
+            .unwrap();
 
         let mut paths: Vec<_> = found.iter().map(|r| r.document_path.clone()).collect();
         paths.sort();
@@ -866,7 +964,10 @@ mod tests {
 
     #[test]
     fn a_trailing_separator_does_not_produce_a_second_form() {
-        assert_eq!(path_candidates("notes/a.md/", "/ws/"), path_candidates("notes/a.md", "/ws"));
+        assert_eq!(
+            path_candidates("notes/a.md/", "/ws/"),
+            path_candidates("notes/a.md", "/ws")
+        );
     }
 
     #[test]
@@ -883,9 +984,15 @@ mod tests {
         let pool = pool_with_objects().await;
         insert(&pool, "u1", "u1", "/ws/notes/a.md", &code_block("load-csv")).await;
 
-        let found = search_objects_in(&pool, "", "file", "notes/a.md", "/ws").await.unwrap();
+        let found = search_objects_in(&pool, "", "file", "notes/a.md", "/ws")
+            .await
+            .unwrap();
 
-        assert_eq!(found.len(), 1, "relative scope must match an absolutely-indexed row");
+        assert_eq!(
+            found.len(),
+            1,
+            "relative scope must match an absolutely-indexed row"
+        );
         assert_eq!(found[0].ref_id, "load-csv");
     }
 
@@ -894,18 +1001,33 @@ mod tests {
         let pool = pool_with_objects().await;
         insert(&pool, "u1", "u1", "notes/a.md", &code_block("load-csv")).await;
 
-        let found = search_objects_in(&pool, "", "file", "/ws/notes/a.md", "/ws").await.unwrap();
+        let found = search_objects_in(&pool, "", "file", "/ws/notes/a.md", "/ws")
+            .await
+            .unwrap();
 
-        assert_eq!(found.len(), 1, "absolute scope must match a relatively-indexed row");
+        assert_eq!(
+            found.len(),
+            1,
+            "absolute scope must match a relatively-indexed row"
+        );
     }
 
     #[tokio::test]
     async fn this_file_scope_still_excludes_other_documents() {
         let pool = pool_with_objects().await;
         insert(&pool, "mine", "mine", "/ws/notes/a.md", &code_block("mine")).await;
-        insert(&pool, "theirs", "theirs", "/ws/notes/b.md", &code_block("theirs")).await;
+        insert(
+            &pool,
+            "theirs",
+            "theirs",
+            "/ws/notes/b.md",
+            &code_block("theirs"),
+        )
+        .await;
 
-        let found = search_objects_in(&pool, "", "file", "notes/a.md", "/ws").await.unwrap();
+        let found = search_objects_in(&pool, "", "file", "notes/a.md", "/ws")
+            .await
+            .unwrap();
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].ref_id, "mine");
@@ -918,12 +1040,17 @@ mod tests {
         insert(&pool, "rel", "rel", "notes/b.md", &code_block("rel")).await;
         insert(&pool, "far", "far", "/ws/other/c.md", &code_block("far")).await;
 
-        let found = search_objects_in(&pool, "", "folder", "notes/a.md", "/ws").await.unwrap();
+        let found = search_objects_in(&pool, "", "folder", "notes/a.md", "/ws")
+            .await
+            .unwrap();
         let ids: Vec<_> = found.iter().map(|r| r.ref_id.as_str()).collect();
 
         assert!(ids.contains(&"abs"));
         assert!(ids.contains(&"rel"));
-        assert!(!ids.contains(&"far"), "folder scope leaked into a sibling folder");
+        assert!(
+            !ids.contains(&"far"),
+            "folder scope leaked into a sibling folder"
+        );
     }
 
     #[tokio::test]
@@ -932,7 +1059,9 @@ mod tests {
         let pool = pool_with_objects().await;
         insert(&pool, "u1", "u1", "/ws/notes/a.md", &code_block("load-csv")).await;
 
-        let found = search_objects_in(&pool, "", "file", "", "/ws").await.unwrap();
+        let found = search_objects_in(&pool, "", "file", "", "/ws")
+            .await
+            .unwrap();
 
         assert_eq!(found.len(), 1);
     }
@@ -943,7 +1072,9 @@ mod tests {
         insert(&pool, "u1", "One", "notes/a.md", &code_block("one")).await;
         insert(&pool, "u2", "Two", "other/b.md", &code_block("two")).await;
 
-        let found = search_objects_in(&pool, "", "workspace", "notes/a.md", "").await.unwrap();
+        let found = search_objects_in(&pool, "", "workspace", "notes/a.md", "")
+            .await
+            .unwrap();
 
         assert_eq!(found.len(), 2);
     }
@@ -952,12 +1083,23 @@ mod tests {
     async fn query_matches_name_and_path() {
         let pool = pool_with_objects().await;
         insert(&pool, "u1", "Load CSV", "notes/a.md", &code_block("load")).await;
-        insert(&pool, "u2", "Other", "reports/summary.md", &code_block("other")).await;
+        insert(
+            &pool,
+            "u2",
+            "Other",
+            "reports/summary.md",
+            &code_block("other"),
+        )
+        .await;
 
-        let by_name = search_objects_in(&pool, "Load", "workspace", "", "").await.unwrap();
+        let by_name = search_objects_in(&pool, "Load", "workspace", "", "")
+            .await
+            .unwrap();
         assert_eq!(by_name.len(), 1);
 
-        let by_path = search_objects_in(&pool, "reports", "workspace", "", "").await.unwrap();
+        let by_path = search_objects_in(&pool, "reports", "workspace", "", "")
+            .await
+            .unwrap();
         assert_eq!(by_path.len(), 1);
         assert_eq!(by_path[0].name, "Other");
     }
@@ -968,7 +1110,9 @@ mod tests {
         insert(&pool, "u1", "load_csv", "a.md", &code_block("a")).await;
         insert(&pool, "u2", "loadxcsv", "a.md", &code_block("b")).await;
 
-        let found = search_objects_in(&pool, "load_csv", "workspace", "", "").await.unwrap();
+        let found = search_objects_in(&pool, "load_csv", "workspace", "", "")
+            .await
+            .unwrap();
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].name, "load_csv");
@@ -989,9 +1133,18 @@ mod tests {
             )
             .await;
         }
-        insert(&pool, "wanted", "Wanted", "notes/a.md", &code_block("wanted")).await;
+        insert(
+            &pool,
+            "wanted",
+            "Wanted",
+            "notes/a.md",
+            &code_block("wanted"),
+        )
+        .await;
 
-        let found = search_objects_in(&pool, "", "file", "notes/a.md", "").await.unwrap();
+        let found = search_objects_in(&pool, "", "file", "notes/a.md", "")
+            .await
+            .unwrap();
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].name, "Wanted");

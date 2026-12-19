@@ -49,8 +49,8 @@ export interface FeatureModule<Ctx = FeatureContext, Surface = unknown> {
 
   /**
    * Proves the feature is wired correctly. Run by the registry contract test,
-   * which the `predev` / `prebuild` gate executes — a feature whose self-test
-   * fails blocks both dev startup and a production build.
+   * which `npm run check` executes — a feature whose self-test fails blocks
+   * verification.
    */
   selfTest: () => void | Promise<void>;
 }

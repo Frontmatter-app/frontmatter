@@ -32,6 +32,10 @@ import {
 } from "../../editor/useEditorShell";
 import { Transaction } from "@codemirror/state";
 import { v4 as uuid } from "uuid";
+import { refreshInlinePreviewEffect } from "../../editor/extensions/inlinePreview/settingsRefresh";
+import { setFocusModeEffect } from "../../editor/extensions/focusMode";
+import { useAuthorId } from "../../lib/useAuthorId";
+import { showToast } from "../../lib/toast";
 
 /**
  * Applies an edit the way a keystroke would.
@@ -83,7 +87,7 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
     smartPunctuation: settings.smartPunctuation ?? true,
   };
   const perms = useWorkspacePermissions();
-  const authorId = 'You';
+  const authorId = useAuthorId();
 
   const awareness = useAwareness(ydoc, documentId);
   useFocusModeAttribute(focusMode);
@@ -156,6 +160,9 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
     ], aMgr, { mode: 'revise' });
     handleRef.current = handle;
     setEditorView(handle.view);
+    handle.view.dispatch({ effects: refreshInlinePreviewEffect.of() });
+    // Autofocus so the cursor is blinking immediately
+    handle.view.focus();
 
     handle.view.dispatch({ effects: setSuggestionsEffect.of(sMgr.getSuggestions()) });
     const sugCb = () => { if (handle.view.dom.isConnected) handle.view.dispatch({ effects: setSuggestionsEffect.of(sMgr.getSuggestions()) }); };
@@ -186,7 +193,15 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
   }, [ydoc, documentId, awareness, setActiveHeading, setActiveAnnotationId, setActiveSuggestionId, authorId]);
 
   useEditorNavigation(handleRef);
-  useEditorAppearance(handleRef, settings, sc.current);
+  useEditorAppearance(handleRef.current, settings, sc.current);
+
+  useEffect(() => {
+    if (handleRef.current) {
+      handleRef.current.view.dispatch({
+        effects: setFocusModeEffect.of(focusMode),
+      });
+    }
+  }, [focusMode]);
 
   /**
    * Keeps the highlights current.
@@ -274,13 +289,13 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
   const handleCopy = useCallback(async () => {
     const v = handleRef.current?.view, s = saved.current;
     if (!v || !s || s.from === s.to) return;
-    try { await navigator.clipboard.writeText(v.state.doc.sliceString(s.from, s.to)); } catch { }
+    try { await navigator.clipboard.writeText(v.state.doc.sliceString(s.from, s.to)); } catch { showToast('Could not copy to the clipboard.'); }
   }, []);
 
   const handleCut = useCallback(async () => {
     const v = handleRef.current?.view, s = saved.current;
     if (!v || !s || s.from === s.to) return;
-    try { await navigator.clipboard.writeText(v.state.doc.sliceString(s.from, s.to)); } catch { }
+    try { await navigator.clipboard.writeText(v.state.doc.sliceString(s.from, s.to)); } catch { showToast('Could not cut to the clipboard.'); }
     dispatchEdit(v, { changes: { from: s.from, to: s.to, insert: "" }, selection: { anchor: s.from } }, "delete");
   }, []);
 
@@ -288,7 +303,7 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
     const v = handleRef.current?.view;
     if (!v) return;
     let text = "";
-    try { text = await navigator.clipboard.readText(); } catch { return; }
+    try { text = await navigator.clipboard.readText(); } catch { showToast('Could not read the clipboard.'); return; }
     const s = saved.current ?? v.state.selection.main;
     dispatchEdit(v, { changes: { from: s.from, to: s.to, insert: text }, selection: { anchor: s.from + text.length } }, "input.paste");
   }, []);

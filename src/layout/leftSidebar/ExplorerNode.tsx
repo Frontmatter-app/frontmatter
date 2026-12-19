@@ -5,6 +5,7 @@ import type { ExplorerNode as Node, ExplorerSourceId } from './explorerModel';
 import type { ExplorerSource } from './explorerSource';
 import { useExplorerExpansion } from './explorerExpansion';
 import { getFileIcon } from './fileIcons';
+import { InlineFolderInput } from './InlineFolderInput';
 
 export const EXPLORER_DRAG_TYPE = 'application/x-explorer-node';
 
@@ -22,10 +23,14 @@ interface ExplorerNodeProps {
   onOpen: (node: Node, source: ExplorerSource) => void;
   onContextMenu: (x: number, y: number, node: Node, source: ExplorerSource) => void;
   onDropNode: (payload: DragPayload, targetFolder: Node | null, targetSource: ExplorerSource) => void;
+  inlineCreate?: { sourceId: string; parentKey: string | null } | null;
+  onCommitInlineCreate?: (name: string) => void | Promise<void>;
+  onCancelInlineCreate?: () => void;
 }
 
 export function ExplorerNode({
   node, source, level, activeKey, openKeys, onOpen, onContextMenu, onDropNode,
+  inlineCreate, onCommitInlineCreate, onCancelInlineCreate,
 }: ExplorerNodeProps) {
   const isExpanded = useExplorerExpansion(state => state.expanded.has(node.key));
   const toggle = useExplorerExpansion(state => state.toggle);
@@ -157,6 +162,13 @@ export function ExplorerNode({
 
       {node.isDir && isExpanded && (
         <div role="group" className="flex flex-col gap-0.5">
+          {inlineCreate?.sourceId === source.id && inlineCreate?.parentKey === node.key && onCommitInlineCreate && onCancelInlineCreate && (
+            <InlineFolderInput
+              level={level + 1}
+              onCommit={onCommitInlineCreate}
+              onCancel={onCancelInlineCreate}
+            />
+          )}
           {(node.children ?? []).map(child => (
             <ExplorerNode
               key={child.key}
@@ -168,9 +180,12 @@ export function ExplorerNode({
               onOpen={onOpen}
               onContextMenu={onContextMenu}
               onDropNode={onDropNode}
+              inlineCreate={inlineCreate}
+              onCommitInlineCreate={onCommitInlineCreate}
+              onCancelInlineCreate={onCancelInlineCreate}
             />
           ))}
-          {(node.children ?? []).length === 0 && (
+          {(node.children ?? []).length === 0 && !(inlineCreate?.sourceId === source.id && inlineCreate?.parentKey === node.key) && (
             <div
               style={{ paddingLeft: `${(level + 1) * 10 + 6}px` }}
               className="text-xs italic text-gray-400 py-1 px-2"

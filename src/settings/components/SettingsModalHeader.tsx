@@ -18,7 +18,7 @@ export function SettingsModalHeader({
   return (
     <div className="flex items-center justify-between px-6 py-4 border-b border-black/10 dark:border-white/10 flex-shrink-0 bg-black/5 dark:bg-white/2">
       <div className="flex items-center gap-3 flex-1 max-w-lg">
-        <SettingsIcon className="w-5 h-5 text-blue-500" />
+        <SettingsIcon className="w-5 h-5 text-[var(--editor-link-color)]" />
         <h2 className="font-bold text-base select-none">Settings</h2>
 
         <div className="relative flex-1 ml-4">
@@ -28,7 +28,7 @@ export function SettingsModalHeader({
             placeholder="Search settings..."
             value={searchQuery}
             onChange={(event) => onSearchChange(event.target.value)}
-            className="w-full pl-9 pr-8 py-1.5 rounded-xl border border-black/10 dark:border-white/10 bg-[var(--editor-bg-color)] text-[var(--editor-text-color)] text-xs outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all"
+            className="w-full pl-9 pr-8 py-1.5 rounded-xl border border-[var(--editor-fenced-code-border)] bg-[var(--editor-bg-color)] text-[var(--editor-text-color)] text-xs outline-none focus:ring-1 focus:ring-[var(--editor-link-color)] focus:border-[var(--editor-link-color)] transition-all"
           />
           {searchQuery && (
             <button
@@ -51,7 +51,7 @@ export function SettingsModalHeader({
                 : 'opacity-60 hover:opacity-100'
             }`}
           >
-            <Layout className="w-3.5 h-3.5 text-blue-500" />
+            <Layout className="w-3.5 h-3.5 text-[var(--editor-link-color)]" />
             UI
           </button>
           <button
@@ -62,7 +62,7 @@ export function SettingsModalHeader({
                 : 'opacity-60 hover:opacity-100'
             }`}
           >
-            <Code className="w-3.5 h-3.5 text-purple-500" />
+            <Code className="w-3.5 h-3.5 text-[var(--editor-link-color)]" />
             JSON
           </button>
         </div>

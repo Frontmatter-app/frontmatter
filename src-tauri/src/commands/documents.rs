@@ -16,7 +16,10 @@ async fn get_pool(
     let ws_path = ws_guard.get(label).ok_or("No workspace open")?.clone();
     drop(ws_guard);
     let db_guard = state.dbs.lock().await;
-    let pool = db_guard.get(&ws_path).cloned().ok_or("No database pool for this workspace")?;
+    let pool = db_guard
+        .get(&ws_path)
+        .cloned()
+        .ok_or("No database pool for this workspace")?;
     Ok((pool, ws_path))
 }
 
@@ -39,10 +42,17 @@ pub async fn create_document(
         .execute(&pool).await.map_err(|e| e.to_string())?;
 
     Ok(DocumentMeta {
-        id, title, content, stage, file_path,
+        id,
+        title,
+        content,
+        stage,
+        file_path,
         focus_mode: false,
-        created_at: now.clone(), updated_at: now,
-        word_count: 0, excerpt: None, file_created_at: None,
+        created_at: now.clone(),
+        updated_at: now,
+        word_count: 0,
+        excerpt: None,
+        file_created_at: None,
     })
 }
 
@@ -65,7 +75,10 @@ pub async fn update_document(
         .execute(&pool).await.map_err(|e| e.to_string())?;
 
     let row = sqlx::query("SELECT file_path FROM documents WHERE id = ?")
-        .bind(&id).fetch_optional(&pool).await.map_err(|e| e.to_string())?;
+        .bind(&id)
+        .fetch_optional(&pool)
+        .await
+        .map_err(|e| e.to_string())?;
 
     if let Some(r) = row {
         // Extract the markdown portion for indexing
@@ -82,24 +95,31 @@ pub async fn update_document(
                 // Write to disk and index from file (local documents)
                 let _ = std::fs::write(path, &mkd_content);
                 let indexer = crate::commands::indexer::WorkspaceIndexer::new(
-                    pool.clone(), std::path::PathBuf::from(&ws_path),
+                    pool.clone(),
+                    std::path::PathBuf::from(&ws_path),
                 );
                 let _ = indexer.index_file(std::path::Path::new(path)).await;
             } else {
                 // No disk file — index from content string (cloud-only docs)
                 let indexer = crate::commands::indexer::WorkspaceIndexer::new(
-                    pool.clone(), std::path::PathBuf::from(&ws_path),
+                    pool.clone(),
+                    std::path::PathBuf::from(&ws_path),
                 );
                 let virtual_path = format!("__cloud__/{}.md", id);
-                let _ = indexer.index_content_string(&mkd_content, &virtual_path).await;
+                let _ = indexer
+                    .index_content_string(&mkd_content, &virtual_path)
+                    .await;
             }
         } else {
             // file_path is NULL — index from content string (team/cloud docs)
             let indexer = crate::commands::indexer::WorkspaceIndexer::new(
-                pool.clone(), std::path::PathBuf::from(&ws_path),
+                pool.clone(),
+                std::path::PathBuf::from(&ws_path),
             );
             let virtual_path = format!("__cloud__/{}.md", id);
-            let _ = indexer.index_content_string(&mkd_content, &virtual_path).await;
+            let _ = indexer
+                .index_content_string(&mkd_content, &virtual_path)
+                .await;
         }
     }
 
@@ -115,8 +135,11 @@ pub async fn update_document_path(
 ) -> Result<SuccessResponse, String> {
     let (pool, _) = get_pool(&window, &state).await?;
     sqlx::query("UPDATE documents SET file_path = ? WHERE id = ?")
-        .bind(&file_path).bind(&id)
-        .execute(&pool).await.map_err(|e| e.to_string())?;
+        .bind(&file_path)
+        .bind(&id)
+        .execute(&pool)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(SuccessResponse { success: true })
 }
 
@@ -133,10 +156,14 @@ pub async fn get_document(
 
     match row {
         Some(r) => Ok(DocumentMeta {
-            id: r.get("id"), title: r.get("title"), content: r.get("content"),
-            stage: r.get("stage"), file_path: r.get("file_path"),
+            id: r.get("id"),
+            title: r.get("title"),
+            content: r.get("content"),
+            stage: r.get("stage"),
+            file_path: r.get("file_path"),
             focus_mode: r.get::<i32, _>("focus_mode") != 0,
-            created_at: r.get("created_at"), updated_at: r.get("updated_at"),
+            created_at: r.get("created_at"),
+            updated_at: r.get("updated_at"),
             word_count: r.get::<Option<i32>, _>("word_count").unwrap_or(0),
             excerpt: r.get("excerpt"),
             file_created_at: r.get("file_created_at"),
@@ -153,6 +180,9 @@ pub async fn delete_document(
 ) -> Result<SuccessResponse, String> {
     let (pool, _) = get_pool(&window, &state).await?;
     sqlx::query("DELETE FROM documents WHERE id = ?")
-        .bind(&id).execute(&pool).await.map_err(|e| e.to_string())?;
+        .bind(&id)
+        .execute(&pool)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(SuccessResponse { success: true })
 }

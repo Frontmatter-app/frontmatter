@@ -14,7 +14,6 @@ macro_rules! app_command_handlers {
     () => {
         tauri::generate_handler![
             // -- Workspace ------------------------------------------------
-            $crate::commands::workspace::get_default_workspace,
             $crate::commands::workspace::get_last_workspace,
             $crate::commands::workspace::save_last_workspace,
             $crate::commands::workspace::get_window_workspace,
@@ -32,9 +31,9 @@ macro_rules! app_command_handlers {
             // Git provider tokens, held in the OS keychain rather than in the
             // webview, because they can push to the user's repositories.
             $crate::commands::credentials::credential_set,
-            $crate::commands::credentials::credential_get,
             $crate::commands::credentials::credential_delete,
             $crate::commands::credentials::credential_exists,
+            $crate::commands::forge_http::forge_request,
             // -- Documents ------------------------------------------------
             $crate::commands::documents::create_document,
             $crate::commands::documents::update_document,
@@ -56,6 +55,7 @@ macro_rules! app_command_handlers {
             $crate::commands::dialogs::show_unsaved_dialog,
             $crate::commands::dialogs::show_confirm_dialog,
             $crate::commands::dialogs::show_alert_dialog,
+            $crate::commands::context_menu::show_context_menu,
             // -- Cloud sync -----------------------------------------------
             // -- History and annotations ----------------------------------
             $crate::commands::snapshots::save_snapshot,
@@ -71,14 +71,9 @@ macro_rules! app_command_handlers {
             // -- Metrics and focus ----------------------------------------
             $crate::commands::metrics::get_metrics_date_range,
             $crate::commands::metrics::save_daily_metrics,
-            $crate::commands::metrics::save_doc_health_daily,
-            $crate::commands::metrics::get_doc_health_range,
-            $crate::commands::metrics::get_review_backlog,
             $crate::commands::focus_sessions::save_focus_session,
             // -- Windows --------------------------------------------------
             $crate::commands::new_window::open_file_in_new_window_command,
-            $crate::commands::new_window::open_account_window,
-            $crate::commands::new_window::start_google_auth,
             $crate::commands::window::open_browser_url,
             $crate::commands::window::open_folder_in_new_window_from_path,
             $crate::commands::window::minimize_window,
@@ -86,6 +81,7 @@ macro_rules! app_command_handlers {
             $crate::commands::window::restore_window,
             $crate::commands::window::close_window,
             $crate::commands::window::get_window_state,
+            $crate::commands::git::git_user_name,
             // -- Indexing and references ----------------------------------
             $crate::commands::indexer::index_workspace,
             $crate::commands::indexer::index_file,
@@ -98,26 +94,11 @@ macro_rules! app_command_handlers {
             $crate::commands::references::get_references_for_document,
             $crate::commands::references::set_transclusion_hash,
             $crate::commands::references::get_transclusion_hash,
-            // -- Code execution -------------------------------------------
-            $crate::commands::execution::execute_block,
-            $crate::commands::execution::list_languages,
-            $crate::commands::execution::detect_runtimes,
-            $crate::commands::execution::list_kernels,
-            $crate::commands::execution::list_kernel_sessions,
-            $crate::commands::execution::shutdown_kernel,
-            $crate::commands::execution::is_workspace_trusted,
-            $crate::commands::execution::trust_workspace,
-            $crate::commands::execution::revoke_workspace_trust,
-            $crate::commands::execution::list_trusted_workspaces,
-            $crate::commands::execution::get_outputs,
-            $crate::commands::runtimes::list_runtimes,
-            $crate::commands::runtimes::add_runtime,
-            $crate::commands::runtimes::remove_runtime,
-            $crate::commands::runtimes::set_default_runtime,
             // -- Export ---------------------------------------------------
             $crate::commands::export::convert_md_to_html,
             $crate::commands::export::export_file_html,
             $crate::commands::export::export_file_pdf,
+            $crate::commands::export::export_file_markdown,
             // -- Git ------------------------------------------------------
             $crate::commands::git::git_is_available,
             $crate::commands::git::git_is_repo,

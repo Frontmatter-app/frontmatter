@@ -30,7 +30,7 @@ export function GeneralSettings({ matches }: Props) {
           onClick={() => updateSettings({ [settingKey]: opt } as any)}
           className={`py-1 px-2.5 rounded-lg text-[10px] font-bold capitalize transition cursor-pointer ${
             (settings as any)[settingKey] === opt
-              ? 'bg-[var(--editor-bg-color)] shadow-sm text-blue-500'
+              ? 'bg-[var(--editor-bg-color)] shadow-sm text-[var(--editor-link-color)]'
               : 'opacity-65 hover:opacity-100'
           }`}
         >
@@ -43,7 +43,7 @@ export function GeneralSettings({ matches }: Props) {
   return (
     <div>
       <h3 className="text-base font-bold mb-4 flex items-center gap-2">
-        <SlidersHorizontal className="w-5 h-5 text-blue-500" />
+        <SlidersHorizontal className="w-5 h-5 text-[var(--editor-link-color)]" />
         Commonly Used Settings
       </h3>
 

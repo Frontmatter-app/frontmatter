@@ -15,7 +15,6 @@ const ISSUES_URL: &str = "https://github.com/frontmatter/frontmatter/issues/new"
 const FORWARDED: &[(&str, &str)] = &[
     // File
     ("new_file", "menu-new-file"),
-    ("new_folder", "menu-new-folder"),
     ("open_file", "menu-open-file"),
     ("open_folder", "menu-open-folder"),
     ("save_file", "menu-save"),
@@ -47,7 +46,6 @@ const FORWARDED: &[(&str, &str)] = &[
     ("activity_monitor", "menu-activity-monitor"),
     // Help & app
     ("keyboard_shortcuts", "menu-keyboard-shortcuts"),
-    ("check_updates", "menu-check-updates"),
     ("settings", "menu-settings"),
 ];
 
@@ -55,15 +53,18 @@ const FORWARDED: &[(&str, &str)] = &[
 const OPEN_RECENT_PREFIX: &str = "open_recent_";
 
 fn open_recent(app: &tauri::AppHandle, index: &str) {
-    let Ok(i) = index.parse::<usize>() else { return };
+    let Ok(i) = index.parse::<usize>() else {
+        return;
+    };
     let items = menu::load_recent_projects();
-    let Some(path) = items.get(i).cloned() else { return };
+    let Some(path) = items.get(i).cloned() else {
+        return;
+    };
 
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        let _ =
-            window_ops::open_folder_in_new_window(&app_handle, std::path::PathBuf::from(&path))
-                .await;
+        let _ = window_ops::open_folder_in_new_window(&app_handle, std::path::PathBuf::from(&path))
+            .await;
     });
 }
 
@@ -72,6 +73,15 @@ pub fn handle(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
 
     if let Some(index) = id.strip_prefix(OPEN_RECENT_PREFIX) {
         open_recent(app, index);
+        return;
+    }
+
+    if let Some(action_id) = id.strip_prefix("cm:") {
+        window_ops::emit_payload_to_focused_window(
+            app,
+            "context-menu-action",
+            action_id.to_string(),
+        );
         return;
     }
 
@@ -104,7 +114,9 @@ pub fn handle(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
                 let _ = window.eval("window.location.reload(true)");
             }
         }
-        "toggle_devtools" => {
+        "toggle_devtools" =>
+        {
+            #[cfg(feature = "devtools")]
             for window in app.webview_windows().values() {
                 if window.is_devtools_open() {
                     window.close_devtools();

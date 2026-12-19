@@ -124,14 +124,6 @@ export const GITHUB_DEVICE_FLOW: DeviceFlowConfig = {
   scope: 'repo read:user read:org user:email',
 };
 
-export const GITLAB_DEVICE_FLOW: DeviceFlowConfig = {
-  kind: 'gitlab',
-  clientId: import.meta.env.VITE_GITLAB_CLIENT_ID ?? '',
-  deviceCodeUrl: 'https://gitlab.com/oauth/authorize_device',
-  tokenUrl: 'https://gitlab.com/oauth/token',
-  scope: 'api read_user',
-};
-
 /**
  * Step one: ask the provider for a code to show the user.
  *

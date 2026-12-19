@@ -46,23 +46,25 @@ async function insertImages(
   const context = getContext();
   if (!context) return;
 
+  let currentInsertAt = at ?? view.state.selection.main.head;
+
   for (const file of files) {
-    // A placeholder keeps the caret position meaningful while the upload runs,
-    // and gives the user something to delete if it fails.
-    const placeholder = `![Uploading ${file.name}…]()`;
-    const insertAt = at ?? view.state.selection.main.head;
+    if (!view.dom.isConnected) break;
+    // A unique placeholder per upload avoids collisions when multiple files have the same name.
+    const nonce = Math.random().toString(36).substring(2, 8);
+    const placeholder = `![Uploading ${file.name}#${nonce}…]()`;
 
     view.dispatch({
-      changes: { from: insertAt, insert: placeholder },
-      selection: { anchor: insertAt + placeholder.length },
+      changes: { from: currentInsertAt, insert: placeholder + '\n' },
+      selection: { anchor: currentInsertAt + placeholder.length + 1 },
     });
+    currentInsertAt += placeholder.length + 1;
 
     try {
       const result = await ingestImage(file, context, file.name);
       const markdown = `![${file.name.replace(/\.[^.]+$/, '')}](${result.url})`;
 
-      // Re-find the placeholder: the document may have moved underneath us
-      // while the upload was in flight, including by a collaborator.
+      if (!view.dom.isConnected) break;
       const current = view.state.doc.toString();
       const index = current.indexOf(placeholder);
       if (index === -1) continue;
@@ -72,6 +74,7 @@ async function insertImages(
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Upload failed';
+      if (!view.dom.isConnected) break;
       const current = view.state.doc.toString();
       const index = current.indexOf(placeholder);
       if (index === -1) continue;

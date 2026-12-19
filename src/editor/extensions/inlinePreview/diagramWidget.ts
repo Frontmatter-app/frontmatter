@@ -61,15 +61,27 @@ export class DiagramWidget extends WidgetType {
     getMermaid()
       .then(mermaid => mermaid.render(id, this.source))
       .then(({ svg }) => {
-        if (!wrap.isConnected) return;
         body.innerHTML = svg;
-        view.requestMeasure();
+        if (wrap.isConnected) {
+          view.requestMeasure();
+        } else {
+          requestAnimationFrame(() => {
+            if (wrap.isConnected) view.requestMeasure();
+          });
+        }
       })
       .catch((error) => {
-        if (!wrap.isConnected) return;
+        // Clean up any dangling temporary elements Mermaid may leave on render error
+        document.getElementById(`d${id}`)?.remove();
         body.classList.add('cm-diagram-preview-error');
         body.textContent = error instanceof Error ? error.message : 'Invalid Mermaid diagram';
-        view.requestMeasure();
+        if (wrap.isConnected) {
+          view.requestMeasure();
+        } else {
+          requestAnimationFrame(() => {
+            if (wrap.isConnected) view.requestMeasure();
+          });
+        }
       });
 
     return wrap;

@@ -84,11 +84,10 @@ export const editorFeatures: EditorFeature[] = [
   },
   {
     id: 'collab',
-    name: 'Live Collaboration',
+    name: 'Yjs document binding',
     // `yUndoManagerKeymap` must be present, and must win over CodeMirror's
-    // `historyKeymap`. CodeMirror's own history stack contains remote-origin
-    // changes, so plain Mod-Z could revert a collaborator's typing; the Yjs
-    // undo manager only ever undoes this client's own edits.
+    // `historyKeymap`. The Yjs undo manager only ever undoes this client's
+    // own edits.
     //
     // Precedence.high puts it ahead of the base keymap, which is registered
     // first in createEditor and would otherwise claim Mod-Z.

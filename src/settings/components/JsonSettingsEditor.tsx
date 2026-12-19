@@ -20,7 +20,7 @@ export function JsonSettingsEditor({
       <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-3">
         <div>
           <h3 className="text-base font-bold flex items-center gap-2">
-            <Code className="w-5 h-5 text-purple-500" />
+            <Code className="w-5 h-5 text-[var(--editor-link-color)]" />
             settings.json
           </h3>
           <p className="text-xs opacity-50 mt-1 select-none">
@@ -42,7 +42,7 @@ export function JsonSettingsEditor({
         <textarea
           value={jsonText}
           onChange={(event) => onJsonChange(event.target.value)}
-          className="w-full h-full flex-1 p-5 font-mono text-xs bg-black/5 dark:bg-white/5 rounded-2xl border border-black/10 dark:border-white/10 outline-none text-[var(--editor-text-color)] resize-none"
+          className="w-full h-full flex-1 p-5 font-mono text-xs bg-[var(--editor-secondary-bg)] rounded-xl border border-[var(--editor-fenced-code-border)] outline-none text-[var(--editor-text-color)] resize-none"
           style={{
             fontFamily: 'var(--font-mono), monospace',
             lineHeight: '1.6',
@@ -57,7 +57,7 @@ export function JsonSettingsEditor({
           </div>
         )}
         {!jsonError && (
-          <div className="mt-3 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 font-semibold text-[11px] select-none flex items-center gap-1.5">
+          <div className="mt-3 p-3.5 rounded-xl bg-[var(--editor-secondary-bg)] border border-[var(--editor-fenced-code-border)] text-[var(--ds-success,var(--editor-link-color))] font-semibold text-[11px] select-none flex items-center gap-1.5">
             <Check className="w-3.5 h-3.5" /> settings.json parsed successfully. App configuration synchronized.
           </div>
         )}

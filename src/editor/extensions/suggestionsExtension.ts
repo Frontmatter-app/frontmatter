@@ -11,7 +11,7 @@ export const suggestionState = StateField.define<Suggestion[]>({
     return [];
   },
   update(value, tr) {
-    for (let effect of tr.effects) {
+    for (const effect of tr.effects) {
       if (effect.is(setSuggestionsEffect)) {
         return effect.value;
       }

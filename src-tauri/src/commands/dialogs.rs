@@ -16,7 +16,7 @@ pub async fn open_external_file() -> Result<Option<(String, String, String)>, St
 #[tauri::command]
 pub async fn pick_save_path(suggested_title: String) -> Result<Option<String>, String> {
     let handle = rfd::AsyncFileDialog::new()
-        .set_file_name(&format!("{}.md", suggested_title))
+        .set_file_name(format!("{}.md", suggested_title))
         .add_filter("Markdown", &["md", "markdown", "txt"])
         .save_file()
         .await;
@@ -27,7 +27,7 @@ pub async fn pick_save_path(suggested_title: String) -> Result<Option<String>, S
 #[tauri::command]
 pub async fn pick_folder(title: Option<String>) -> Result<Option<String>, String> {
     let folder = rfd::AsyncFileDialog::new()
-        .set_title(&title.unwrap_or_else(|| "Select Folder".to_string()))
+        .set_title(title.unwrap_or_else(|| "Select Folder".to_string()))
         .pick_folder()
         .await;
 
@@ -63,7 +63,7 @@ pub async fn show_unsaved_dialog(title: String) -> Result<String, String> {
     let res = rfd::AsyncMessageDialog::new()
         .set_level(rfd::MessageLevel::Warning)
         .set_title("Unsaved Changes")
-        .set_description(&format!(
+        .set_description(format!(
             "Do you want to save the changes you made to \"{}\"?\nYour changes will be lost if you don't save them.",
             title
         ))

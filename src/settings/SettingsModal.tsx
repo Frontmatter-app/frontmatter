@@ -16,7 +16,6 @@ import { GeneralSettings } from './components/sections/GeneralSettings';
 import { EditorSettings } from './components/sections/EditorSettings';
 import { AppearanceSettings } from './components/sections/AppearanceSettings';
 import { ColorSettings } from './components/sections/ColorSettings';
-import { UpdatesSection } from './components/sections/UpdatesSection';
 import { LivePreviewSettings } from './components/sections/LivePreviewSettings';
 import { VersionControlSettings } from './components/sections/VersionControlSettings';
 
@@ -29,8 +28,6 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   const [mode, setMode] = useState<'ui' | 'json'>('ui');
   const [jsonText, setJsonText] = useState('');
   const [jsonError, setJsonError] = useState<string | null>(null);
-  const [checkingUpdates, setCheckingUpdates] = useState(false);
-  const [updateStatus, setUpdateStatus] = useState<'idle' | 'none' | 'available'>('idle');
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -45,7 +42,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
     } catch { setJsonText(JSON.stringify(settings, null, 2)); setJsonError(null); }
   }, [settings]);
 
-  useEffect(() => { if (isSettingsOpen) { setJsonText(JSON.stringify(settings, null, 2)); setJsonError(null); setUpdateStatus('idle'); } }, [isSettingsOpen]);
+  useEffect(() => { if (isSettingsOpen) { setJsonText(JSON.stringify(settings, null, 2)); setJsonError(null); } }, [isSettingsOpen]);
 
   if (!isSettingsOpen) return null;
 
@@ -85,7 +82,6 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
       case 'appearance': return <AppearanceSettings {...sectionProps} />;
       case 'colors': return <ColorSettings {...sectionProps} />;
       case 'preview': return <LivePreviewSettings matches={matches} />;
-      case 'updates': return <UpdatesSection checkingUpdates={checkingUpdates} updateStatus={updateStatus} onCheckUpdates={() => { setCheckingUpdates(true); setUpdateStatus('idle'); setTimeout(() => { setCheckingUpdates(false); setUpdateStatus(Math.random() > 0.5 ? 'available' : 'none'); }, 1500); }} onUpdateStatusChange={setUpdateStatus} />;
       case 'versionControl': return <VersionControlSettings {...sectionProps} />;
       default: return null;
     }
@@ -118,7 +114,6 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                 {activeSpec && (
                   <header className="mb-2">
                     <h2 className="ds-modal__title">{activeSpec.label}</h2>
-                    <p className="ds-modal__subtitle">{activeSpec.description}</p>
                   </header>
                 )}
                 {renderSection()}

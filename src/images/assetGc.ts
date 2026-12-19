@@ -76,14 +76,59 @@ export async function sweepLocalAssets(
 ): Promise<SweepResult> {
   if (!docDir) return { scanned: 0, trashed: [] };
 
-  const { readDir, mkdir, rename, exists, stat } = await import('@tauri-apps/plugin-fs');
-  const imgsDir = `${docDir}/${IMGS_DIR}`;
+  const { readDir, readTextFile, mkdir, rename, exists, stat } = await import('@tauri-apps/plugin-fs');
+  const normalized = docDir.replace(/\\/g, '/');
+  const base = normalized === '.' ? '' : normalized.replace(/\/$/, '');
+  const imgsDir = base ? `${base}/${IMGS_DIR}` : IMGS_DIR;
+  const trashDir = base ? `${base}/${TRASH_DIR}` : TRASH_DIR;
 
   if (!(await exists(imgsDir).catch(() => false))) {
     return { scanned: 0, trashed: [] };
   }
 
   const referenced = referencedAssetNames(ydoc);
+
+  // Scan companion markdown files in the same directory to prevent deleting other documents' assets
+  try {
+    const parentDir = base || '.';
+    const parentEntries = await readDir(parentDir).catch(() => []);
+    for (const file of parentEntries) {
+      if (file.isFile && (file.name.endsWith('.md') || file.name.endsWith('.markdown'))) {
+        const text = await readTextFile(`${parentDir}/${file.name}`).catch(() => '');
+        for (const match of text.matchAll(IMAGE_REFERENCE)) {
+          const url = match[1];
+          if (!url) continue;
+          const name = url.split(/[?#]/)[0].split('/').pop();
+          if (name) referenced.add(decodeURIComponent(name));
+        }
+      }
+    }
+
+    // Also scan .assets/drawings/*.excalidraw files for scene images
+    const drawingsDir = base ? `${base}/.assets/drawings` : '.assets/drawings';
+    if (await exists(drawingsDir).catch(() => false)) {
+      const drawingFiles = await readDir(drawingsDir).catch(() => []);
+      for (const df of drawingFiles) {
+        if (df.isFile && df.name.endsWith('.excalidraw')) {
+          const text = await readTextFile(`${drawingsDir}/${df.name}`).catch(() => '');
+          for (const match of text.matchAll(IMAGE_REFERENCE)) {
+            const url = match[1];
+            if (!url) continue;
+            const name = url.split(/[?#]/)[0].split('/').pop();
+            if (name) referenced.add(decodeURIComponent(name));
+          }
+          const refMatches = text.matchAll(/"assetRef"\s*:\s*"([^"]+)"/g);
+          for (const m of refMatches) {
+            const name = m[1].split(/[?#]/)[0].split('/').pop();
+            if (name) referenced.add(decodeURIComponent(name));
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[assets] Error scanning companion documents during sweep:', err);
+  }
+
   const entries = await readDir(imgsDir).catch(() => []);
   const trashed: string[] = [];
   const now = Date.now();
@@ -102,10 +147,10 @@ export async function sweepLocalAssets(
     }
 
     if (trashed.length === 0) {
-      await mkdir(`${docDir}/${TRASH_DIR}`, { recursive: true });
+      await mkdir(trashDir, { recursive: true });
     }
     try {
-      await rename(`${imgsDir}/${entry.name}`, `${docDir}/${TRASH_DIR}/${entry.name}`);
+      await rename(`${imgsDir}/${entry.name}`, `${trashDir}/${entry.name}`);
       trashed.push(entry.name);
     } catch (err) {
       console.warn('[assets] Could not move unreferenced image to trash:', entry.name, err);

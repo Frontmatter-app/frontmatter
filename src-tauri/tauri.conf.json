@@ -22,7 +22,7 @@
       "digestAlgorithm": "sha256",
       "timestampUrl": ""
     },
-    "longDescription": "Frontmatter is a markdown writing app built around a draft/write/revise workflow, with live preview, math, diagrams, prose linting, and real-time collaboration. Your documents stay plain markdown files in your own git repository.",
+    "longDescription": "Frontmatter is a markdown writing app built around a draft/write/revise workflow, with live preview, math, diagrams, and prose linting. Your documents stay plain markdown files in a folder you control, optionally a git repository.",
     "macOS": {
       "entitlements": null,
       "exceptionDomain": "",
@@ -55,15 +55,13 @@
       }
     ],
     "security": {
-      "csp": null,
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' asset: http://asset.localhost https://asset.localhost data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; object-src 'none'; base-uri 'self'; frame-src 'none'",
+      "devCsp": "default-src 'self'; connect-src ipc: http://ipc.localhost ws://localhost:3000 http://localhost:3000; img-src 'self' asset: http://asset.localhost https://asset.localhost data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'self'",
       "assetProtocol": {
         "enable": true,
         "scope": {
           "allow": [
             "$DOCUMENT/**",
-            "$DOCUMENT/**/.*/**",
-            "$HOME/**",
-            "$HOME/**/.*/**",
             "$RESOURCE/**"
           ],
           "requireLiteralLeadingDot": false

@@ -54,13 +54,12 @@ const cache = new Map<string, { value: Loaded; expiresAt: number }>();
 const inFlight = new Map<string, Promise<Loaded | null>>();
 
 async function load(workspacePath: string): Promise<Loaded | null> {
-  if (!(await isConnected('github'))) return null;
-
   const repository = await resolveRepositoryContext(workspacePath);
   // Any file in the workspace answers the same question about the repository;
   // the binding is only used to learn which repository and branch it is.
   const binding = resolveDocumentBinding(repository, `${repository.root ?? ''}/.`);
   if (binding.status !== 'bound') return null;
+  if (!(await isConnected(binding.forge.kind))) return null;
 
   const key = `${binding.target.repo}@${binding.target.branch}`;
   const cached = cache.get(key);

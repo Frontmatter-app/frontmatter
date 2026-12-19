@@ -84,11 +84,14 @@ function isAbsolute(ref: string): boolean {
 /** Absolute filesystem path a relative reference points at, if resolvable. */
 export function absolutePathFor(ref: string, docDir?: string): string | null {
   if (isAbsolute(ref)) return null;
-  const cleaned = ref.replace(/^file:\/\//, '');
-  if (cleaned.startsWith('/')) return cleaned;
-  const base = docDir || baseDir;
-  if (!base) return null;
-  return `${base.replace(/\/$/, '')}/${cleaned.replace(/^\.\//, '')}`;
+  const cleaned = ref.replace(/^file:\/\//, '').replace(/\\/g, '/');
+  if (cleaned.startsWith('/') || /^[a-zA-Z]:\//.test(cleaned)) return cleaned;
+  const rawBase = docDir || baseDir;
+  if (!rawBase) return null;
+  const base = rawBase.replace(/\\/g, '/');
+  const normalizedBase = base === '.' ? '' : base.replace(/\/$/, '');
+  const relative = cleaned.replace(/^\.\//, '');
+  return normalizedBase ? `${normalizedBase}/${relative}` : relative;
 }
 
 /**

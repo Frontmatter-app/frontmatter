@@ -81,8 +81,9 @@ export function drawingSlug(name: string): string {
  * folders can each have a `sketch` without collliding.
  */
 export function drawingPath(documentPath: string, slug: string): string {
-  const directory = documentPath.includes('/')
-    ? documentPath.slice(0, documentPath.lastIndexOf('/') + 1)
+  const normalized = documentPath.replace(/\\/g, '/');
+  const directory = normalized.includes('/')
+    ? normalized.slice(0, normalized.lastIndexOf('/') + 1)
     : '';
   return `${directory}${DRAWINGS_DIR}/${slug}${DRAWING_EXTENSION}`;
 }

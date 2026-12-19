@@ -1,13 +1,10 @@
 import {
-  CreditCard,
   Eye,
   GitBranch,
   Palette,
-  RefreshCw,
   Sliders,
   SlidersHorizontal,
   Type,
-  User,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -93,19 +90,6 @@ export const SETTINGS_NAV: SettingsGroupSpec[] = [
         description: 'Git integration, commits, and remotes.',
         icon: GitBranch,
         keywords: ['git', 'commit', 'branch', 'remote', 'push', 'pull'],
-      },
-    ],
-  },
-  {
-    id: 'system',
-    label: 'System',
-    categories: [
-      {
-        id: 'updates',
-        label: 'Updates',
-        description: 'Application version and update channel.',
-        icon: RefreshCw,
-        keywords: ['version', 'upgrade', 'release', 'changelog'],
       },
     ],
   },

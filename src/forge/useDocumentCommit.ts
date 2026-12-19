@@ -77,13 +77,6 @@ export function useDocumentCommit(options: {
     void (async () => {
       setReadiness('resolving');
 
-      if (!(await isConnected('github'))) {
-        if (stale()) return;
-        setBinding(null);
-        setReadiness('disconnected');
-        return;
-      }
-
       // Shared with the room, and cached: several callers want this one
       // unchanging fact, and each running its own three subprocesses to learn
       // it made opening a document needlessly expensive.
@@ -98,8 +91,12 @@ export function useDocumentCommit(options: {
         return;
       }
 
-      // GitHub is the only adapter so far. A GitLab remote parses perfectly
-      // well and then has nothing to commit through.
+      if (!(await isConnected(resolved.forge.kind))) {
+        if (stale()) return;
+        setReadiness('disconnected');
+        return;
+      }
+
       let forge;
       try {
         forge = forgeFor(resolved.forge.kind);

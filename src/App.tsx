@@ -1,11 +1,15 @@
 import React from 'react';
 import { WorkspaceProvider, useWorkspace } from './workspace/WorkspaceProvider';
 import { DesktopLayout } from './layout/DesktopLayout';
+import { SkeletonApp } from './design/SkeletonLoader';
 
 import { useSettingsStore } from './settings/settingsStore';
 import { createRegistry } from './features/registry';
 import { shellFeatures } from './features/shellFeatures';
 import { useGitSync } from './git/useGitSync';
+import { WelcomeScreen } from './workspace/WelcomeScreen';
+import { RepoPickerModal } from './forge/RepoPickerModal';
+import { invoke } from './filesystem/tauriCommands';
 
 // Built once at module scope: the manifest is static, so the resolved graph is
 // too. `App` imports no feature module directly — removing a feature from the
@@ -16,21 +20,36 @@ if (shell.skipped.length > 0) {
 }
 
 function MainApp() {
-  const { isInitializing, workspacePath } = useWorkspace();
+  const { isInitializing, workspacePath, openWorkspace } = useWorkspace();
   const { settings } = useSettingsStore();
+  const [cloneOpen, setCloneOpen] = React.useState(false);
 
   // Mounted here, not in a panel: both sidebars read the git store, and neither
   // may be the one whose visibility decides whether it stays current.
   useGitSync(settings.versionControl?.enabled ? workspacePath : null);
 
   if (isInitializing) {
+    return <SkeletonApp />;
+  }
+
+  if (!workspacePath) {
     return (
-      <div className="min-h-screen w-screen bg-[var(--editor-secondary-bg)] text-[var(--editor-text-color)] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-gray-300 border-t-gray-900 rounded-full animate-spin" />
-          <p className="text-sm text-[var(--editor-text-color)] opacity-60 font-medium">Opening account workspace...</p>
-        </div>
-      </div>
+      <>
+        <WelcomeScreen
+          onOpenFolder={() => { void openWorkspace(); }}
+          onClone={() => setCloneOpen(true)}
+          onNewSpace={async () => {
+            const folder = await invoke<string | null>('pick_folder');
+            if (!folder) return;
+            const result = await invoke<{ path: string; is_valid: boolean } | null>('open_workspace', { path: folder });
+            if (result?.is_valid) {
+              await invoke('save_last_workspace', { path: result.path });
+              window.location.reload();
+            }
+          }}
+        />
+        <RepoPickerModal isOpen={cloneOpen} onClose={() => setCloneOpen(false)} />
+      </>
     );
   }
 

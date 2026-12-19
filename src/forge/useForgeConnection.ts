@@ -19,14 +19,12 @@ import { invoke } from '../filesystem/tauriCommands';
 import {
   DeviceFlowError,
   GITHUB_DEVICE_FLOW,
-  GITLAB_DEVICE_FLOW,
   pollForToken,
   requestDeviceCode,
   type DeviceCodeGrant,
   type DeviceFlowConfig,
 } from './deviceFlow';
 import { GitHubForge } from './github';
-import { GitLabForge } from './gitlab';
 import { forgetToken, isConnected, keychainTokens, storeTokenSet } from "./tokenStore";
 import type { ForgePort } from './ports';
 import type { ForgeAccount, ForgeKind } from './types';
@@ -41,22 +39,15 @@ export type ConnectionStatus =
 
 const CONFIGS: Record<ForgeKind, DeviceFlowConfig | null> = {
   github: GITHUB_DEVICE_FLOW,
-  gitlab: GITLAB_DEVICE_FLOW,
+  gitlab: null,
   gitea: null,
 };
 
 export function forgeFor(kind: ForgeKind): ForgePort {
-  // Gitea has no adapter yet. Handing back a Gitea-shaped GitHub client would
-  // fail confusingly at the first request, so this still refuses up front —
-  // for that one provider only.
-  switch (kind) {
-    case 'github':
-      return new GitHubForge(keychainTokens(kind));
-    case 'gitlab':
-      return new GitLabForge(keychainTokens(kind));
-    default:
-      throw new Error(`No adapter for ${kind} yet.`);
+  if (kind === 'github') {
+    return new GitHubForge(keychainTokens(kind));
   }
+  throw new Error(`No adapter for ${kind} yet.`);
 }
 
 export function useForgeConnection(kind: ForgeKind = 'github') {

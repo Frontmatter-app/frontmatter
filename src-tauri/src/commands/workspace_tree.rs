@@ -62,7 +62,9 @@ fn read_dir(path: &Path, show_hidden: bool, depth: usize) -> Result<FileNode, St
 
                 // `file_type` does not follow symlinks, so a link pointing at an
                 // ancestor cannot send the walk into a cycle.
-                let Ok(file_type) = entry.file_type() else { continue };
+                let Ok(file_type) = entry.file_type() else {
+                    continue;
+                };
                 if file_type.is_symlink() {
                     continue;
                 }
@@ -100,7 +102,8 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("frontmatter_tree_{name}_{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("frontmatter_tree_{name}_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -114,7 +117,12 @@ mod tests {
         std::fs::write(root.join("chapters/one.md"), "# one").unwrap();
 
         let tree = read_dir(&root, false, 0).unwrap();
-        let names: Vec<String> = tree.children.unwrap().iter().map(|c| c.name.clone()).collect();
+        let names: Vec<String> = tree
+            .children
+            .unwrap()
+            .iter()
+            .map(|c| c.name.clone())
+            .collect();
 
         assert_eq!(names, vec!["chapters".to_string()]);
         std::fs::remove_dir_all(&root).ok();
@@ -127,7 +135,12 @@ mod tests {
         std::fs::write(root.join("notes.md"), "hi").unwrap();
 
         let tree = read_dir(&root, true, 0).unwrap();
-        let names: Vec<String> = tree.children.unwrap().iter().map(|c| c.name.clone()).collect();
+        let names: Vec<String> = tree
+            .children
+            .unwrap()
+            .iter()
+            .map(|c| c.name.clone())
+            .collect();
 
         assert!(names.contains(&".config".to_string()));
         assert!(names.contains(&"notes.md".to_string()));

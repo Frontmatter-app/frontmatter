@@ -28,7 +28,7 @@ export const inlineMarkPlugin = ViewPlugin.fromClass(
       this.decorations = built.decorations;
       this.atomicRanges = built.atomicRanges;
 
-      if (update.selectionSet || update.viewportChanged) {
+      if (update.selectionSet) {
         update.view.requestMeasure();
       }
     }

@@ -1,22 +1,21 @@
 # Frontmatter
 
-**A markdown writing app where your documents are files in your own git repository.**
+**A local-first markdown writing app. Your documents are files in a git repository you control.**
 
 Frontmatter is a desktop writing environment for people who write seriously in
 markdown — documentation, books, blogs, knowledge bases. It has a real editor, a
-draft → write → revise workflow, prose linting, real-time collaboration, and a
-static-site publisher.
+draft → write → revise workflow, prose linting, and git-backed history.
 
 What makes it different is where your writing lives. There is no proprietary
-vault, no export button, no database you cannot read. **Your documents are plain
-markdown files in a git repository you control**, and collaborative editing
-commits to it.
+vault, no export-only copy, no database you cannot read. **Your documents are
+plain markdown files in a folder on your machine**, and that folder can be a
+git repository.
 
-Free and open source under the [AGPL-3.0](LICENSE). Self-host the collaboration
-layer, or use [Frontmatter Cloud](https://frontmatter.app) and let us run it.
+Free and open source under the [AGPL-3.0](LICENSE).
 
-> **Status:** the git-backed collaboration described below is being built in the
-> open. See [Roadmap](#roadmap) for what works today and what is in progress.
+> **Status:** v1 is a local-first, git-native writing app. Real-time
+> collaboration and static-site publishing are planned as later releases. See
+> [Roadmap](#roadmap).
 
 ---
 
@@ -24,10 +23,10 @@ layer, or use [Frontmatter Cloud](https://frontmatter.app) and let us run it.
 
 | | Frontmatter |
 |---|---|
-| **vs. Obsidian** | Real-time collaboration, and sync is your own repo rather than a paid proprietary service |
+| **vs. Obsidian** | Sync is your own git repository rather than a paid proprietary service |
 | **vs. Notion / Google Docs** | Plain markdown in a repo you own, with real version control — not an export button |
-| **vs. HackMD / Outline** | They collaborate, but *their* database is the source of truth. Here git is |
-| **vs. VS Code + Live Share** | That is a code tool. This has writing stages, prose linting, annotations, suggestions, and publishing themes |
+| **vs. HackMD / Outline** | They keep the source of truth on their servers. Here the files on disk are |
+| **vs. VS Code** | That is a code tool. This has writing stages, prose linting, annotations, and suggestions |
 
 ---
 
@@ -45,12 +44,9 @@ suggestions.
 [Harper](https://github.com/automattic/harper), and inclusive-language checks.
 No text leaves your machine.
 
-**Collaboration** — real-time multi-cursor editing built on
-[Yjs](https://yjs.dev), with presence, comment threads, and suggested edits.
-
-**Publishing** — build a static site from your workspace across eight site
-types (docs, blog, book, slides, wiki, portfolio, changelog, knowledge base),
-each with themes, powered by a bundled [Zola](https://www.getzola.org).
+**Git** — open a folder, initialise a repository, commit, branch, and push to
+GitHub. Connect a GitHub account to clone a repository and to commit the open
+document through the provider API, with conflict reconciliation.
 
 **Local-first** — a SQLite index per workspace, a file watcher that reconciles
 changes made outside the app, full-text search, and version snapshots.
@@ -69,22 +65,16 @@ changes made outside the app, full-text search, and version snapshots.
 ### Run it
 
 ```bash
-# --recursive matters: the publishing themes are a submodule.
-git clone --recursive https://github.com/frontmatter-app/frontmatter.git
+git clone https://github.com/frontmatter-app/frontmatter.git
 cd frontmatter
 
 npm install
-./scripts/fetch-zola.sh     # downloads the bundled site generator (~34 MB)
-
 npm run tauri dev
 ```
 
-Already cloned without `--recursive`? `git submodule update --init` fills in
-`themes/`.
-
-You do **not** need a `.env` file, a Firebase project, or an account. An empty
-config gives you the full local app. Copy [`.env.example`](.env.example) to
-`.env` only when you want to point the app at a collaboration server.
+You do **not** need a `.env` file or an account. The app runs fully local with
+empty config. Copy [`.env.example`](.env.example) only if you want to point the
+GitHub device flow at your own OAuth app.
 
 ### Build a release
 
@@ -92,48 +82,8 @@ config gives you the full local app. Copy [`.env.example`](.env.example) to
 npm run tauri build
 ```
 
-Both `npm run dev` and `npm run build` run the full test suite first
-(`predev` / `prebuild`). A failing test or a stale IPC contract stops the build
-on purpose.
-
----
-
-## Self-hosting the collaboration layer
-
-Collaboration runs through a server that holds the live document state and
-persists it. It is part of this repository and carries the same AGPL license as
-the app — there is no separate "enterprise" server.
-
-```bash
-docker compose up
-```
-
-Then in Frontmatter: **Settings → Account → Server URL** → `http://localhost:8000`,
-and create an account. Pointing the app at your own server is a UI action, not a
-rebuild.
-
-The default configuration needs **no cloud accounts and no third-party
-services**. It is one process you can put on a VM:
-
-- **Accounts** are handled by the server itself — email and password, magic
-  links, verification and reset. Sign in with GitHub/GitLab, or plug in your own
-  OIDC provider (Keycloak, Authentik, Zitadel, Okta) if you prefer.
-- **Storage** is SQLite by default — one file — with Postgres available when you
-  outgrow it. Snapshots go to a local volume.
-- **Your repository is the system of record.** Documents are files in it, and a
-  clone is complete on its own. While people are editing a document *together*,
-  the server holds that document's live state and — briefly — images pasted into
-  the session, so they reach everyone before the next commit. It never receives
-  your git credentials: commits are made by the app, from your machine. See
-  [SELF_HOSTING.md](SELF_HOSTING.md#what-this-server-holds-and-what-it-never-has)
-  for exactly what is held and for how long.
-
-See [SELF_HOSTING.md](SELF_HOSTING.md) for deployment, identity, and storage
-options.
-
-**Frontmatter Cloud** is this same server, hosted by us, sold with a one-year
-license key. The key gates access to our servers — it does not unlock features
-in the binary. The self-hosted build has every feature, with no seat cap.
+`npm run check` is the verification command: typecheck, lint, web tests, and
+Rust tests. A failing test or a stale IPC contract fails that command.
 
 ---
 
@@ -144,17 +94,9 @@ in the binary. The self-hosted build has every feature, with no seat cap.
 │  Desktop app (Tauri 2)                          │
 │                                                 │
 │  React 19 + CodeMirror 6      ←→   Rust core    │
-│  Yjs CRDT documents                SQLite index │
+│  Yjs documents                     SQLite index │
 │                                    File watcher │
-│                                    git, Zola    │
-└────────────────────┬────────────────────────────┘
-                     │ y-websocket
-┌────────────────────▼────────────────────────────┐
-│  Collaboration server (FastAPI + pycrdt)        │
-│                                                 │
-│  Rooms, accounts, snapshots. One process.       │
-│  SQLite or Postgres. No cloud dependencies.     │
-│  Holds no git credentials — the app commits.    │
+│                                    git          │
 └─────────────────────────────────────────────────┘
 ```
 
@@ -162,14 +104,13 @@ in the binary. The self-hosted build has every feature, with no seat cap.
 |---|---|
 | `src/editor/` | CodeMirror setup and extensions |
 | `src/workflow/` | Draft / Write / Revise stage views |
-| `src/yjs/` | CRDT documents, annotations, suggestions, anchors |
+| `src/yjs/` | Documents, annotations, suggestions, anchors |
 | `src/review/` | Readability, grammar, inclusive-language linting |
 | `src/data/` | Ports-and-adapters data boundary |
 | `src/features/` | Feature registry — the only wiring point for optional features |
 | `src/ipc/` | Generated Rust↔TypeScript command contract |
+| `src/forge/` | GitHub adapter, device flow, document commit |
 | `src-tauri/src/` | Rust core: SQLite, watcher, indexer, git, grammar, export |
-| `server/` | Collaboration server |
-| `themes/` | Publishing themes |
 
 Two conventions are load-bearing and enforced by tests:
 
@@ -183,24 +124,22 @@ module by path. A feature can be deleted by removing its directory and its line
 from the manifest, and the app still boots. Each feature carries a `selfTest()`
 that the build gate runs.
 
+The IPC contract in `src/ipc/generated.ts` is generated from the Rust commands.
+Never edit it by hand; run `npm run ipc:gen` after changing a command.
+
 ---
 
 ## Roadmap
 
-Frontmatter is mid-way through becoming git-native. Today the local app and the
-collaboration layer are separate systems; the work in progress joins them so
-that live collaborative edits land as real commits in your repository.
+v1 is the local writing app.
 
 - [x] Local workspaces, SQLite index, full-text search, snapshots
-- [x] Editor, workflow stages, prose linting, publishing
-- [x] Real-time collaboration over Yjs
-- [ ] Connect a git provider (GitHub, GitLab, Gitea) and open a repo
-- [ ] Commit and push as your connected identity
-- [x] Standalone server with built-in accounts and no cloud dependencies
-- [ ] **Git-backed rooms** — collaborative edits committed to your repo
-- [ ] Teams derived from repository collaborators
-- [ ] Publish straight to GitHub / GitLab Pages
-- [x] Remove Firebase entirely
+- [x] Editor, workflow stages, prose linting
+- [x] Git: init, commit, branch, push, pull, GitHub device flow
+- [x] Commit the open document to its repository, with conflict reconciliation
+- [ ] Signed builds, notarization, and an in-app updater
+- [ ] Real-time collaboration
+- [ ] Static-site publishing
 
 ---
 

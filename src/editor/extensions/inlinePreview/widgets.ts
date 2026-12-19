@@ -56,7 +56,22 @@ function attachImageLifecycleHandlers(img: HTMLImageElement, view: EditorView) {
   }, { once: true });
 }
 
+function parseImageDimensions(alt: string): { cleanAlt: string; width?: number; height?: number } {
+  const pipeIndex = alt.lastIndexOf('|');
+  const candidate = pipeIndex !== -1 ? alt.slice(pipeIndex + 1).trim() : alt.trim();
+  const dimMatch = candidate.match(/^(\d+)(?:x(\d+))?$/);
+  if (dimMatch) {
+    const width = parseInt(dimMatch[1], 10);
+    const height = dimMatch[2] ? parseInt(dimMatch[2], 10) : undefined;
+    const cleanAlt = pipeIndex !== -1 ? alt.slice(0, pipeIndex).trim() : '';
+    return { cleanAlt, width, height };
+  }
+  return { cleanAlt: alt };
+}
+
 export class ImageWidget extends WidgetType {
+  private parsedDim: { cleanAlt: string; width?: number; height?: number };
+
   constructor(
     readonly url: string,
     readonly alt: string,
@@ -65,6 +80,7 @@ export class ImageWidget extends WidgetType {
     readonly to?: number,
   ) {
     super();
+    this.parsedDim = parseImageDimensions(alt);
   }
 
   eq(other: ImageWidget) {
@@ -82,18 +98,26 @@ export class ImageWidget extends WidgetType {
   }
 
   get estimatedHeight() {
-    return this.inline ? -1 : 220;
+    if (this.inline) return -1;
+    return this.parsedDim.height ?? 220;
   }
 
   toDOM(view: EditorView) {
+    const { cleanAlt, width, height } = this.parsedDim;
+
     if (this.inline) {
       const img = document.createElement('img');
       img.className = 'cm-inline-preview-image';
       img.src = resolveImageUrl(this.url);
-      img.alt = this.alt;
+      img.alt = cleanAlt;
+      if (width) {
+        img.style.width = `${width}px`;
+        img.style.maxWidth = '100%';
+      }
+      if (height) img.style.height = `${height}px`;
       img.dataset.inlinePreviewImage = 'true';
       img.dataset.imageUrl = this.url;
-      img.dataset.imageAlt = this.alt;
+      img.dataset.imageAlt = cleanAlt;
       if (this.from !== undefined) img.dataset.sourceFrom = String(this.from);
       if (this.to !== undefined) img.dataset.sourceTo = String(this.to);
       attachImageLifecycleHandlers(img, view);
@@ -109,19 +133,24 @@ export class ImageWidget extends WidgetType {
     const img = document.createElement('img');
     img.className = 'cm-block-image-preview-media';
     img.src = resolveImageUrl(this.url);
-    img.alt = this.alt;
+    img.alt = cleanAlt;
+    if (width) {
+      img.style.width = `${width}px`;
+      img.style.maxWidth = '100%';
+    }
+    if (height) img.style.height = `${height}px`;
     img.dataset.inlinePreviewImage = 'true';
     img.dataset.imageUrl = this.url;
-    img.dataset.imageAlt = this.alt;
+    img.dataset.imageAlt = cleanAlt;
     if (this.from !== undefined) img.dataset.sourceFrom = String(this.from);
     if (this.to !== undefined) img.dataset.sourceTo = String(this.to);
     attachImageLifecycleHandlers(img, view);
     container.appendChild(img);
 
-    if (this.alt) {
+    if (cleanAlt) {
       const caption = document.createElement('div');
       caption.className = 'cm-block-image-preview-caption';
-      caption.innerText = this.alt;
+      caption.innerText = cleanAlt;
       container.appendChild(caption);
     }
 

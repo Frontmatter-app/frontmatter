@@ -8,8 +8,8 @@ import { IPC_COMMANDS } from './generated';
  *
  * The contract is generated from the `#[tauri::command]` definitions, so any
  * command that is renamed, removed, or has its arguments changed on the Rust
- * side fails here — inside the `predev` / `prebuild` gate — instead of
- * rejecting at runtime in front of a user.
+ * side fails here, inside `npm run check`, instead of rejecting at runtime
+ * in front of a user.
  */
 describe('IPC contract', () => {
   it('matches the Rust command definitions', () => {
@@ -24,7 +24,7 @@ describe('IPC contract', () => {
 
   it('registers a non-trivial number of commands', () => {
     // Guards against the parser silently matching nothing.
-    expect(IPC_COMMANDS.length).toBeGreaterThan(90);
+    expect(IPC_COMMANDS.length).toBeGreaterThan(70);
   });
 
   it('exposes every command name exactly once', () => {

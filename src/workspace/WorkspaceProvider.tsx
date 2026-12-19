@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '../filesystem/tauriCommands';
 import { useWorkspacePermissions } from '../permissions/useRepoPermissions';
@@ -64,11 +64,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setActiveVersionId(null);
   }, []);
 
+  const opsRef = useRef<any>(null);
+
   const closeDocument = useCallback((id: string) => {
-    setOpenTabs(prev => prev.filter(d => d !== id));
-    setCurrentDocumentId(prev => prev === id ? null : prev);
+    setOpenTabs(prev => {
+      const next = prev.filter(d => d !== id);
+      return next;
+    });
+    setCurrentDocumentId(prev => {
+      if (prev !== id) return prev;
+      const remaining = openTabs.filter(d => d !== id);
+      return remaining.length > 0 ? remaining[remaining.length - 1] : null;
+    });
     setActiveVersionId(null);
-  }, []);
+  }, [openTabs]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -92,6 +101,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   useWorkspaceInit({ setWorkspacePath, setIsInitializing, fetchDocs, openDocument });
 
+  const ops = useWorkspaceOperations(
+    { user: null, isAuthor: true, isRepoContext, perms, workspacePath, currentDocumentId, documents, openTabs },
+    { setWorkspacePath, setDocuments, fetchDocs, refreshDirectoryTree, openDocument, closeDocument },
+  );
+  opsRef.current = ops;
+
   useWorkspaceTabRestore({
     workspacePath, documents, setOpenTabs, setCurrentDocumentId,
     refreshDocuments: fetchDocs, refreshDirectoryTree,
@@ -102,11 +117,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useFileChangeListener(workspacePath);
   useManualSave(currentDocumentId);
   useCloseHandler({ currentDocumentId, documents, workspacePath });
-
-  const ops = useWorkspaceOperations(
-    { user: null, isAuthor: true, isRepoContext, perms, workspacePath, currentDocumentId, documents, openTabs },
-    { setWorkspacePath, setDocuments, fetchDocs, refreshDirectoryTree, openDocument, closeDocument },
-  );
 
   const overlay = useMenuEvents({
     workspacePath, currentDocumentId, openExternalDocument: ops.handleOpenExternalDocument,
@@ -121,6 +131,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     isInitializing, directoryTree, refreshDirectoryTree, refreshDocuments: fetchDocs,
     openWorkspace: ops.handleOpenWorkspace,
     openDocument, closeDocument, createDocument: ops.handleCreateDocument,
+    createBlankDocument: ops.handleCreateBlankDocument,
     openExternalDocument: ops.handleOpenExternalDocument, deleteDocument: ops.handleDeleteDocument,
     openFileFromPath: ops.handleOpenFileFromPath, createFileInWorkspace: ops.handleCreateFileInWorkspace,
     createFolderInWorkspace: ops.handleCreateFolderInWorkspace,

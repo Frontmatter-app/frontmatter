@@ -3,10 +3,10 @@ use std::path::Path;
 use std::str::FromStr;
 use tauri::{Emitter, Manager, TitleBarStyle, WebviewUrl, WebviewWindowBuilder};
 
-#[cfg(target_os = "macos")]
-use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
 #[cfg(target_os = "windows")]
 use window_vibrancy::apply_mica;
+#[cfg(target_os = "macos")]
+use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
 
 pub fn emit_to_focused_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>, event: &str) {
     if let Some(window) = app
@@ -20,22 +20,60 @@ pub fn emit_to_focused_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>, even
     }
 }
 
-pub async fn init_workspace_db(path: &Path, label: &str, app: &tauri::AppHandle) -> Result<sqlx::SqlitePool, String> {
+pub fn emit_payload_to_focused_window<R: tauri::Runtime, S: serde::Serialize + Clone>(
+    app: &tauri::AppHandle<R>,
+    event: &str,
+    payload: S,
+) {
+    if let Some(window) = app
+        .webview_windows()
+        .values()
+        .find(|window| window.is_focused().unwrap_or(false))
+    {
+        let _ = window.emit(event, payload);
+    } else {
+        let _ = app.emit(event, payload);
+    }
+}
+
+pub async fn init_workspace_db(
+    path: &Path,
+    label: &str,
+    app: &tauri::AppHandle,
+) -> Result<sqlx::SqlitePool, String> {
+    crate::fs_scope::allow_workspace(app, path)?;
     let app_dir = path.join(".app");
-    if !app_dir.exists() { std::fs::create_dir_all(&app_dir).map_err(|e| e.to_string())?; }
+    if !app_dir.exists() {
+        std::fs::create_dir_all(&app_dir).map_err(|e| e.to_string())?;
+    }
     let db_path = app_dir.join("project.db");
-    if !db_path.exists() { std::fs::File::create(&db_path).map_err(|e| e.to_string())?; }
+    if !db_path.exists() {
+        std::fs::File::create(&db_path).map_err(|e| e.to_string())?;
+    }
 
     let db_url = format!("sqlite:{}", db_path.to_string_lossy());
     let conn_options = SqliteConnectOptions::from_str(&db_url).map_err(|e| e.to_string())?;
-    let pool = SqlitePoolOptions::new().max_connections(5)
-        .connect_with(conn_options).await.map_err(|e| e.to_string())?;
+    let pool = SqlitePoolOptions::new()
+        .max_connections(5)
+        .connect_with(conn_options)
+        .await
+        .map_err(|e| e.to_string())?;
 
-    crate::schema::migrate_database(&pool).await.map_err(|e| e.to_string())?;
+    crate::schema::migrate_database(&pool)
+        .await
+        .map_err(|e| e.to_string())?;
 
     let state = app.state::<crate::AppState>();
-    state.dbs.lock().await.insert(path.to_string_lossy().to_string(), pool.clone());
-    state.window_workspaces.lock().await.insert(label.to_string(), path.to_string_lossy().to_string());
+    state
+        .dbs
+        .lock()
+        .await
+        .insert(path.to_string_lossy().to_string(), pool.clone());
+    state
+        .window_workspaces
+        .lock()
+        .await
+        .insert(label.to_string(), path.to_string_lossy().to_string());
 
     Ok(pool)
 }
@@ -57,16 +95,6 @@ pub async fn release_workspace_if_unused(app: &tauri::AppHandle, workspace_path:
 
     crate::watcher::stop_workspace_watcher(app, workspace_path).await;
 
-    // Kernels are separate processes; closing the workspace has to end them.
-    let sessions = {
-        let mut kernels = state.kernels.lock().await;
-        let keys = kernels.keys_for_workspace(workspace_path);
-        keys.iter().filter_map(|key| kernels.take(key)).collect::<Vec<_>>()
-    };
-    for session in sessions {
-        session.shutdown().await;
-    }
-
     let pool = state.dbs.lock().await.remove(workspace_path);
     if let Some(pool) = pool {
         pool.close().await;
@@ -84,33 +112,15 @@ pub async fn release_window(app: &tauri::AppHandle, label: &str) {
     }
 }
 
-pub fn build_window(app: &tauri::AppHandle, label: &str, url: WebviewUrl) -> Result<tauri::WebviewWindow, String> {
-    let (win_width, win_height) = crate::commands::window::get_current_window_size(app);
-    let builder = WebviewWindowBuilder::new(app, label, url)
-        .title("").inner_size(win_width, win_height);
-
-    #[cfg(target_os = "macos")]
-    let builder = builder.title_bar_style(TitleBarStyle::Overlay);
-    #[cfg(not(target_os = "macos"))]
-    let builder = builder.decorations(false);
-
-    let win = builder.build().map_err(|e| e.to_string())?;
-
-    #[cfg(target_os = "macos")]
-    { let _ = apply_vibrancy(&win, NSVisualEffectMaterial::HudWindow, None, None); }
-    #[cfg(target_os = "windows")]
-    { let _ = apply_mica(&win, None); }
-
-    Ok(win)
-}
-
-#[allow(dead_code)]
-pub fn build_window_with_data_dir(
-    app: &tauri::AppHandle, label: &str, url: WebviewUrl, data_dir: std::path::PathBuf,
+pub fn build_window(
+    app: &tauri::AppHandle,
+    label: &str,
+    url: WebviewUrl,
 ) -> Result<tauri::WebviewWindow, String> {
     let (win_width, win_height) = crate::commands::window::get_current_window_size(app);
     let builder = WebviewWindowBuilder::new(app, label, url)
-        .title("").inner_size(win_width, win_height).data_directory(data_dir);
+        .title("")
+        .inner_size(win_width, win_height);
 
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(TitleBarStyle::Overlay);
@@ -120,9 +130,13 @@ pub fn build_window_with_data_dir(
     let win = builder.build().map_err(|e| e.to_string())?;
 
     #[cfg(target_os = "macos")]
-    { let _ = apply_vibrancy(&win, NSVisualEffectMaterial::HudWindow, None, None); }
+    {
+        let _ = apply_vibrancy(&win, NSVisualEffectMaterial::HudWindow, None, None);
+    }
     #[cfg(target_os = "windows")]
-    { let _ = apply_mica(&win, None); }
+    {
+        let _ = apply_mica(&win, None);
+    }
 
     Ok(win)
 }
@@ -134,6 +148,7 @@ pub async fn open_folder_in_new_window(
     let label = format!("win_{}", uuid::Uuid::new_v4().simple());
 
     let _pool = init_workspace_db(&path, &label, app).await?;
+    crate::fs_scope::allow_workspace(app, &path)?;
     crate::watcher::start_workspace_watcher(app.clone(), path.clone());
 
     let path_clone = path.clone();
@@ -155,6 +170,13 @@ pub async fn open_folder_in_new_window(
 }
 
 pub async fn open_default_window(app: &tauri::AppHandle) -> Result<(), String> {
-    let default_path = crate::commands::workspace::default_local_folder()?;
-    open_folder_in_new_window(app, default_path).await
+    if let Ok(Some(path)) = crate::commands::workspace::get_last_workspace().await {
+        return open_folder_in_new_window(app, std::path::PathBuf::from(path)).await;
+    }
+
+    // First run, or the previous folder is gone: open an empty window and let
+    // the welcome screen ask where the writing lives.
+    let label = format!("win_{}", uuid::Uuid::new_v4().simple());
+    let _win = build_window(app, &label, WebviewUrl::App("index.html".into()))?;
+    Ok(())
 }

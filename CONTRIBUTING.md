@@ -6,50 +6,33 @@ codebase enforces, and what a reviewable change looks like.
 ## Setup
 
 ```bash
-# --recursive matters: the publishing themes are a submodule.
-git clone --recursive https://github.com/frontmatter-app/frontmatter.git
+git clone https://github.com/frontmatter-app/frontmatter.git
 cd frontmatter
 
 npm install
-./scripts/fetch-zola.sh     # bundled site generator, not committed
-
 npm run tauri dev
 ```
-
-Two things are deliberately not in the main repository, and forgetting either
-produces a confusing failure rather than a clear one:
-
-- **`themes/` is a submodule.** Without `--recursive` it is an empty directory
-  and the publish wizard fails for every site type. Fix an existing clone with
-  `git submodule update --init`.
-- **The Zola binary is not committed** (~34 MB, platform-specific).
-  `./scripts/fetch-zola.sh` downloads it. Without it, publishing fails and the
-  Rust theme-build tests silently skip themselves.
 
 You need Node 20+, stable Rust, the [Tauri 2
 prerequisites](https://v2.tauri.app/start/prerequisites/), and `git` on your
 `PATH`. You do not need a `.env` or an account — the app runs fully local with
 empty config.
 
-## Tests are a build gate, not a suggestion
+Development builds enable webview devtools (`--features devtools`). Release
+builds omit them.
 
-`npm run dev` and `npm run build` both run the full suite first, via the
-`predev` and `prebuild` hooks. **A failing test stops the dev server from
-starting.** This is deliberate; please do not route around it.
+## Tests are a verification gate, not a suggestion
+
+Run `npm run check` before you open a change. A failing test or a stale IPC
+contract fails that command.
 
 ```bash
-npm test           # everything: web + rust
+npm run check      # lint + typecheck + web tests + rust tests
+npm test           # web + rust
 npm run test:web   # vitest
 npm run test:rust  # cargo test
 npm run test:watch # vitest in watch mode
-npm run lint       # tsc --noEmit
-```
-
-Firestore security rules have their own suite, kept out of `npm test` because it
-needs Java and the Firebase emulator:
-
-```bash
-npm run test:rules
+npm run lint       # eslint + tsc --noEmit
 ```
 
 Tests live next to the code they cover (`foo.ts` → `foo.test.ts`), not in a
@@ -97,10 +80,9 @@ gate runs it.
 Match the surrounding code. A few things that are genuinely house style:
 
 - **Comments explain why, not what.** This codebase documents decisions,
-  especially ones that reverse an earlier mistake — see the header of
-  `src/cloud/collabProvider.ts` for the tone. If you fix a subtle bug, leave a
-  note saying what the old behavior was and why it was wrong. That is often more
-  valuable than the fix.
+  especially ones that reverse an earlier mistake. If you fix a subtle bug,
+  leave a note saying what the old behavior was and why it was wrong. That is
+  often more valuable than the fix.
 - No `any` in new code where a real type is available.
 - Prefer extending an existing utility to adding a parallel one.
 
@@ -114,7 +96,7 @@ Match the surrounding code. A few things that are genuinely house style:
   describe it.
 - Include tests. New behavior needs coverage; a bug fix needs a test that fails
   without it.
-- Run `npm test` before opening the PR — CI runs the same thing.
+- Run `npm run check` before opening the PR — CI runs the same thing.
 
 ## Third-party licenses
 
@@ -126,11 +108,6 @@ Adding a dependency means updating [NOTICE](NOTICE). Before you do:
   fine. Copyleft needs discussion first. Anything non-OSI-approved is a no.
 - **Prefer no new dependency.** This project has removed more dependencies than
   it has added lately.
-
-The bundled Zola binary deserves specific care: **its version pin in
-`scripts/fetch-zola.sh` is a licensing decision.** Zola relicensed from MIT to
-EUPL-1.2 after v0.19.2, which is the version we redistribute. Bumping it changes
-the license of a binary we ship. See NOTICE section 1.
 
 ## Security
 

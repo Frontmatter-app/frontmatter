@@ -118,7 +118,10 @@ async fn run_watcher(app: AppHandle, workspace_path: PathBuf, workspace_path_str
     };
 
     if let Err(e) = watcher.watch(&workspace_path, RecursiveMode::Recursive) {
-        eprintln!("[watcher] could not watch {}: {e}", workspace_path.display());
+        eprintln!(
+            "[watcher] could not watch {}: {e}",
+            workspace_path.display()
+        );
         return;
     }
 
@@ -180,7 +183,9 @@ async fn run_watcher(app: AppHandle, workspace_path: PathBuf, workspace_path_str
             if !path.is_file() {
                 continue;
             }
-            let Ok(content) = std::fs::read_to_string(&path) else { continue };
+            let Ok(content) = std::fs::read_to_string(&path) else {
+                continue;
+            };
             let path_str = path.to_string_lossy().to_string();
 
             if let Ok(Some(row)) = sqlx::query("SELECT id FROM documents WHERE file_path = ?")

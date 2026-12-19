@@ -75,7 +75,28 @@ export function createEditor(
     EditorView.lineWrapping,
     search(),
     highlightSelectionMatches(),
-    keymap.of([...searchKeymap, ...defaultKeymap, ...historyKeymap]),
+    keymap.of([
+      {
+        key: 'Mod-Shift-f',
+        run: () => {
+          window.dispatchEvent(new CustomEvent('toggle-focus-mode'));
+          return true;
+        },
+      },
+      {
+        key: 'Escape',
+        run: () => {
+          if (typeof document !== 'undefined' && document.body.getAttribute('data-focus-mode') === 'true') {
+            window.dispatchEvent(new CustomEvent('toggle-focus-mode'));
+            return true;
+          }
+          return false;
+        },
+      },
+      ...searchKeymap,
+      ...defaultKeymap,
+      ...historyKeymap,
+    ]),
     markdown({
       base: markdownLanguage,
       codeLanguages: languages,

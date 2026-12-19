@@ -11,7 +11,7 @@ pub fn get_system_fonts() -> Vec<String> {
     }
 
     let mut result: Vec<String> = fonts.into_iter().collect();
-    result.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()));
+    result.sort_by_key(|a| a.to_lowercase());
 
     if result.is_empty() {
         // Absolute last resort – should never be reached
@@ -105,7 +105,7 @@ fn collect_fonts_from_dir(dir: &PathBuf, out: &mut HashSet<String>) {
 /// Cleans a raw filename stem into a human-readable font family name.
 /// e.g. "arial-bold_italic" → "Arial Bold Italic"
 fn clean_font_name(stem: &str) -> String {
-    let name = stem.replace('-', " ").replace('_', " ");
+    let name = stem.replace(['-', '_'], " ");
 
     let mut result = String::with_capacity(name.len());
     let mut capitalize_next = true;

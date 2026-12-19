@@ -9,7 +9,7 @@ export function stripBlockMathFence(text: string, opening: boolean) {
 }
 
 export function parseFenceInfo(text: string) {
-  const match = text.trim().match(/^```([^\s`]*)/);
+  const match = text.trim().match(/^```\s*([^\s`]*)/);
   return { language: (match?.[1] ?? '').trim().toLowerCase() };
 }
 

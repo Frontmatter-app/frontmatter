@@ -36,7 +36,7 @@ pub async fn save_as_document(
     };
 
     let chosen = rfd::AsyncFileDialog::new()
-        .set_file_name(&format!("{}.md", title))
+        .set_file_name(format!("{}.md", title))
         .add_filter("Markdown", &["md", "markdown", "txt"])
         .save_file()
         .await;
@@ -46,7 +46,11 @@ pub async fn save_as_document(
             let new_path = file.path().to_string_lossy().to_string();
             let plain_content = serde_json::from_str::<serde_json::Value>(&content)
                 .ok()
-                .and_then(|v| v.get("markdown").and_then(|m| m.as_str()).map(|s| s.to_string()))
+                .and_then(|v| {
+                    v.get("markdown")
+                        .and_then(|m| m.as_str())
+                        .map(|s| s.to_string())
+                })
                 .unwrap_or_else(|| content.clone());
 
             std::fs::write(&new_path, &plain_content).map_err(|e| e.to_string())?;
@@ -57,7 +61,10 @@ pub async fn save_as_document(
                 .execute(pool)
                 .await;
 
-            Ok(Some(SaveAsResult { path: new_path, success: true }))
+            Ok(Some(SaveAsResult {
+                path: new_path,
+                success: true,
+            }))
         }
         None => Ok(None),
     }
@@ -117,14 +124,32 @@ pub fn get_recent_projects() -> Vec<String> {
     crate::menu::load_recent_projects()
 }
 
-#[tauri::command]
-pub fn add_recent_project(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    let home = dirs::home_dir().ok_or("Could not determine home directory")?;
-    let config_dir = home.join("Frontmatter").join(".app");
+fn recent_config_path() -> Result<std::path::PathBuf, String> {
+    let config_dir = dirs::config_dir()
+        .ok_or("Could not determine the application config directory")?
+        .join("com.frontmatter.app");
     if !config_dir.exists() {
         std::fs::create_dir_all(&config_dir).map_err(|e| e.to_string())?;
     }
-    let config_path = config_dir.join("recent.json");
+    Ok(config_dir.join("recent.json"))
+}
+
+fn migrate_legacy_recent() {
+    let Some(home) = dirs::home_dir() else { return };
+    let legacy = home.join("Frontmatter").join(".app").join("recent.json");
+    let Ok(dest) = recent_config_path() else {
+        return;
+    };
+    if dest.exists() || !legacy.exists() {
+        return;
+    }
+    let _ = std::fs::copy(&legacy, &dest);
+}
+
+#[tauri::command]
+pub fn add_recent_project(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    migrate_legacy_recent();
+    let config_path = recent_config_path()?;
 
     let mut items: Vec<String> = std::fs::read_to_string(&config_path)
         .ok()
@@ -141,8 +166,11 @@ pub fn add_recent_project(app: tauri::AppHandle, path: String) -> Result<(), Str
     items.insert(0, path);
     items.truncate(10);
 
-    std::fs::write(&config_path, serde_json::to_string_pretty(&items).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
+    std::fs::write(
+        &config_path,
+        serde_json::to_string_pretty(&items).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
 
     crate::menu::refresh_recent_menu(&app);
     Ok(())
@@ -150,12 +178,8 @@ pub fn add_recent_project(app: tauri::AppHandle, path: String) -> Result<(), Str
 
 #[tauri::command]
 pub fn clear_recent_projects(app: tauri::AppHandle) -> Result<(), String> {
-    let home = dirs::home_dir().ok_or("Could not determine home directory")?;
-    let config_dir = home.join("Frontmatter").join(".app");
-    if !config_dir.exists() {
-        std::fs::create_dir_all(&config_dir).map_err(|e| e.to_string())?;
-    }
-    std::fs::write(config_dir.join("recent.json"), "[]").map_err(|e| e.to_string())?;
+    migrate_legacy_recent();
+    std::fs::write(recent_config_path()?, "[]").map_err(|e| e.to_string())?;
     crate::menu::refresh_recent_menu(&app);
     Ok(())
 }

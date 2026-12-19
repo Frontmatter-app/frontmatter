@@ -233,10 +233,18 @@ export async function writeDrawingLocally(
 ): Promise<string | null> {
   if (!documentDir) return null;
 
-  const path = `${documentDir.replace(/\/$/, '')}/${DRAWINGS_DIR}/${slug}${DRAWING_EXTENSION}`;
+  const normalizedDir = documentDir.replace(/\\/g, '/');
+  const base = normalizedDir === '.' ? '' : normalizedDir.replace(/\/$/, '');
+  const path = base
+    ? `${base}/${DRAWINGS_DIR}/${slug}${DRAWING_EXTENSION}`
+    : `${DRAWINGS_DIR}/${slug}${DRAWING_EXTENSION}`;
   try {
     const { writeTextFile, mkdir } = await import('@tauri-apps/plugin-fs');
-    await mkdir(path.slice(0, path.lastIndexOf('/')), { recursive: true });
+    const normalizedPath = path.replace(/\\/g, '/');
+    const lastSlash = normalizedPath.lastIndexOf('/');
+    if (lastSlash > 0) {
+      await mkdir(normalizedPath.slice(0, lastSlash), { recursive: true });
+    }
     await writeTextFile(path, serialiseScene(scene));
     return path;
   } catch (error) {
@@ -257,8 +265,9 @@ export async function listDrawings(
   branch: string,
   documentPath: string,
 ): Promise<Array<{ slug: string; path: string }>> {
-  const directory = documentPath.includes('/')
-    ? documentPath.slice(0, documentPath.lastIndexOf('/') + 1)
+  const normalized = documentPath.replace(/\\/g, '/');
+  const directory = normalized.includes('/')
+    ? normalized.slice(0, normalized.lastIndexOf('/') + 1)
     : '';
   const prefix = `${directory}${DRAWINGS_DIR}`;
 

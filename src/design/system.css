@@ -477,3 +477,134 @@
   letter-spacing: var(--ds-tracking-eyebrow);
   padding: var(--ds-space-3) var(--ds-space-3) var(--ds-space-2);
 }
+
+/* --------------------------------------------------------------- skeleton */
+
+/**
+ * Editorial paper skeleton loader.
+ * Uses kami design tokens: warm sand surfaces and gentle pulse.
+ */
+.ds-skeleton {
+  background: var(--ds-surface-warm);
+  border-radius: var(--ds-radius-sm);
+  display: block;
+}
+
+.ds-skeleton--circle {
+  border-radius: var(--ds-radius-pill);
+}
+
+.ds-skeleton--pulse {
+  animation: ds-skeleton-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes ds-skeleton-breathe {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-skeleton--pulse {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+.ds-skeleton-app {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--ds-bg);
+  color: var(--ds-fg);
+  font-family: var(--ds-font);
+}
+
+.ds-skeleton-titlebar {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-surface-sunken);
+  flex-shrink: 0;
+}
+
+.ds-skeleton-body {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  width: 100%;
+}
+
+.ds-skeleton-sidebar {
+  width: 15rem;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px;
+  gap: 12px;
+  background: var(--ds-surface-sunken);
+}
+
+.ds-skeleton-sidebar--left {
+  border-right: 1px solid var(--ds-border);
+}
+
+.ds-skeleton-sidebar--right {
+  border-left: 1px solid var(--ds-border);
+}
+
+.ds-skeleton-editor {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
+  padding: 40px 24px;
+  background: var(--ds-bg);
+}
+
+.ds-skeleton-canvas {
+  width: 100%;
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ------------------------------------------------------------- focus mode */
+
+.ds-focus-exit-pill {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: 6px 14px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-surface);
+  color: var(--ds-fg-secondary);
+  font-family: var(--ds-font);
+  font-size: var(--ds-text-xs);
+  border: 1px solid var(--ds-border);
+  box-shadow: var(--ds-shadow-raised-sm);
+  cursor: pointer;
+  z-index: 50;
+  transition: opacity 0.2s var(--ds-ease), box-shadow 0.2s var(--ds-ease);
+  opacity: 0.85;
+}
+
+.ds-focus-exit-pill:hover {
+  opacity: 1;
+  box-shadow: var(--ds-shadow-raised);
+  color: var(--ds-fg);
+}
+

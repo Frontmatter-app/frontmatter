@@ -64,15 +64,6 @@ export async function getUnpushed(path: string): Promise<string[]> {
  * works has never needed an account connected in the app, and breaking their
  * push because a keychain read failed would be a regression for them.
  */
-async function forgeToken(): Promise<string | null> {
-  try {
-    const { readToken } = await import('../forge/tokenStore');
-    return await readToken('github');
-  } catch {
-    return null;
-  }
-}
-
 export async function pushChanges(
   path: string,
   options: { remote?: string; branch?: string } = {},
@@ -81,7 +72,7 @@ export async function pushChanges(
     path,
     remote: options.remote ?? null,
     branch: options.branch ?? null,
-    token: await forgeToken(),
+    token: null,
   });
 }
 
@@ -93,7 +84,7 @@ export async function pullChanges(
     path,
     remote: options.remote ?? null,
     branch: options.branch ?? null,
-    token: await forgeToken(),
+    token: null,
   });
 }
 
@@ -211,7 +202,7 @@ export async function undoLastCommit(path: string): Promise<void> {
 }
 
 export async function fetchChanges(path: string): Promise<void> {
-  await invoke('git_fetch', { path, token: await forgeToken() });
+  await invoke('git_fetch', { path, token: null });
 }
 
 export async function createGitCheckpoint(path: string, filePath: string, label?: string): Promise<GitCommit> {

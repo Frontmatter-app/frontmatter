@@ -9,7 +9,7 @@ import { invoke } from '../filesystem/tauriCommands';
 import { localNodeKey } from './leftSidebar/explorerModel';
 import { localAncestorKeys, useExplorerExpansion } from './leftSidebar/explorerExpansion';
 import { useLocalExplorerSource } from './leftSidebar/sources/useLocalExplorerSource';
-import { ExplorerView } from './leftSidebar/ExplorerView';
+import { ExplorerView, type InlineCreateFolderTarget } from './leftSidebar/ExplorerView';
 import { OutlineView } from './leftSidebar/OutlineView';
 import { VersionControlPanel } from './leftSidebar/VersionControlPanel';
 import { ContextMenuActions, type ExplorerContextTarget } from './leftSidebar/ContextMenuActions';
@@ -101,6 +101,29 @@ export function LeftSidebar({ className, style }: { className?: string; style?: 
     };
   }, [currentDocumentId]);
 
+  const [inlineCreateTarget, setInlineCreateTarget] = useState<InlineCreateFolderTarget | null>(null);
+
+  const handleStartInlineCreateFolder = useCallback((parentNode: ExplorerContextTarget['node'] | null, source: ExplorerContextTarget['source']) => {
+    setInlineCreateTarget({
+      sourceId: source.id,
+      parentKey: parentNode ? parentNode.key : null,
+      parentNode,
+    });
+  }, []);
+
+  const handleCommitInlineCreateFolder = useCallback(async (name: string) => {
+    if (!inlineCreateTarget) return;
+    const source = sources.find(s => s.id === inlineCreateTarget.sourceId);
+    if (source) {
+      await source.createFolder(inlineCreateTarget.parentNode, name);
+    }
+    setInlineCreateTarget(null);
+  }, [inlineCreateTarget, sources]);
+
+  const handleCancelInlineCreateFolder = useCallback(() => {
+    setInlineCreateTarget(null);
+  }, []);
+
   const markdownOutline = useOutline(ydoc ? ydoc.getText('markdown') : null);
 
   const handleContextMenu = useCallback<
@@ -115,13 +138,21 @@ export function LeftSidebar({ className, style }: { className?: string; style?: 
           activeKey={activeKey}
           openKeys={openKeys}
           onContextMenu={handleContextMenu}
+          inlineCreate={inlineCreateTarget}
+          onStartInlineCreateFolder={handleStartInlineCreateFolder}
+          onCommitInlineCreateFolder={handleCommitInlineCreateFolder}
+          onCancelInlineCreateFolder={handleCancelInlineCreateFolder}
         />
         <OutlineView outline={markdownOutline} hasDocument={!!currentDocumentId} />
       </div>
 
       <VersionControlPanel ydoc={ydoc} currentDocumentId={currentDocumentId} />
 
-      <ContextMenuActions target={contextTarget} onClose={() => setContextTarget(null)} />
+      <ContextMenuActions
+        target={contextTarget}
+        onClose={() => setContextTarget(null)}
+        onStartInlineCreateFolder={handleStartInlineCreateFolder}
+      />
     </div>
   );
 }

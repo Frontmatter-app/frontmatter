@@ -4,7 +4,7 @@ import { EditorView } from '@codemirror/view';
 import { formatCommands, applyImage } from '../editor/formatting/commands';
 import { showNativePrompt } from './PromptDialog';
 import { useExcalidrawStore } from '../excalidraw/excalidrawStore';
-import { uploadImage } from '../images/imageService';
+import { uploadImage, importToAssets } from '../images/imageService';
 import type { ImageContext } from '../images/imageTypes';
 import type { FormatCommand } from '../editor/formatting/types';
 
@@ -56,11 +56,20 @@ export function SelectionToolbar({ view, from, to, onClose, documentId, imageCon
     const url = await showNativePrompt('Insert Image', 'Enter image URL');
     if (url) {
       const alt = await showNativePrompt('Insert Image', 'Enter alt text (optional)');
-      applyImage(view, url, alt || undefined);
+      let finalUrl = url;
+      if (imageContext && (url.startsWith('http://') || url.startsWith('https://'))) {
+        try {
+          const imported = await importToAssets(url, imageContext);
+          finalUrl = imported.url;
+        } catch {
+          // If import fails (e.g. offline or CORS), retain original URL
+        }
+      }
+      applyImage(view, finalUrl, alt || undefined);
     }
     setImageMenuOpen(false);
     onClose();
-  }, [view, onClose]);
+  }, [view, onClose, imageContext]);
 
   const handleChooseFile = useCallback(() => {
     if (!imageContext) return;

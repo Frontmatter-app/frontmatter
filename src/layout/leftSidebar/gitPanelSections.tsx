@@ -52,7 +52,7 @@ export function GitHeaderBar(props: GitHeaderBarProps) {
           {remoteExists && hasSyncActivity && (
             <div className="flex items-center gap-1 px-1.5 py-0.5 bg-[var(--editor-secondary-bg)] border border-[var(--editor-fenced-code-border)] rounded text-[10px] font-mono font-medium text-[var(--editor-text-color)]">
               {behindCount > 0 && (
-                <span className="flex items-center text-blue-500" title={`${behindCount} commit(s) behind remote`}>
+                <span className="flex items-center text-[var(--editor-link-color)]" title={`${behindCount} commit(s) behind remote`}>
                   <ArrowDown className="w-2.5 h-2.5 mr-0.5" />{behindCount}
                 </span>
               )}

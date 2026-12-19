@@ -7,9 +7,8 @@ import type { FeatureModule } from './types';
 /**
  * The gate contract.
  *
- * `predev` and `prebuild` run this file, so a feature that is mis-wired, whose
- * self-test fails, or whose removal would break a sibling blocks both
- * `npm run dev` and a production build.
+ * `npm run check` runs this file, so a feature that is mis-wired, whose
+ * self-test fails, or whose removal would break a sibling fails verification.
  */
 const manifests: Array<[string, FeatureModule<never, never>[]]> = [
   ['editor', editorFeatures as unknown as FeatureModule<never, never>[]],

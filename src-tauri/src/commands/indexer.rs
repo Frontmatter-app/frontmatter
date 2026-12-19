@@ -72,7 +72,6 @@ pub fn ref_id_of(object_type: &ObjectType) -> Option<String> {
     }
 }
 
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspaceObject {
     pub uuid: String,
@@ -106,10 +105,13 @@ static CODE_BLOCK_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^```(\w+)(.*?)$").
 static CODE_BLOCK_END_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^```\s*$").unwrap());
 static HEADING_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(#{1,6})\s+(.+)$").unwrap());
 static IMAGE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^!\[([^\]]*)\]\(([^)]+)\)(.*)$").unwrap());
-static TABLE_ROW_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\|?(\s*[^\|]+\s*\|)+\s*[^\|]*\s*$").unwrap());
-static TABLE_SEP_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$").unwrap());
+static TABLE_ROW_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^\|?(\s*[^\|]+\s*\|)+\s*[^\|]*\s*$").unwrap());
+static TABLE_SEP_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$").unwrap());
 static MATH_BLOCK_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\$\$(.*)$").unwrap());
-static MATH_BLOCK_END_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^.*\$\$\s*(?:\{[^}]*\}\s*)?$").unwrap());
+static MATH_BLOCK_END_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^.*\$\$\s*(?:\{[^}]*\}\s*)?$").unwrap());
 /// The opening marker of a transclusion, as the editor actually writes it.
 ///
 /// This matched `{{ref:…}}` for as long as it existed — a syntax nothing in the
@@ -118,7 +120,8 @@ static MATH_BLOCK_END_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^.*\$\$\s*(?:\
 /// always returned nothing.
 static REF_MARKER_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"<!--\s*(ref|exec):\s*([A-Za-z0-9_.\-]+)\s*-->").unwrap());
-static META_PAIR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(\w+)\s*[:=]\s*(?:"([^"]*)"|'([^']*)'|(\S+))"#).unwrap());
+static META_PAIR_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r#"(\w+)\s*[:=]\s*(?:"([^"]*)"|'([^']*)'|(\S+))"#).unwrap());
 static INLINE_ATTRS_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\{([^}]*)\}\s*$").unwrap());
 
 fn parse_inline_attrs(line: &str) -> HashMap<String, String> {
@@ -127,7 +130,8 @@ fn parse_inline_attrs(line: &str) -> HashMap<String, String> {
         let inner = caps.get(1).unwrap().as_str();
         for pair in META_PAIR_RE.captures_iter(inner) {
             let key = pair.get(1).unwrap().as_str().to_string();
-            let value = pair.get(2)
+            let value = pair
+                .get(2)
                 .or_else(|| pair.get(3))
                 .or_else(|| pair.get(4))
                 .map(|m| m.as_str())
@@ -160,7 +164,11 @@ fn find_excerpt(lines: &[&str]) -> Option<String> {
             continue;
         }
         let excerpt = trimmed.chars().take(250).collect::<String>();
-        return if excerpt.is_empty() { None } else { Some(excerpt) };
+        return if excerpt.is_empty() {
+            None
+        } else {
+            Some(excerpt)
+        };
     }
     None
 }
@@ -188,7 +196,9 @@ impl WorkspaceIndexer {
         self.seen_hashes.write().await.clear();
 
         // Sync and reconcile filesystem changes to the database
-        if let Err(e) = crate::workspace_sync::reconcile_workspace(&self.workspace_path, &self.pool).await {
+        if let Err(e) =
+            crate::workspace_sync::reconcile_workspace(&self.workspace_path, &self.pool).await
+        {
             warn!("Reconciliation failed: {}", e);
         }
 
@@ -237,7 +247,11 @@ impl WorkspaceIndexer {
     /// Index a document whose content is already in memory (no file I/O).
     /// `virtual_path` is used as the stable key in the `objects` table and
     /// for UUID derivation — it should be unique per document (e.g. the doc id).
-    pub async fn index_content_string(&self, content: &str, virtual_path: &str) -> Result<(), String> {
+    pub async fn index_content_string(
+        &self,
+        content: &str,
+        virtual_path: &str,
+    ) -> Result<(), String> {
         let rel_path = virtual_path;
         let lines: Vec<&str> = content.lines().collect();
 
@@ -251,8 +265,14 @@ impl WorkspaceIndexer {
 
             // Check for code blocks
             if let Some(caps) = CODE_BLOCK_RE.captures(line) {
-                let lang = caps.get(1).map(|m| m.as_str().to_string()).unwrap_or_default();
-                let meta = caps.get(2).map(|m| m.as_str().trim().to_string()).unwrap_or_default();
+                let lang = caps
+                    .get(1)
+                    .map(|m| m.as_str().to_string())
+                    .unwrap_or_default();
+                let meta = caps
+                    .get(2)
+                    .map(|m| m.as_str().trim().to_string())
+                    .unwrap_or_default();
                 let start_line = line_num;
                 let start_col = line.find("```").unwrap_or(0) as i32;
 
@@ -270,7 +290,13 @@ impl WorkspaceIndexer {
                 let code_content = lines[start_line..end_line].join("\n");
                 let content_hash = self.hash_content(&code_content);
 
-                let mut object_type = self.parse_code_block_metadata(&lang, &meta, &code_content, &rel_path, start_line);
+                let mut object_type = self.parse_code_block_metadata(
+                    &lang,
+                    &meta,
+                    &code_content,
+                    rel_path,
+                    start_line,
+                );
 
                 let mut advance_to = end_line;
                 let mut trailing_ref = None;
@@ -284,24 +310,28 @@ impl WorkspaceIndexer {
 
                 if let Some(r) = trailing_ref {
                     match &mut object_type {
-                        ObjectType::Diagram { ref_id, .. } => {
-                            if ref_id.is_none() {
-                                *ref_id = Some(r);
-                            }
+                        ObjectType::Diagram { ref_id, .. } if ref_id.is_none() => {
+                            *ref_id = Some(r);
                         }
-                        ObjectType::CodeBlock { ref_id, .. } => {
-                            if ref_id.is_none() {
-                                *ref_id = Some(r);
-                            }
+                        ObjectType::CodeBlock { ref_id, .. } if ref_id.is_none() => {
+                            *ref_id = Some(r);
                         }
                         _ => {}
                     }
                 }
 
-                let name = self.resolve_name(&object_type, &code_content, &rel_path, start_line, &content_hash).await;
+                let name = self
+                    .resolve_name(
+                        &object_type,
+                        &code_content,
+                        rel_path,
+                        start_line,
+                        &content_hash,
+                    )
+                    .await;
 
                 objects.push(WorkspaceObject {
-                    uuid: stable_object_uuid(&rel_path, start_line as i32),
+                    uuid: stable_object_uuid(rel_path, start_line as i32),
                     object_type,
                     name,
                     document_path: rel_path.to_string(),
@@ -361,10 +391,12 @@ impl WorkspaceIndexer {
 
                     let content_hash = self.hash_content(&raw);
                     let object_type = ObjectType::MathBlock { ref_id };
-                    let name = self.resolve_name(&object_type, &raw, &rel_path, start_line, &content_hash).await;
+                    let name = self
+                        .resolve_name(&object_type, &raw, rel_path, start_line, &content_hash)
+                        .await;
 
                     objects.push(WorkspaceObject {
-                        uuid: stable_object_uuid(&rel_path, start_line as i32),
+                        uuid: stable_object_uuid(rel_path, start_line as i32),
                         object_type,
                         name,
                         document_path: rel_path.to_string(),
@@ -393,10 +425,10 @@ impl WorkspaceIndexer {
                 let text = INLINE_ATTRS_RE.replace(&raw_text, "").trim().to_string();
                 let content_hash = self.hash_content(&text);
 
-                let name = self.resolve_heading_name(&text, &rel_path).await?;
+                let name = self.resolve_heading_name(&text, rel_path).await?;
 
                 objects.push(WorkspaceObject {
-                    uuid: stable_object_uuid(&rel_path, line_num as i32),
+                    uuid: stable_object_uuid(rel_path, line_num as i32),
                     object_type: ObjectType::Heading { level, ref_id },
                     name,
                     document_path: rel_path.to_string(),
@@ -430,11 +462,17 @@ impl WorkspaceIndexer {
                 }
 
                 let content_hash = self.hash_content(&url);
-                let name = self.resolve_image_name(&url, alt.as_deref(), ref_id.as_deref(), &rel_path).await?;
+                let name = self
+                    .resolve_image_name(&url, alt.as_deref(), ref_id.as_deref(), rel_path)
+                    .await?;
 
                 objects.push(WorkspaceObject {
-                    uuid: stable_object_uuid(&rel_path, line_num as i32),
-                    object_type: ObjectType::Image { url, alt: alt.clone(), ref_id },
+                    uuid: stable_object_uuid(rel_path, line_num as i32),
+                    object_type: ObjectType::Image {
+                        url,
+                        alt: alt.clone(),
+                        ref_id,
+                    },
                     name,
                     document_path: rel_path.to_string(),
                     start_line: line_num as i32,
@@ -461,7 +499,10 @@ impl WorkspaceIndexer {
                 let mut end_line = line_num;
                 let mut j = i + 1;
                 while j < lines.len() {
-                    if lines[j].trim().is_empty() || (!TABLE_ROW_RE.is_match(lines[j].trim()) && !TABLE_SEP_RE.is_match(lines[j].trim())) {
+                    if lines[j].trim().is_empty()
+                        || (!TABLE_ROW_RE.is_match(lines[j].trim())
+                            && !TABLE_SEP_RE.is_match(lines[j].trim()))
+                    {
                         break;
                     }
                     end_line = j + 1;
@@ -481,16 +522,20 @@ impl WorkspaceIndexer {
                         advance_to = end_line + 1;
                     }
                 }
-                let ref_id = attrs.get("ref").or_else(|| attrs.get("rid")).cloned().or(trailing_ref);
+                let ref_id = attrs
+                    .get("ref")
+                    .or_else(|| attrs.get("rid"))
+                    .cloned()
+                    .or(trailing_ref);
 
                 let name = if let Some(r) = &ref_id {
                     self.unique_name(r, "table").await
                 } else {
-                    self.resolve_table_name(&raw, &rel_path).await?
+                    self.resolve_table_name(&raw, rel_path).await?
                 };
 
                 objects.push(WorkspaceObject {
-                    uuid: stable_object_uuid(&rel_path, start_line as i32),
+                    uuid: stable_object_uuid(rel_path, start_line as i32),
                     object_type: ObjectType::Table { ref_id },
                     name,
                     document_path: rel_path.to_string(),
@@ -531,8 +576,8 @@ impl WorkspaceIndexer {
         }
 
         // Persist to database
-        self.persist_objects(&rel_path, objects).await?;
-        self.persist_references(&rel_path, references).await?;
+        self.persist_objects(rel_path, objects).await?;
+        self.persist_references(rel_path, references).await?;
 
         // Compute and persist doc-level metadata
         let word_count = content.split_whitespace().count() as i32;
@@ -562,7 +607,10 @@ impl WorkspaceIndexer {
                     }
                     files.extend(self.collect_markdown_files(&path));
                 } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-                    if ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown") || ext.eq_ignore_ascii_case("txt") {
+                    if ext.eq_ignore_ascii_case("md")
+                        || ext.eq_ignore_ascii_case("markdown")
+                        || ext.eq_ignore_ascii_case("txt")
+                    {
                         files.push(path);
                     }
                 }
@@ -571,15 +619,25 @@ impl WorkspaceIndexer {
         files
     }
 
-
     fn hash_content(&self, content: &str) -> String {
         let mut hasher = Sha256::new();
         hasher.update(content.as_bytes());
         format!("{:x}", hasher.finalize())
     }
 
-    fn parse_code_block_metadata(&self, lang: &str, meta: &str, _content: &str, _doc: &str, _line: usize) -> ObjectType {
-        let language = if lang.is_empty() { "text".to_string() } else { lang.to_string() };
+    fn parse_code_block_metadata(
+        &self,
+        lang: &str,
+        meta: &str,
+        _content: &str,
+        _doc: &str,
+        _line: usize,
+    ) -> ObjectType {
+        let language = if lang.is_empty() {
+            "text".to_string()
+        } else {
+            lang.to_string()
+        };
 
         let mut profile: Option<String> = None;
         let mut session: Option<String> = None;
@@ -591,7 +649,8 @@ impl WorkspaceIndexer {
 
         for cap in META_PAIR_RE.captures_iter(meta) {
             let key = cap.get(1).unwrap().as_str();
-            let value = cap.get(2)
+            let value = cap
+                .get(2)
                 .or_else(|| cap.get(3))
                 .or_else(|| cap.get(4))
                 .map(|m| m.as_str())
@@ -604,23 +663,46 @@ impl WorkspaceIndexer {
                 "id" => id = Some(value.to_string()),
                 "ref" | "rid" => ref_id = Some(value.to_string()),
                 "before" | "b" => {
-                    if let Ok(n) = value.parse::<i32>() { before_line = Some(n); }
+                    if let Ok(n) = value.parse::<i32>() {
+                        before_line = Some(n);
+                    }
                 }
                 "after" | "a" => {
-                    if let Ok(n) = value.parse::<i32>() { after_line = Some(n); }
+                    if let Ok(n) = value.parse::<i32>() {
+                        after_line = Some(n);
+                    }
                 }
                 _ => {}
             }
         }
 
         if language.eq_ignore_ascii_case("mermaid") {
-            return ObjectType::Diagram { diagram_type: "mermaid".to_string(), ref_id };
+            return ObjectType::Diagram {
+                diagram_type: "mermaid".to_string(),
+                ref_id,
+            };
         }
 
-        ObjectType::CodeBlock { language, id, profile, session, continue_of, before_line, after_line, ref_id }
+        ObjectType::CodeBlock {
+            language,
+            id,
+            profile,
+            session,
+            continue_of,
+            before_line,
+            after_line,
+            ref_id,
+        }
     }
 
-    async fn resolve_name(&self, object_type: &ObjectType, content: &str, _doc: &str, _line: usize, hash: &str) -> String {
+    async fn resolve_name(
+        &self,
+        object_type: &ObjectType,
+        content: &str,
+        _doc: &str,
+        _line: usize,
+        hash: &str,
+    ) -> String {
         match object_type {
             ObjectType::CodeBlock { id, .. } => {
                 if let Some(i) = id {
@@ -635,9 +717,12 @@ impl WorkspaceIndexer {
                             return self.unique_name(&name, "code").await;
                         }
                     }
-                    if trimmed.starts_with("def ") || trimmed.starts_with("function ") || trimmed.starts_with("class ") {
+                    if trimmed.starts_with("def ")
+                        || trimmed.starts_with("function ")
+                        || trimmed.starts_with("class ")
+                    {
                         let name = trimmed
-                            .split(|c: char| c == '(' || c == ' ' || c == '{' || c == ':')
+                            .split(['(', ' ', '{', ':'])
                             .nth(1)
                             .unwrap_or("code")
                             .to_string();
@@ -652,7 +737,8 @@ impl WorkspaceIndexer {
                         }
                     }
                 }
-                self.unique_name(&format!("Code Block {}", hash[..8].to_string()), "code").await
+                self.unique_name(&format!("Code Block {}", &hash[..8]), "code")
+                    .await
             }
             ObjectType::Heading { .. } => {
                 // Name is set separately from heading text
@@ -664,7 +750,10 @@ impl WorkspaceIndexer {
                         return self.unique_name(a, "image").await;
                     }
                 }
-                let filename = Path::new(url).file_stem().and_then(|s| s.to_str()).unwrap_or("image");
+                let filename = Path::new(url)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("image");
                 self.unique_name(filename, "image").await
             }
             ObjectType::Table { ref_id } => {
@@ -680,24 +769,34 @@ impl WorkspaceIndexer {
                 } else {
                     let formula = content
                         .lines()
-                        .map(|line| line.trim().trim_start_matches("$$").trim_end_matches("$$").trim())
+                        .map(|line| {
+                            line.trim()
+                                .trim_start_matches("$$")
+                                .trim_end_matches("$$")
+                                .trim()
+                        })
                         .find(|line| !line.is_empty() && !line.starts_with('{'))
                         .unwrap_or("Math");
                     let base_owned = formula.chars().take(36).collect::<String>();
-                    let base = if base_owned.is_empty() { "Math" } else { base_owned.as_str() };
+                    let base = if base_owned.is_empty() {
+                        "Math"
+                    } else {
+                        base_owned.as_str()
+                    };
                     self.unique_name(base, "math").await
                 }
             }
-            ObjectType::Diagram { diagram_type, ref_id } => {
+            ObjectType::Diagram {
+                diagram_type,
+                ref_id,
+            } => {
                 if let Some(r) = ref_id {
                     self.unique_name(r, "diagram").await
                 } else {
                     self.unique_name(diagram_type, "diagram").await
                 }
             }
-            ObjectType::Output { .. } => {
-                self.unique_name("Output", "output").await
-            }
+            ObjectType::Output { .. } => self.unique_name("Output", "output").await,
         }
     }
 
@@ -717,12 +816,31 @@ impl WorkspaceIndexer {
                 break;
             }
         }
-        self.object_names.write().await.entry(format!("heading:{}:{}", doc, name)).and_modify(|e| *e += 1).or_insert(1);
+        self.object_names
+            .write()
+            .await
+            .entry(format!("heading:{}:{}", doc, name))
+            .and_modify(|e| *e += 1)
+            .or_insert(1);
         Ok(name)
     }
 
-    async fn resolve_image_name(&self, url: &str, alt: Option<&str>, ref_id: Option<&str>, doc: &str) -> Result<String, String> {
-        let base = ref_id.or(alt).unwrap_or_else(|| Path::new(url).file_stem().and_then(|s| s.to_str()).unwrap_or("image")).to_string();
+    async fn resolve_image_name(
+        &self,
+        url: &str,
+        alt: Option<&str>,
+        ref_id: Option<&str>,
+        doc: &str,
+    ) -> Result<String, String> {
+        let base = ref_id
+            .or(alt)
+            .unwrap_or_else(|| {
+                Path::new(url)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("image")
+            })
+            .to_string();
         let mut name = base.clone();
         let mut counter = 1;
         loop {
@@ -734,14 +852,25 @@ impl WorkspaceIndexer {
                 break;
             }
         }
-        self.object_names.write().await.insert(format!("image:{}:{}", doc, name), 1);
+        self.object_names
+            .write()
+            .await
+            .insert(format!("image:{}:{}", doc, name), 1);
         Ok(name)
     }
 
     async fn resolve_table_name(&self, raw: &str, doc: &str) -> Result<String, String> {
         let first_line = raw.lines().next().unwrap_or("Table");
-        let cells: Vec<&str> = first_line.split('|').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
-        let base = if !cells.is_empty() { cells[0].to_string() } else { "Table".to_string() };
+        let cells: Vec<&str> = first_line
+            .split('|')
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let base = if !cells.is_empty() {
+            cells[0].to_string()
+        } else {
+            "Table".to_string()
+        };
         let mut name = base.clone();
         let mut counter = 1;
         loop {
@@ -753,7 +882,10 @@ impl WorkspaceIndexer {
                 break;
             }
         }
-        self.object_names.write().await.insert(format!("table:{}:{}", doc, name), 1);
+        self.object_names
+            .write()
+            .await
+            .insert(format!("table:{}:{}", doc, name), 1);
         Ok(name)
     }
 
@@ -769,7 +901,10 @@ impl WorkspaceIndexer {
                 break;
             }
         }
-        self.object_names.write().await.insert(format!("{}:{}", kind, name), 1);
+        self.object_names
+            .write()
+            .await
+            .insert(format!("{}:{}", kind, name), 1);
         name
     }
 
@@ -787,7 +922,10 @@ impl WorkspaceIndexer {
 
         let pattern = format!(
             "%\"ref_id\":\"{}\"%",
-            ref_text.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
+            ref_text
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
         );
         let by_ref = sqlx::query(
             "SELECT uuid FROM objects WHERE (ref_id = ? OR object_type LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT 1",
@@ -811,7 +949,11 @@ impl WorkspaceIndexer {
         Ok(by_uuid.map(|r| r.get("uuid")))
     }
 
-    async fn persist_objects(&self, doc_path: &str, objects: Vec<WorkspaceObject>) -> Result<(), String> {
+    async fn persist_objects(
+        &self,
+        doc_path: &str,
+        objects: Vec<WorkspaceObject>,
+    ) -> Result<(), String> {
         let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
 
         // Remove old objects for this document
@@ -834,7 +976,7 @@ impl WorkspaceIndexer {
             .bind(obj.start_col)
             .bind(obj.end_col)
             .bind(&obj.content_hash)
-            .bind(&obj.metadata.to_string())
+            .bind(obj.metadata.to_string())
             // Promoted out of the JSON blob so it can be searched and ranked.
             .bind(ref_id_of(&obj.object_type))
             .bind(&obj.created_at)
@@ -847,7 +989,11 @@ impl WorkspaceIndexer {
         tx.commit().await.map_err(|e| e.to_string())
     }
 
-    async fn persist_references(&self, doc_path: &str, references: Vec<WorkspaceReference>) -> Result<(), String> {
+    async fn persist_references(
+        &self,
+        doc_path: &str,
+        references: Vec<WorkspaceReference>,
+    ) -> Result<(), String> {
         let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
 
         sqlx::query("DELETE FROM doc_references WHERE document_path = ?")
@@ -1062,7 +1208,9 @@ mod tests {
             .connect("sqlite::memory:")
             .await
             .expect("in-memory database");
-        crate::schema::migrate_database(&pool).await.expect("schema");
+        crate::schema::migrate_database(&pool)
+            .await
+            .expect("schema");
 
         let indexer = WorkspaceIndexer::new(pool.clone(), PathBuf::from("/test-workspace"));
 
@@ -1089,7 +1237,10 @@ $$
 {ref="yjs-logo"}
 "#;
 
-        indexer.index_content_string(markdown, "test.md").await.expect("index content");
+        indexer
+            .index_content_string(markdown, "test.md")
+            .await
+            .expect("index content");
 
         let rows = sqlx::query("SELECT ref_id, object_type, name FROM objects WHERE ref_id IS NOT NULL ORDER BY ref_id ASC")
             .fetch_all(&pool)

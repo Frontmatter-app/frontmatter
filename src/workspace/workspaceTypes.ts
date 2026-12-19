@@ -27,6 +27,7 @@ export interface WorkspaceContextType {
   openDocument: (id: string) => void;
   closeDocument: (id: string) => void;
   createDocument: (title?: string) => Promise<void>;
+  createBlankDocument: (title?: string) => Promise<string | null>;
   openExternalDocument: () => Promise<void>;
   deleteDocument: (id: string) => Promise<void>;
   openFileFromPath: (path: string) => Promise<void>;

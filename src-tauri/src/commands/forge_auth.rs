@@ -85,7 +85,9 @@ pub async fn forge_device_code(
         verification_uri: raw
             .verification_uri
             .ok_or("The provider returned no verification URL.")?,
-        device_code: raw.device_code.ok_or("The provider returned no device code.")?,
+        device_code: raw
+            .device_code
+            .ok_or("The provider returned no device code.")?,
         expires_in: raw.expires_in.unwrap_or(900),
         // Polling faster than the provider allows earns a `slow_down`, so an
         // absent interval must not become zero.
@@ -107,10 +109,7 @@ pub async fn forge_device_poll(
     let mut form = HashMap::new();
     form.insert("client_id", client_id.as_str());
     form.insert("device_code", device_code.as_str());
-    form.insert(
-        "grant_type",
-        "urn:ietf:params:oauth:grant-type:device_code",
-    );
+    form.insert("grant_type", "urn:ietf:params:oauth:grant-type:device_code");
 
     let raw = post_form(&token_url, form).await?;
 

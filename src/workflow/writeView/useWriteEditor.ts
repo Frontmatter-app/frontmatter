@@ -23,6 +23,8 @@ import {
 } from '../../editor/extensions/inlinePreview/interactions';
 import { guardRepoPermission } from '../../permissions/permissionGuards';
 import { v4 as uuid } from 'uuid';
+import { refreshInlinePreviewEffect } from '../../editor/extensions/inlinePreview/settingsRefresh';
+import { setFocusModeEffect } from '../../editor/extensions/focusMode';
 import {
   useAwareness,
   useEditorAppearance,
@@ -33,6 +35,7 @@ import {
 import { AnchorIndex } from '../../yjs/anchorIndex';
 import { suggestionsExtension, setSuggestionsEffect } from '../../editor/extensions/suggestionsExtension';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
+import { useAuthorId } from '../../lib/useAuthorId';
 
 function getActiveHeading(state: EditorState): string | null {
   const pos = state.selection.main.head;
@@ -66,7 +69,7 @@ export function useWriteEditor(
   const { setActiveHeading, setActiveSuggestionId, documents, workspacePath } = useWorkspace();
   const { settings } = useSettingsStore();
   const perms = useWorkspacePermissions();
-  const authorId = 'You';
+  const authorId = useAuthorId();
   const awareness = useAwareness(ydoc, documentId);
   // Notes are anchored to the shared document, so the manager has to outlive
   // any one editor mount — the sidebar reads the same map.
@@ -163,6 +166,7 @@ export function useWriteEditor(
     ], annotationManager ?? undefined, { documentPath, mode: 'write' });
     handleRef.current = handle;
     setEditorView(handle.view);
+    handle.view.dispatch({ effects: refreshInlinePreviewEffect.of() });
 
     const syncSuggestions = suggestionManager
       ? () => {
@@ -181,6 +185,9 @@ export function useWriteEditor(
       const lineNum = Math.min(Math.max(1, pendingLine + 1), handle.view.state.doc.lines);
       const line = handle.view.state.doc.line(lineNum);
       handle.view.dispatch({ effects: EditorView.scrollIntoView(line.from, { y: 'start', yMargin: 40 }), selection: { anchor: line.from } });
+      handle.view.focus();
+    } else {
+      // Autofocus so the cursor is visibly blinking and ready for typing immediately
       handle.view.focus();
     }
 
@@ -227,7 +234,15 @@ export function useWriteEditor(
   }, [ydoc, awareness, setActiveHeading, setActiveSuggestionId, documentId, documentPath]);
 
   useEditorNavigation(handleRef);
-  useEditorAppearance(handleRef, settings, spellCheckCompartmentRef.current);
+  useEditorAppearance(handleRef.current, settings, spellCheckCompartmentRef.current);
+
+  useEffect(() => {
+    if (handleRef.current) {
+      handleRef.current.view.dispatch({
+        effects: setFocusModeEffect.of(focusMode),
+      });
+    }
+  }, [focusMode]);
 
   useEffect(() => {
     if (!documentId) { setIsReadOnly(false); setReadOnlyReason(null); return; }

@@ -11,28 +11,12 @@ import {
 } from './metricsCalculation';
 import { useElementWidth } from '../../lib/useElementWidth';
 import { StatsPanel } from './StatsPanel';
-import { DocHealthPanel } from './DocHealthPanel';
-import { useDocHealth, type DocHealthState } from './useDocHealth';
 import { dayKey, shiftDayKey } from './metricsDates';
 import { Calendar, Clock, Flame, Activity } from 'lucide-react';
 
 interface RecentActivityDashboardProps {
   metricsOverride?: UserMetricsData;
   displayNameOverride?: string;
-  /**
-   * Documentation health describes the workspace, not a person, so it is shown
-   * once — on your own dashboard — rather than repeated identically under every
-   * teammate's name.
-   */
-  showDocHealth?: boolean;
-  /**
-   * A scan the caller already ran. The workspace is the same whichever tab is
-   * open, so the modal scans once and hands the result to whoever renders it;
-   * without this the team tab and your own tab would each parse every document
-   * separately.
-   */
-  docHealth?: DocHealthState;
-  onOpenDocument?: (id: string) => void;
 }
 
 function formatDuration(seconds: number): string {
@@ -46,9 +30,6 @@ function formatDuration(seconds: number): string {
 export function RecentActivityDashboard({
   metricsOverride,
   displayNameOverride,
-  showDocHealth = false,
-  docHealth,
-  onOpenDocument,
 }: RecentActivityDashboardProps) {
   const { settings } = useSettingsStore();
   const isDark = settings.themeType.startsWith('github_dark');
@@ -83,10 +64,6 @@ export function RecentActivityDashboard({
   const geometry = heatmapGeometry(heatmapWidth || 800, columns.length);
   const insights = useActivityInsights(metrics);
   const hourlyIntensity = useHourlyIntensity(metrics);
-  // Disabled when the caller supplied a scan, so the hook is still called
-  // unconditionally but does no work.
-  const ownHealth = useDocHealth(showDocHealth && !docHealth);
-  const health = docHealth ?? ownHealth;
 
   // Sequential ramp: one hue, more-is-darker. Identity plays no part here —
   // a busier day is not a different kind of day.
@@ -298,18 +275,6 @@ export function RecentActivityDashboard({
           <span>11 PM</span>
         </div>
       </div>
-
-      {/* DOCUMENTATION HEALTH */}
-      {showDocHealth && (
-        <DocHealthPanel
-          snapshot={health.snapshot}
-          offenders={health.offenders}
-          baseline={health.baseline}
-          isDark={isDark}
-          loading={health.loading}
-          onOpenDocument={onOpenDocument}
-        />
-      )}
     </div>
   );
 }

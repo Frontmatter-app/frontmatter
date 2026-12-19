@@ -52,6 +52,7 @@ describe('parseFenceInfo', () => {
   it('reads the language', () => {
     expect(parseFenceInfo('```ts').language).toBe('ts');
     expect(parseFenceInfo('```Mermaid').language).toBe('mermaid');
+    expect(parseFenceInfo('``` mermaid').language).toBe('mermaid');
     expect(parseFenceInfo('```').language).toBe('');
   });
 });

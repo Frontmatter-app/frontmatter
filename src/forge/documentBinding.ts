@@ -74,7 +74,9 @@ export function resolveDocumentBinding(
   if (!repository.remoteUrl?.trim()) return { status: 'unbound', reason: 'no-remote' };
 
   const forge = parseRemoteUrl(repository.remoteUrl);
-  if (!forge) return { status: 'unbound', reason: 'unsupported-remote' };
+  if (!forge || forge.kind !== 'github') {
+    return { status: 'unbound', reason: 'unsupported-remote' };
+  }
 
   // `rev-parse --abbrev-ref HEAD` reports the literal string `HEAD` when no
   // branch is checked out. Committing to a branch named "HEAD" would either

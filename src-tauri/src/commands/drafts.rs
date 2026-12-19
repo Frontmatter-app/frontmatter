@@ -44,7 +44,7 @@ pub async fn sync_draft_nodes(
         sqlx::query("INSERT OR REPLACE INTO draft_nodes (id, document_id, level, title, notes, created_at) VALUES (?, ?, ?, ?, ?, ?)")
             .bind(&node.id)
             .bind(&document_id)
-            .bind(&node.level)
+            .bind(node.level)
             .bind(&node.title)
             .bind(&node.notes)
             .bind(&now)

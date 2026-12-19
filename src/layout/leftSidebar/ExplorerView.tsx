@@ -7,13 +7,24 @@ import { walkTree } from './explorerModel';
 import type { ExplorerSource } from './explorerSource';
 import { ExplorerNode, EXPLORER_DRAG_TYPE, type DragPayload } from './ExplorerNode';
 import { useExplorerExpansion } from './explorerExpansion';
+import { InlineFolderInput } from './InlineFolderInput';
 import { SidebarSection } from './SidebarSection';
+
+export interface InlineCreateFolderTarget {
+  sourceId: string;
+  parentKey: string | null;
+  parentNode: Node | null;
+}
 
 interface ExplorerViewProps {
   sources: ExplorerSource[];
   activeKey: string | null;
   openKeys: Set<string>;
   onContextMenu: (x: number, y: number, node: Node, source: ExplorerSource) => void;
+  inlineCreate?: InlineCreateFolderTarget | null;
+  onStartInlineCreateFolder?: (parentNode: Node | null, source: ExplorerSource) => void;
+  onCommitInlineCreateFolder?: (name: string) => Promise<void>;
+  onCancelInlineCreateFolder?: () => void;
 }
 
 /**
@@ -25,7 +36,16 @@ interface ExplorerViewProps {
  * move and a drop across sections is a conversion, and each section can state
  * its own empty case honestly.
  */
-export function ExplorerView({ sources, activeKey, openKeys, onContextMenu }: ExplorerViewProps) {
+export function ExplorerView({
+  sources,
+  activeKey,
+  openKeys,
+  onContextMenu,
+  inlineCreate,
+  onStartInlineCreateFolder,
+  onCommitInlineCreateFolder,
+  onCancelInlineCreateFolder,
+}: ExplorerViewProps) {
   const visible = sources.filter(source => source.tree || source.unavailableMessage);
 
   // One index over both trees so a drop can resolve the dragged key back to a
@@ -77,6 +97,10 @@ export function ExplorerView({ sources, activeKey, openKeys, onContextMenu }: Ex
           onContextMenu={onContextMenu}
           onDropNode={handleDropNode}
           onOpen={handleOpen}
+          inlineCreate={inlineCreate}
+          onStartInlineCreateFolder={onStartInlineCreateFolder}
+          onCommitInlineCreateFolder={onCommitInlineCreateFolder}
+          onCancelInlineCreateFolder={onCancelInlineCreateFolder}
         />
       ))}
     </>
@@ -90,10 +114,15 @@ interface ExplorerSectionProps {
   onOpen: (node: Node, source: ExplorerSource) => void;
   onContextMenu: (x: number, y: number, node: Node, source: ExplorerSource) => void;
   onDropNode: (payload: DragPayload, targetFolder: Node | null, targetSource: ExplorerSource) => void;
+  inlineCreate?: InlineCreateFolderTarget | null;
+  onStartInlineCreateFolder?: (parentNode: Node | null, source: ExplorerSource) => void;
+  onCommitInlineCreateFolder?: (name: string) => Promise<void>;
+  onCancelInlineCreateFolder?: () => void;
 }
 
 function ExplorerSection({
   source, activeKey, openKeys, onOpen, onContextMenu, onDropNode,
+  inlineCreate, onStartInlineCreateFolder, onCommitInlineCreateFolder, onCancelInlineCreateFolder,
 }: ExplorerSectionProps) {
   const [isDropTarget, setIsDropTarget] = React.useState(false);
   const expand = useExplorerExpansion(state => state.expand);
@@ -101,15 +130,14 @@ function ExplorerSection({
   const rootChildren = source.tree?.children ?? [];
   const isEmpty = rootChildren.length === 0;
 
-  const promptCreate = async (kind: 'file' | 'folder') => {
+  const promptCreateFile = async () => {
     const name = await showPromptDialog(
-      kind === 'file' ? 'New File' : 'New Folder',
-      kind === 'file' ? 'Enter a name for the new file:' : 'Enter a name for the new folder:',
+      'New File',
+      'Enter a name for the new file:',
     );
     if (!name?.trim()) return;
     if (source.tree) expand(source.tree.key);
-    if (kind === 'file') await source.createFile(null, name.trim());
-    else await source.createFolder(null, name.trim());
+    await source.createFile(null, name.trim());
   };
 
   const handleRootDragOver = (event: React.DragEvent) => {
@@ -147,7 +175,7 @@ function ExplorerSection({
           )}
           {source.capabilities.createFile && (
             <button
-              onClick={() => promptCreate('file')}
+              onClick={promptCreateFile}
               title={`New file in ${source.label}`}
               className="text-gray-400 hover:text-gray-900 p-1 hover:bg-black/5 rounded cursor-pointer"
             >
@@ -156,7 +184,10 @@ function ExplorerSection({
           )}
           {source.capabilities.createFolder && (
             <button
-              onClick={() => promptCreate('folder')}
+              onClick={() => {
+                if (source.tree) expand(source.tree.key);
+                onStartInlineCreateFolder?.(null, source);
+              }}
               title={`New folder in ${source.label}`}
               className="text-gray-400 hover:text-gray-900 p-1 hover:bg-black/5 rounded cursor-pointer"
             >
@@ -179,6 +210,13 @@ function ExplorerSection({
     >
       {source.tree ? (
         <>
+          {inlineCreate?.sourceId === source.id && inlineCreate?.parentKey === null && onCommitInlineCreateFolder && onCancelInlineCreateFolder && (
+            <InlineFolderInput
+              level={1}
+              onCommit={onCommitInlineCreateFolder}
+              onCancel={onCancelInlineCreateFolder}
+            />
+          )}
           {rootChildren.map(child => (
             <ExplorerNode
               key={child.key}
@@ -190,9 +228,12 @@ function ExplorerSection({
               onOpen={onOpen}
               onContextMenu={onContextMenu}
               onDropNode={onDropNode}
+              inlineCreate={inlineCreate}
+              onCommitInlineCreate={onCommitInlineCreateFolder}
+              onCancelInlineCreate={onCancelInlineCreateFolder}
             />
           ))}
-          {isEmpty && (
+          {isEmpty && !(inlineCreate?.sourceId === source.id && inlineCreate?.parentKey === null) && (
             <div className="text-xs italic text-gray-400 px-2 py-2">{source.emptyMessage}</div>
           )}
         </>

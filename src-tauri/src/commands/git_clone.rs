@@ -38,6 +38,7 @@ pub async fn git_clone(
     destination: String,
     token: Option<String>,
 ) -> Result<CloneResult, String> {
+    let token = token.or_else(crate::commands::credentials::stored_forge_token);
     let dest_path = Path::new(&destination);
 
     if dest_path.exists() {

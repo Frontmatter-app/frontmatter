@@ -7,6 +7,7 @@ import { cn } from "../../lib/utils";
 import { SnapshotMeta } from "../../types";
 import { GitCommit } from "../../git/types";
 import type { UncommittedChange } from "../../git/useGitHistory";
+import { showNativeContextMenu } from "../../menu/nativeContextMenu";
 
 function formatRelativeTime(date: Date): string {
   const now = new Date();
@@ -88,7 +89,6 @@ export function HistoryPanel({
   isGitRepo = false,
 }: HistoryPanelProps) {
   const [showHistory, setShowHistory] = useState(false);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; id: string; type: "local" | "git" | "checkpoint" } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -221,7 +221,38 @@ export function HistoryPanel({
         }}
         onContextMenu={(e) => {
           e.preventDefault();
-          setContextMenu({ x: e.clientX, y: e.clientY, id: entry.id, type: entry.type });
+          e.stopPropagation();
+          const pos = { x: e.clientX, y: e.clientY };
+          if (entry.type === "local") {
+            void showNativeContextMenu([
+              {
+                id: `history_restore_${entry.id}`,
+                label: 'Restore Version',
+                onSelect: () => onRestore(entry.id),
+              },
+              {
+                id: `history_delete_${entry.id}`,
+                label: 'Delete Version',
+                danger: true,
+                onSelect: () => onDelete(entry.id),
+              },
+              { divider: true },
+              {
+                id: `history_clear_all`,
+                label: 'Clear All History',
+                danger: true,
+                onSelect: () => onClearHistory(),
+              },
+            ], pos);
+          } else if (entry.type === "checkpoint" || entry.type === "git") {
+            void showNativeContextMenu([
+              {
+                id: `history_restore_git_${entry.id}`,
+                label: entry.type === "checkpoint" ? "Restore Checkpoint" : "Restore from commit",
+                onSelect: () => onRestoreFromGit?.(entry.id),
+              },
+            ], pos);
+          }
         }}
         className="px-3 py-2 text-xs border-b last:border-b-0 cursor-pointer select-none text-right flex items-start justify-end gap-2 transition"
         style={{
@@ -554,87 +585,6 @@ export function HistoryPanel({
             )}
           </div>
         </div>
-      )}
-
-      {/* Context menu — local snapshot */}
-      {contextMenu && contextMenu.type === "local" && (
-        <>
-          <div className="fixed inset-0 z-[9998]" onClick={() => setContextMenu(null)} />
-          <div
-            style={{
-              position: "fixed",
-              top: `${Math.min(contextMenu.y, window.innerHeight - 140)}px`,
-              left: `${Math.min(contextMenu.x, window.innerWidth - 190)}px`,
-              backgroundColor: 'var(--editor-bg-color)',
-              borderColor: 'var(--editor-fenced-code-border, #d0d7de)',
-              color: 'var(--editor-text-color)',
-            }}
-            onClick={(e) => e.stopPropagation()}
-            className="border rounded-xl shadow-2xl p-1.5 z-[9999] flex flex-col gap-0.5 w-44 font-sans text-xs"
-          >
-            <button
-              onClick={() => { onRestore(contextMenu.id); setContextMenu(null); }}
-              className="flex items-center gap-2 w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-opacity-80 transition font-medium cursor-pointer"
-              style={{ color: 'var(--editor-text-color)' }}
-              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--editor-secondary-bg)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-            >
-              <RotateCcw className="w-3.5 h-3.5" /> Restore Version
-            </button>
-            <button
-              onClick={() => { onDelete(contextMenu.id); setContextMenu(null); }}
-              className="flex items-center gap-2 w-full text-left px-2.5 py-1.5 rounded-lg transition font-medium cursor-pointer"
-              style={{ color: 'var(--editor-deleted-strike-color)' }}
-              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--editor-deleted-bg-color)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-            >
-              <Trash2 className="w-3.5 h-3.5" /> Delete Version
-            </button>
-            <div className="h-px my-1" style={{ backgroundColor: 'var(--editor-fenced-code-border, #d0d7de)' }} />
-            <button
-              onClick={() => { onClearHistory(); setContextMenu(null); }}
-              className="flex items-center gap-2 w-full text-left px-2.5 py-1.5 rounded-lg transition font-medium cursor-pointer"
-              style={{ color: 'var(--editor-deleted-strike-color)' }}
-              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--editor-deleted-bg-color)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-            >
-              <Trash2 className="w-3.5 h-3.5" /> Clear All History
-            </button>
-          </div>
-        </>
-      )}
-
-      {/* Context menu — git commit or checkpoint */}
-      {contextMenu && (contextMenu.type === "git" || contextMenu.type === "checkpoint") && (
-        <>
-          <div className="fixed inset-0 z-[9998]" onClick={() => setContextMenu(null)} />
-          <div
-            style={{
-              position: "fixed",
-              top: `${Math.min(contextMenu.y, window.innerHeight - 100)}px`,
-              left: `${Math.min(contextMenu.x, window.innerWidth - 180)}px`,
-              backgroundColor: 'var(--editor-bg-color)',
-              borderColor: 'var(--editor-fenced-code-border, #d0d7de)',
-              color: 'var(--editor-text-color)',
-            }}
-            onClick={(e) => e.stopPropagation()}
-            className="border rounded-xl shadow-2xl p-1.5 z-[9999] flex flex-col gap-0.5 w-48 font-sans text-xs"
-          >
-            <button
-              onClick={() => {
-                onRestoreFromGit?.(contextMenu.id);
-                setContextMenu(null);
-              }}
-              className="flex items-center gap-2 w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-opacity-80 transition font-medium cursor-pointer"
-              style={{ color: 'var(--editor-text-color)' }}
-              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--editor-secondary-bg)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              {contextMenu.type === "checkpoint" ? "Restore Checkpoint" : "Restore from commit"}
-            </button>
-          </div>
-        </>
       )}
     </div>
   );

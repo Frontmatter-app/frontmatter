@@ -1,19 +1,12 @@
 //! Credential storage in the operating system keychain.
 //!
 //! Git provider tokens can push to a user's repositories. That makes them
-//! materially more dangerous than the session tokens this app has stored
-//! before, which could at worst impersonate an account on a sync server.
+//! materially more dangerous than a session token, which could at worst
+//! impersonate an account on a sync server.
 //!
-//! The existing pattern was `localStorage`: readable by anything running in the
-//! webview, persisted in plaintext on disk, and at one point passed between
-//! windows through a URL query string. Extending that to a credential with
-//! write access to someone's source history would be a genuine escalation, so
-//! forge tokens go to the platform secret store instead — Keychain on macOS,
-//! the Secret Service on Linux, the Credential Manager on Windows.
-//!
-//! The token deliberately never crosses into JavaScript after being stored.
-//! `credential_get` exists because the forge adapter needs it to sign requests,
-//! but the intended end state is that signing moves down here too.
+//! Tokens go to the platform secret store — Keychain on macOS, the Secret
+//! Service on Linux, the Credential Manager on Windows. After login they never
+//! cross into JavaScript: `forge_request` signs provider calls in Rust.
 
 use keyring::Entry;
 
@@ -28,26 +21,28 @@ fn entry(account: &str) -> Result<Entry, String> {
     Entry::new(SERVICE, account).map_err(|error| format!("Keychain unavailable: {error}"))
 }
 
-/// Stores a secret, replacing whatever was there.
-#[tauri::command]
-pub async fn credential_set(account: String, secret: String) -> Result<(), String> {
+pub fn write_secret(account: &str, secret: &str) -> Result<(), String> {
     if secret.is_empty() {
         return Err("Refusing to store an empty secret.".into());
     }
-    let item = entry(&account)?;
-    item.set_password(&secret)
+    let item = entry(account)?;
+    item.set_password(secret)
         .map_err(|error| format!("Could not save to the keychain: {error}"))
 }
 
-/// Reads a secret. `None` means no credential is stored, which is not an error.
-#[tauri::command]
-pub async fn credential_get(account: String) -> Result<Option<String>, String> {
-    let item = entry(&account)?;
+pub fn read_secret(account: &str) -> Result<Option<String>, String> {
+    let item = entry(account)?;
     match item.get_password() {
         Ok(secret) => Ok(Some(secret)),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(error) => Err(format!("Could not read from the keychain: {error}")),
     }
+}
+
+/// Stores a secret, replacing whatever was there.
+#[tauri::command]
+pub async fn credential_set(account: String, secret: String) -> Result<(), String> {
+    write_secret(&account, &secret)
 }
 
 /// Removes a secret. Deleting something already absent succeeds.
@@ -63,15 +58,32 @@ pub async fn credential_delete(account: String) -> Result<(), String> {
     }
 }
 
+/// Access token for git subprocesses, read from the keychain.
+///
+/// Push, pull, fetch and clone used to receive the token from JavaScript. The
+/// webview no longer sees it, so these operations look it up here.
+pub fn stored_forge_token() -> Option<String> {
+    for kind in ["github"] {
+        let Ok(Some(raw)) = read_secret(&format!("forge:{kind}")) else {
+            continue;
+        };
+        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let Some(access) = parsed.get("accessToken").and_then(|v| v.as_str()) {
+                if !access.is_empty() {
+                    return Some(access.to_string());
+                }
+            }
+        } else if !raw.is_empty() {
+            return Some(raw);
+        }
+    }
+    None
+}
+
 /// Whether a credential exists, without moving the secret into the webview.
 #[tauri::command]
 pub async fn credential_exists(account: String) -> Result<bool, String> {
-    let item = entry(&account)?;
-    match item.get_password() {
-        Ok(_) => Ok(true),
-        Err(keyring::Error::NoEntry) => Ok(false),
-        Err(error) => Err(format!("Could not read from the keychain: {error}")),
-    }
+    Ok(read_secret(&account)?.is_some())
 }
 
 #[cfg(test)]

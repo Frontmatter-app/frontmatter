@@ -2,18 +2,17 @@
 
 mod app_data_migration;
 mod commands;
-mod execution;
+mod fs_scope;
 mod menu;
 mod menu_events;
 mod schema;
 mod watcher;
-mod workspace_sync;
 mod window_ops;
+mod workspace_sync;
 
 use std::collections::HashMap;
 use tauri::{Manager, TitleBarStyle};
 use tokio::sync::Mutex;
-
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct PendingImport {
@@ -36,10 +35,6 @@ pub struct AppState {
     /// One filesystem watcher per workspace path, so switching workspaces can
     /// stop the previous one instead of leaving it running.
     pub watchers: Mutex<HashMap<String, tauri::async_runtime::JoinHandle<()>>>,
-    /// Live Jupyter kernels, keyed by workspace and session name. A kernel is a
-    /// real OS process, so it has to be shut down with the workspace that
-    /// started it rather than left running for the rest of the session.
-    pub kernels: Mutex<execution::kernel::KernelRegistry>,
 }
 
 fn main() {
@@ -61,7 +56,6 @@ fn main() {
                 window_workspaces: Mutex::new(HashMap::new()),
                 pending_imports: Mutex::new(HashMap::new()),
                 watchers: Mutex::new(HashMap::new()),
-                kernels: Mutex::new(Default::default()),
             });
 
             #[cfg(target_os = "macos")]

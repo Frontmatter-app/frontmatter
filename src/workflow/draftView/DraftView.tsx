@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
 import { Compartment } from '@codemirror/state';
@@ -6,6 +6,8 @@ import { EditorView, placeholder } from '@codemirror/view';
 import { createEditor, EditorHandle } from '../../editor/createEditor';
 import { applyThemeVariablesToDOM, createFontTheme } from '../../editor/themes/themeConfig';
 import { refreshInlinePreviewEffect } from '../../editor/extensions/inlinePreview/settingsRefresh';
+import { setFocusModeEffect } from '../../editor/extensions/focusMode';
+import { useFocusModeAttribute } from '../../editor/useEditorShell';
 import { useSettingsStore } from '../../settings/settingsStore';
 
 const WIDTH_MAP: Record<string, string> = {
@@ -19,7 +21,18 @@ export function DraftView({ ydoc }: { ydoc: Y.Doc; title?: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<EditorHandle | null>(null);
   const spellCheckCompartmentRef = useRef<Compartment>(new Compartment());
+  const [focusMode, setFocusMode] = useState(false);
   const { settings } = useSettingsStore();
+
+  useFocusModeAttribute(focusMode);
+
+  useEffect(() => {
+    if (!ydoc) return;
+    setFocusMode(Boolean(ydoc.getMap('meta').get('focus_mode')));
+    const obs = () => setFocusMode(Boolean(ydoc.getMap('meta').get('focus_mode')));
+    ydoc.getMap('meta').observe(obs);
+    return () => ydoc.getMap('meta').unobserve(obs);
+  }, [ydoc]);
 
   useEffect(() => {
     applyThemeVariablesToDOM();
@@ -54,6 +67,8 @@ export function DraftView({ ydoc }: { ydoc: Y.Doc; title?: string }) {
     );
 
     handleRef.current = handle;
+    // Autofocus so cursor is visibly blinking immediately
+    handle.view.focus();
 
     return () => {
       handle.destroy();
@@ -61,6 +76,14 @@ export function DraftView({ ydoc }: { ydoc: Y.Doc; title?: string }) {
       handleRef.current = null;
     };
   }, [ydoc]);
+
+  useEffect(() => {
+    if (handleRef.current) {
+      handleRef.current.view.dispatch({
+        effects: setFocusModeEffect.of(focusMode),
+      });
+    }
+  }, [focusMode]);
 
   useEffect(() => {
     const handle = handleRef.current;
@@ -96,7 +119,7 @@ export function DraftView({ ydoc }: { ydoc: Y.Doc; title?: string }) {
   const maxWidth = WIDTH_MAP[settings.editorWidth ?? 'medium'];
 
   return (
-    <div className="w-full h-full frontmatter-editor-container">
+    <div className={`w-full h-full frontmatter-editor-container ${focusMode ? 'focus-mode-active' : ''}`}>
       <div
         ref={containerRef}
         className="w-full h-full min-h-[300px] mx-auto"

@@ -9,7 +9,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { invoke } from '../filesystem/tauriCommands';
 import { forgeFor, useForgeConnection } from './useForgeConnection';
-import { readToken } from './tokenStore';
 import { ConnectForgePanel } from './ConnectForgePanel';
 import { NewRepoModal } from './NewRepoModal';
 import { DsButton } from '../design/components';
@@ -81,13 +80,11 @@ export function RepoPickerModal({ isOpen, onClose }: Props) {
     // Read the token per clone rather than holding it: it is only needed for
     // the duration of one subprocess, and the Rust side passes it through the
     // environment so it never lands in `.git/config` or in `ps` output.
-    const token = await readToken('github');
-
     try {
       const result = await invoke<{ path: string; success: boolean; error?: string }>('git_clone', {
         url: repo.cloneUrl,
         destination: `${parent}/${repo.name}`,
-        token,
+        token: null,
       });
 
       if (!result.success) {

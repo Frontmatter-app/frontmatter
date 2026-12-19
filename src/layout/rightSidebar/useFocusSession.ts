@@ -47,22 +47,18 @@ export function useFocusSession({ wordCount, focusMode, setFocusMode, ydoc, curr
   }, [currentDocumentId]);
 
   useEffect(() => {
-    const handleToggle = () => {
-      if (!ydoc) return;
-      const nextVal = !(ydoc.getMap("meta").get("focus_mode") as boolean || false);
-      if (nextVal) {
+    if (focusMode) {
+      if (focusStartWordCount.current === null) {
         focusStartWordCount.current = wordCountRef.current;
         focusStartedAt.current = new Date().toISOString();
         setFocusSessionWords(0);
-      } else {
+      }
+    } else {
+      if (focusStartWordCount.current !== null) {
         endFocus();
       }
-      setFocusMode(nextVal);
-      ydoc.getMap("meta").set("focus_mode", nextVal);
-    };
-    window.addEventListener("toggle-focus-mode", handleToggle);
-    return () => window.removeEventListener("toggle-focus-mode", handleToggle);
-  }, [ydoc, setFocusMode, endFocus]);
+    }
+  }, [focusMode, endFocus]);
 
   useEffect(() => {
     if (focusMode && focusStartWordCount.current !== null) {
@@ -71,17 +67,8 @@ export function useFocusSession({ wordCount, focusMode, setFocusMode, ydoc, curr
   }, [wordCount, focusMode]);
 
   const toggleFocusMode = useCallback(() => {
-    const nextVal = !focusMode;
-    if (nextVal) {
-      focusStartWordCount.current = wordCount;
-      focusStartedAt.current = new Date().toISOString();
-      setFocusSessionWords(0);
-    } else {
-      endFocus();
-    }
-    setFocusMode(nextVal);
-    if (ydoc) ydoc.getMap("meta").set("focus_mode", nextVal);
-  }, [focusMode, wordCount, setFocusMode, ydoc, endFocus]);
+    window.dispatchEvent(new CustomEvent("toggle-focus-mode"));
+  }, []);
 
   return { focusSessionWords, toggleFocusMode };
 }

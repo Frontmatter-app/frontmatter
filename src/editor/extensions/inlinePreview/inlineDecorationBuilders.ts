@@ -13,6 +13,7 @@ import {
 } from './inlineMarks';
 
 export function isVisible(lineFrom: number, visibleRanges: readonly { from: number; to: number }[]) {
+  if (visibleRanges.length === 0) return true;
   return visibleRanges.some(({ from, to }) => lineFrom >= from && lineFrom <= to);
 }
 
@@ -98,7 +99,10 @@ function addBlockTagDecorations(builder: Range<Decoration>[], blockTags: DocMeta
 }
 
 function addTreeDecorations(builder: Range<Decoration>[], atomicBuilder: Range<Decoration>[], view: EditorView, tree: any, doc: any, activeStartLine: number, activeEndLine: number, blocked: BlockedRangeIndex, references: any, lp: any) {
-  for (const { from, to } of view.visibleRanges) {
+  const ranges = view.visibleRanges.length > 0
+    ? view.visibleRanges
+    : (view.viewport?.to > 0 ? [view.viewport] : [{ from: 0, to: doc.length }]);
+  for (const { from, to } of ranges) {
     tree.iterate({
       from,
       to,
@@ -132,7 +136,10 @@ function addTreeDecorations(builder: Range<Decoration>[], atomicBuilder: Range<D
 function addInlineMathDecorations(builder: Range<Decoration>[], atomicBuilder: Range<Decoration>[], view: EditorView, doc: any, activeStartLine: number, activeEndLine: number, fencedLines: Set<number>, blocked: BlockedRangeIndex, lp: any) {
   if (!lp.math) return;
 
-  for (const { from, to } of view.visibleRanges) {
+  const ranges = view.visibleRanges.length > 0
+    ? view.visibleRanges
+    : (view.viewport?.to > 0 ? [view.viewport] : [{ from: 0, to: doc.length }]);
+  for (const { from, to } of ranges) {
     const startLine = doc.lineAt(from).number;
     const endLine = doc.lineAt(to).number;
     for (let lineNumber = startLine; lineNumber <= endLine; lineNumber++) {

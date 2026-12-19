@@ -71,7 +71,9 @@ fn collect_markdown_files(dir: &Path) -> Vec<PathBuf> {
     if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            let Ok(file_type) = entry.file_type() else { continue };
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
             if file_type.is_symlink() {
                 continue;
             }
@@ -220,7 +222,10 @@ mod tests {
 
     #[test]
     fn guard_strips_toml_frontmatter() {
-        assert_eq!(strip_frontmatter("+++\ntitle = \"x\"\n+++\nBody\n"), "Body\n");
+        assert_eq!(
+            strip_frontmatter("+++\ntitle = \"x\"\n+++\nBody\n"),
+            "Body\n"
+        );
     }
 
     #[test]

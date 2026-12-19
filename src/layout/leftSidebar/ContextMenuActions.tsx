@@ -1,10 +1,10 @@
-import React from 'react';
-import { Edit2, ExternalLink, FolderOpen, FolderPlus, Plus, Trash2 } from 'lucide-react';
-import { SidebarContextMenu, type ContextMenuEntry } from '../../components/SidebarContextMenu';
-import { showPromptDialog } from '../../lib/tauriDialog';
+import React, { useEffect } from 'react';
 import type { ExplorerNode } from './explorerModel';
 import type { ExplorerSource } from './explorerSource';
 import { useExplorerExpansion } from './explorerExpansion';
+import { showNativeContextMenu, type NativeContextMenuEntry } from '../../menu/nativeContextMenu';
+
+const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 
 export interface ExplorerContextTarget {
   x: number;
@@ -16,33 +16,28 @@ export interface ExplorerContextTarget {
 interface ContextMenuActionsProps {
   target: ExplorerContextTarget | null;
   onClose: () => void;
+  onStartInlineCreateFolder: (parentNode: ExplorerNode | null, source: ExplorerSource) => void;
 }
 
-const icon = (color: string) => ({ width: 14, height: 14, opacity: 0.75, color });
-
 /**
- * Builds the menu for a node from its source's capabilities.
- *
- * The previous version recomputed a bespoke boolean expression per item at the
- * call site — which is how "Delete" ended up permanently hidden for cloud
- * folders and "Rename" ended up offered on nodes that refused it.
+ * Builds and displays a genuine OS-level popup menu for an explorer node.
  */
-export function ContextMenuActions({ target, onClose }: ContextMenuActionsProps) {
+export function ContextMenuActions({ target, onClose, onStartInlineCreateFolder }: ContextMenuActionsProps) {
   const expand = useExplorerExpansion(state => state.expand);
 
-  const items = React.useMemo<ContextMenuEntry[]>(() => {
-    if (!target) return [];
-    const { node, source } = target;
+  useEffect(() => {
+    if (!target) return;
+    const { node, source, x, y } = target;
     const caps = source.capabilities;
-    const entries: ContextMenuEntry[] = [];
+    const entries: NativeContextMenuEntry[] = [];
 
     if (node.isDir) {
       if (caps.createFile) {
         entries.push({
-          id: 'new-file',
+          id: 'cm_explorer_new_file',
           label: 'New File',
-          icon: <Plus style={icon('currentColor')} />,
           onSelect: async () => {
+            const { showPromptDialog } = await import('../../lib/tauriDialog');
             const name = await showPromptDialog('New File', 'Enter file name (e.g. notes.md):');
             if (!name?.trim()) return;
             expand(node.key);
@@ -52,33 +47,31 @@ export function ContextMenuActions({ target, onClose }: ContextMenuActionsProps)
       }
       if (caps.createFolder) {
         entries.push({
-          id: 'new-folder',
+          id: 'cm_explorer_new_folder',
           label: 'New Folder',
-          icon: <FolderPlus style={icon('currentColor')} />,
-          onSelect: async () => {
-            const name = await showPromptDialog('New Folder', 'Enter folder name:');
-            if (!name?.trim()) return;
+          onSelect: () => {
             expand(node.key);
-            await source.createFolder(node, name.trim());
+            onStartInlineCreateFolder(node, source);
           },
         });
       }
     } else {
       entries.push({
-        id: 'open',
+        id: 'cm_explorer_open',
         label: 'Open',
-        icon: <ExternalLink style={icon('currentColor')} />,
-        onSelect: () => { void source.open(node); },
+        onSelect: () => {
+          void source.open(node);
+        },
       });
     }
 
     const canRename = node.isDir ? caps.renameFolder : caps.renameFile;
     if (canRename) {
       entries.push({
-        id: 'rename',
+        id: 'cm_explorer_rename',
         label: 'Rename',
-        icon: <Edit2 style={icon('currentColor')} />,
         onSelect: async () => {
+          const { showPromptDialog } = await import('../../lib/tauriDialog');
           const newName = await showPromptDialog('Rename', 'Enter new name:', node.name);
           if (!newName?.trim() || newName.trim() === node.name) return;
           await source.rename(node, newName.trim());
@@ -88,33 +81,30 @@ export function ContextMenuActions({ target, onClose }: ContextMenuActionsProps)
 
     if (caps.revealInFinder && source.revealInFinder) {
       entries.push({
-        id: 'reveal',
-        label: 'Reveal in Finder',
-        icon: <FolderOpen style={icon('currentColor')} />,
-        onSelect: () => { void source.revealInFinder!(node); },
+        id: 'cm_explorer_reveal',
+        label: isMac ? 'Reveal in Finder' : 'Reveal in File Explorer',
+        onSelect: () => {
+          void source.revealInFinder!(node);
+        },
       });
     }
 
     const canDelete = node.isDir ? caps.deleteFolder : caps.deleteFile;
     if (canDelete) {
-      entries.push({ id: 'divider-delete', divider: true });
+      entries.push({ divider: true });
       entries.push({
-        id: 'delete',
+        id: 'cm_explorer_delete',
         label: 'Delete',
-        icon: <Trash2 style={{ width: 14, height: 14, opacity: 0.8 }} />,
         danger: true,
-        onSelect: () => { void source.remove(node); },
+        onSelect: () => {
+          void source.remove(node);
+        },
       });
     }
 
-    return entries;
-  }, [target, expand]);
+    void showNativeContextMenu(entries, { x, y });
+    onClose();
+  }, [target, onClose, expand, onStartInlineCreateFolder]);
 
-  return (
-    <SidebarContextMenu
-      position={target ? { x: target.x, y: target.y } : null}
-      items={items}
-      onClose={onClose}
-    />
-  );
+  return null;
 }

@@ -73,16 +73,16 @@ export function useDrawingSession(options: {
     void (async () => {
       setStatus('opening');
 
-      if (!(await isConnected('github'))) {
-        if (!stale()) setStatus('unbound');
-        return;
-      }
-
       const repository = await resolveRepositoryContext(workspacePath);
       if (stale()) return;
 
       const binding = resolveDocumentBinding(repository, filePath);
       if (binding.status !== 'bound') {
+        if (!stale()) setStatus('unbound');
+        return;
+      }
+
+      if (!(await isConnected(binding.forge.kind))) {
         if (!stale()) setStatus('unbound');
         return;
       }

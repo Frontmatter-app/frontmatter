@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '../filesystem/tauriCommands';
-import { showPromptDialog, showConfirmDialog, showAlertDialog } from '../lib/tauriDialog';
-import { registry, useDirtyDocsStore } from '../yjs/DocumentRegistry';
+import { showAlertDialog } from '../lib/tauriDialog';
+import { registry } from '../yjs/DocumentRegistry';
 import { RepoPickerModal } from '../forge/RepoPickerModal';
+import { useSettingsStore } from '../settings/settingsStore';
+import { showToast } from '../lib/toast';
 
 interface UseMenuEventsProps {
   workspacePath: string | null;
@@ -28,22 +30,6 @@ export function useMenuEvents({
 
   useEffect(() => {
     let un: (() => void) | undefined;
-    listen('menu-new-folder', async () => {
-      const name = await showPromptDialog('New Folder', 'Enter folder name:');
-      if (name && workspacePath) {
-        try {
-          await invoke('create_directory_on_disk', { parentDir: workspacePath, name });
-          await refreshDirectoryTree();
-        } catch (e: any) {
-          console.error('Failed to create folder:', e);
-        }
-      }
-    }).then(fn => { un = fn; });
-    return () => { un?.(); };
-  }, [workspacePath, refreshDirectoryTree]);
-
-  useEffect(() => {
-    let un: (() => void) | undefined;
     listen('menu-save-as', async () => {
       if (!currentDocumentId) return;
       try {
@@ -58,18 +44,21 @@ export function useMenuEvents({
     return () => { un?.(); };
   }, [currentDocumentId, refreshDirectoryTree]);
 
+  const autoSave = useSettingsStore((s) => s.settings.autoSave);
+  const updateSettings = useSettingsStore((s) => s.updateSettings);
+
+  useEffect(() => {
+    void invoke('set_auto_save', { enabled: autoSave }).catch(() => {});
+  }, [autoSave]);
+
   useEffect(() => {
     let un: (() => void) | undefined;
-    listen('menu-toggle-auto-save', async () => {
-      try {
-        const current = await invoke<boolean>('get_auto_save');
-        await invoke('set_auto_save', { enabled: !current });
-      } catch (e) {
-        console.error('Toggle auto-save failed:', e);
-      }
+    listen('menu-toggle-auto-save', () => {
+      const next = !useSettingsStore.getState().settings.autoSave;
+      updateSettings({ autoSave: next });
     }).then(fn => { un = fn; });
     return () => { un?.(); };
-  }, []);
+  }, [updateSettings]);
 
   useEffect(() => {
     let un: (() => void) | undefined;
@@ -82,23 +71,6 @@ export function useMenuEvents({
     }).then(fn => { un = fn; });
     return () => { un?.(); };
   }, []);
-
-  useEffect(() => {
-    if (!currentDocumentId) return;
-    const checkAndSave = async () => {
-      try {
-        const enabled = await invoke<boolean>('get_auto_save');
-        if (enabled) {
-          const dirtyDocs = useDirtyDocsStore.getState().dirtyDocs;
-          for (const docId of dirtyDocs) {
-            await registry.saveDocument(docId).catch(() => {});
-          }
-        }
-      } catch { /* ignore */ }
-    };
-    const interval = setInterval(checkAndSave, 30000);
-    return () => clearInterval(interval);
-  }, [currentDocumentId]);
 
   useEffect(() => {
     let un: (() => void) | undefined;
@@ -133,8 +105,17 @@ export function useMenuEvents({
     listen('menu-export-file-markdown', async () => {
       if (!currentDocumentId) return;
       const doc = await registry.acquire(currentDocumentId);
-      await navigator.clipboard.writeText(doc.getText('markdown').toString());
+      const markdown = doc.getText('markdown').toString();
       registry.release(currentDocumentId);
+      try {
+        const res = await invoke<{ path: string; success: boolean; error?: string }>('export_file_markdown', { markdown });
+        if (res.success && res.path) {
+          showToast(`Markdown saved to ${res.path}`);
+        }
+      } catch (e) {
+        console.error('Markdown export failed:', e);
+        showToast('Could not export Markdown.');
+      }
     }).then(fn => { un = fn; });
     return () => { un?.(); };
   }, [currentDocumentId]);
@@ -145,11 +126,17 @@ export function useMenuEvents({
       if (!currentDocumentId) return;
       const doc = await registry.acquire(currentDocumentId);
       const md = doc.getText('markdown').toString();
+      const filePath = doc.getMap('meta').get('file_path') as string | undefined;
       registry.release(currentDocumentId);
       try {
-        const res = await invoke<{ path: string; success: boolean; error?: string }>('export_file_pdf', { markdown: md });
+        const { prepareMarkdownForExport } = await import('../images/imageExport');
+        const { dirOf } = await import('../images/imageContext');
+        const { renderExportHtml } = await import('../images/renderExportHtml');
+        const exportMd = await prepareMarkdownForExport(md, dirOf(filePath));
+        const html = await renderExportHtml(exportMd);
+        const res = await invoke<{ path: string; success: boolean; error?: string }>('export_file_pdf', { markdown: html });
         if (res.success) {
-          await showAlertDialog('Export PDF', 'A preview window has opened. Use File > Print (⌘P) then select "Save as PDF".');
+          await showAlertDialog('Export PDF', 'A preview window has opened. Use the print dialog to save as PDF. Close the window when you are done.');
         } else if (res.error) {
           await showAlertDialog('Export Failed', res.error);
         }
@@ -164,9 +151,15 @@ export function useMenuEvents({
       if (!currentDocumentId) return;
       const doc = await registry.acquire(currentDocumentId);
       const md = doc.getText('markdown').toString();
+      const filePath = doc.getMap('meta').get('file_path') as string | undefined;
       registry.release(currentDocumentId);
       try {
-        const res = await invoke<{ path: string; success: boolean; error?: string }>('export_file_html', { markdown: md });
+        const { prepareMarkdownForExport } = await import('../images/imageExport');
+        const { dirOf } = await import('../images/imageContext');
+        const { renderExportHtml } = await import('../images/renderExportHtml');
+        const exportMd = await prepareMarkdownForExport(md, dirOf(filePath));
+        const html = await renderExportHtml(exportMd);
+        const res = await invoke<{ path: string; success: boolean; error?: string }>('export_file_html', { markdown: html });
         if (res.success) {
           await showAlertDialog('Export Complete', `HTML saved to:\n${res.path}`);
         }

@@ -8,6 +8,8 @@
  * everything, and the ref update is where a concurrent writer is detected.
  */
 import type { ForgePort, TokenProvider } from './ports';
+import { forgeFetch } from './forgeHttp';
+import { isConnected } from './tokenStore';
 import {
   ForgeAuthError,
   ForgeConflictError,
@@ -95,15 +97,13 @@ export class GitHubForge implements ForgePort {
     path: string,
     init: RequestInit & { rawPath?: boolean; missing?: 'null' | 'throw' } = {},
   ): Promise<T> {
-    const token = await this.tokens.getToken();
-    if (!token) throw new ForgeAuthError('Connect a GitHub account first.');
+    if (!(await isConnected('github'))) throw new ForgeAuthError('Connect a GitHub account first.');
 
-    const response = await fetch(init.rawPath ? path : `${API}${path}`, {
+    const response = await forgeFetch('github', init.rawPath ? path : `${API}${path}`, {
       ...init,
       headers: {
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
-        Authorization: `Bearer ${token}`,
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
         ...init.headers,
       },

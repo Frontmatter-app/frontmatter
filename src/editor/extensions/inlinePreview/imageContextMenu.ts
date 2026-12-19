@@ -1,8 +1,9 @@
 import * as Y from 'yjs';
 import { useExcalidrawStore } from '../../../excalidraw/excalidrawStore';
+import { openImageLightbox } from './imageLightbox';
 import { resolveImageUrl } from '../../../images/imageService';
+import { showNativeContextMenu } from '../../../menu/nativeContextMenu';
 
-let activeMenu: HTMLDivElement | null = null;
 let _currentDocumentId: string | null = null;
 let _annManager: any = null;
 let _authorId: string = '';
@@ -81,128 +82,66 @@ function renderNoteInput(menu: HTMLDivElement, imageUrl: string, imageAlt: strin
 }
 
 export function showImageContextMenu(clientX: number, clientY: number, imageUrl: string, imageAlt: string, from?: number, to?: number) {
-  if (activeMenu) {
-    activeMenu.remove();
-    activeMenu = null;
-  }
-
-  const menu = document.createElement('div');
-  activeMenu = menu;
-  
-  menu.style.position = 'fixed';
-  menu.style.zIndex = '99999';
-  menu.style.borderRadius = '14px';
-  menu.style.overflow = 'hidden';
-  menu.style.background = 'color-mix(in srgb, var(--editor-bg-color) 88%, transparent)';
-  menu.style.backdropFilter = 'blur(24px) saturate(1.6)';
-  menu.style.setProperty('-webkit-backdrop-filter', 'blur(24px) saturate(1.6)');
-  menu.style.border = '1px solid var(--editor-border)';
-  menu.style.boxShadow = '0 12px 40px rgba(0,0,0,0.14), 0 2px 8px rgba(0,0,0,0.08)';
-  menu.style.padding = '4px 0';
-  menu.style.userSelect = 'none';
-
-  const menuWidth = 200;
-  const menuHeight = 130;
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  let x = clientX + 6;
-  let y = clientY + 6;
-  if (x + menuWidth > vw - 12) x = clientX - menuWidth - 6;
-  if (y + menuHeight > vh - 12) y = clientY - menuHeight - 6;
-  menu.style.left = `${Math.max(8, x)}px`;
-  menu.style.top = `${Math.max(8, y)}px`;
-
-  const createItem = (text: string, iconSvg: string, onClick: () => void) => {
-    const btn = document.createElement('button');
-    btn.style.cssText = `
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      width: 100%;
-      padding: 9px 14px;
-      font-size: 13.5px;
-      font-weight: 500;
-      color: var(--editor-text-color);
-      cursor: pointer;
-      background: transparent;
-      border: none;
-      text-align: left;
-      transition: background 0.08s;
-    `;
-
-    btn.innerHTML = `${iconSvg}<span>${text}</span>`;
-
-    btn.addEventListener('mouseenter', () => {
-      btn.style.background = 'var(--editor-accent-bg)';
-    });
-    btn.addEventListener('mouseleave', () => {
-      btn.style.background = 'transparent';
-    });
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (onClick !== showNoteSubmenu) closeMenu();
-      onClick();
-    });
-    return btn;
-  };
-
-  const closeMenu = () => {
-    if (activeMenu === menu) {
-      menu.remove();
-      activeMenu = null;
-    }
-    document.removeEventListener('mousedown', handleOutsideClick);
-    document.removeEventListener('keydown', handleKeyDown);
-  };
-
-  const showNoteSubmenu = () => {
-    document.removeEventListener('mousedown', handleOutsideClick);
-    document.removeEventListener('keydown', handleKeyDown);
-    renderNoteInput(menu, imageUrl, imageAlt, from ?? 0, to ?? 0, closeMenu);
-  };
-
-  const handleOutsideClick = (e: MouseEvent) => {
-    if (!menu.contains(e.target as Node)) {
-      closeMenu();
-    }
-  };
-
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      closeMenu();
-    }
-  };
-
-  const downloadIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.75; flex-shrink: 0;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>`;
-  const annotateIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.75; flex-shrink: 0;"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
-  const noteIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.75; flex-shrink: 0;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
-
-  menu.appendChild(createItem('Download Image', downloadIcon, () => {
-    void downloadImage(imageUrl, imageAlt);
-  }));
-
-  menu.appendChild(createItem('Annotate Image', annotateIcon, () => {
-    if (_currentDocumentId) {
-      useExcalidrawStore.getState().open({
-        mode: 'annotate-image',
-        imageUrl,
-        imageAlt,
-        documentId: _currentDocumentId,
-        // So the save rewrites this instance, not the first URL match.
-        sourceFrom: from,
-        sourceTo: to,
-      });
-    }
-  }));
-
-  menu.appendChild(createItem('Add Note', noteIcon, showNoteSubmenu));
-
-  document.body.appendChild(menu);
-
-  setTimeout(() => {
-    document.addEventListener('mousedown', handleOutsideClick);
-    document.addEventListener('keydown', handleKeyDown);
-  }, 50);
+  void showNativeContextMenu([
+    {
+      id: 'image_view_full',
+      label: 'View Full Size',
+      onSelect: () => openImageLightbox(imageUrl, imageAlt),
+    },
+    {
+      id: 'image_copy',
+      label: 'Copy Image',
+      onSelect: () => void copyImageToClipboard(imageUrl),
+    },
+    {
+      id: 'image_download',
+      label: 'Download Image',
+      onSelect: () => void downloadImage(imageUrl, imageAlt),
+    },
+    { divider: true },
+    {
+      id: 'image_annotate',
+      label: 'Annotate Image',
+      onSelect: () => {
+        if (_currentDocumentId) {
+          useExcalidrawStore.getState().open({
+            mode: 'annotate-image',
+            imageUrl,
+            imageAlt,
+            documentId: _currentDocumentId,
+            sourceFrom: from,
+            sourceTo: to,
+          });
+        }
+      },
+    },
+    {
+      id: 'image_add_note',
+      label: 'Add Note...',
+      onSelect: async () => {
+        const { showPromptDialog } = await import('../../../lib/tauriDialog');
+        const noteText = await showPromptDialog('Add Note', 'Write your note:');
+        if (!noteText?.trim() || !_annManager || !_ydoc) return;
+        try {
+          const ytext = _ydoc.getText('markdown');
+          const startPos = Y.createRelativePositionFromTypeIndex(ytext, from ?? 0, -1);
+          const endPos = Y.createRelativePositionFromTypeIndex(ytext, to ?? 0, -1);
+          _annManager.addAnnotation(
+            Math.random().toString(36).substring(2, 9),
+            _currentDocumentId,
+            _authorId,
+            startPos,
+            endPos,
+            noteText.trim(),
+            'image',
+            imageUrl,
+          );
+        } catch (e) {
+          console.error('Failed to add note to image:', e);
+        }
+      },
+    },
+  ], { x: clientX, y: clientY });
 }
 
 async function downloadImage(imageUrl: string, imageAlt: string) {
@@ -238,3 +177,35 @@ async function downloadImage(imageUrl: string, imageAlt: string) {
     console.error('[inlinePreview] downloadImage error:', error);
   }
 }
+
+async function copyImageToClipboard(imageUrl: string) {
+  try {
+    const resolvedUrl = resolveImageUrl(imageUrl);
+    const response = await fetch(resolvedUrl);
+    const blob = await response.blob();
+    let pngBlob = blob;
+
+    if (blob.type !== 'image/png' && typeof createImageBitmap === 'function') {
+      const bitmap = await createImageBitmap(blob);
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(bitmap, 0, 0);
+        const converted = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
+        if (converted) pngBlob = converted;
+      }
+      bitmap.close?.();
+    }
+
+    if (navigator.clipboard?.write) {
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': pngBlob }),
+      ]);
+    }
+  } catch (error) {
+    console.error('[inlinePreview] copyImage error:', error);
+  }
+}
+

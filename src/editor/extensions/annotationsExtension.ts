@@ -11,7 +11,7 @@ export const annotationState = StateField.define<Annotation[]>({
     return [];
   },
   update(value, tr) {
-    for (let effect of tr.effects) {
+    for (const effect of tr.effects) {
       if (effect.is(setAnnotationsEffect)) {
         return effect.value;
       }

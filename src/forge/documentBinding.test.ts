@@ -82,6 +82,15 @@ describe('documents that cannot be committed', () => {
     ).toEqual({ status: 'unbound', reason: 'unsupported-remote' });
   });
 
+  it('reports a GitLab remote as unsupported', () => {
+    expect(
+      resolveDocumentBinding(
+        { ...repository, remoteUrl: 'https://gitlab.com/ada/writing.git' },
+        '/Users/ada/writing/x.md',
+      ),
+    ).toEqual({ status: 'unbound', reason: 'unsupported-remote' });
+  });
+
   it('refuses a detached HEAD', () => {
     // `rev-parse --abbrev-ref HEAD` returns the literal string, and committing
     // to a branch called "HEAD" would either fail or create one.

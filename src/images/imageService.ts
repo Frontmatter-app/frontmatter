@@ -41,12 +41,18 @@ const PASSTHROUGH_TYPES = new Set(['image/gif', 'image/svg+xml']);
 export { resolveImageUrl, setImageBaseDir } from './assetResolver';
 
 function assetsDir(docDir: string): string {
-  return `${docDir}/${IMGS_DIR}`;
+  const normalized = docDir.replace(/\\/g, '/');
+  const base = normalized === '.' ? '' : normalized.replace(/\/$/, '');
+  return base ? `${base}/${IMGS_DIR}` : IMGS_DIR;
 }
 
 async function writeFileLocal(path: string, data: Uint8Array): Promise<void> {
   const { writeFile, mkdir } = await import('@tauri-apps/plugin-fs');
-  await mkdir(path.substring(0, path.lastIndexOf('/')), { recursive: true });
+  const normalized = path.replace(/\\/g, '/');
+  const lastSlash = normalized.lastIndexOf('/');
+  if (lastSlash > 0) {
+    await mkdir(normalized.substring(0, lastSlash), { recursive: true });
+  }
   await writeFile(path, data);
 }
 

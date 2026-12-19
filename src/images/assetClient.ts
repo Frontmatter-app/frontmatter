@@ -25,7 +25,7 @@ export async function digestBytes(bytes: Uint8Array): Promise<string> {
 }
 
 /**
- * Uploads an asset. Without collaboration servers, images are stored locally and in git.
+ * Uploads an asset. Images are stored locally in the workspace and in git.
  */
 export async function uploadAsset(
   _bytes: Uint8Array,
@@ -36,7 +36,7 @@ export async function uploadAsset(
 }
 
 /**
- * Fetches an asset. Without collaboration servers, assets are read locally from the filesystem.
+ * Fetches an asset. Assets are read locally from the filesystem.
  */
 export async function fetchAsset(
   _documentId: string,

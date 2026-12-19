@@ -2,6 +2,7 @@ import { EditorView } from '@codemirror/view';
 import { normalizeMarkdownUrl } from './markdown';
 import { resolveImageUrl } from '../../../images/imageService';
 import { showImageContextMenu, setCurrentExcalidrawDocumentId, setImageAnnotationManager, setImageAuthorId, setImageYdoc } from './imageContextMenu';
+import { openImageLightbox } from './imageLightbox';
 
 export { setCurrentExcalidrawDocumentId, setImageAnnotationManager, setImageAuthorId, setImageYdoc };
 
@@ -114,7 +115,7 @@ export const inlinePreviewInteractions = EditorView.domEventHandlers({
 
     event.preventDefault();
     event.stopPropagation();
-    void openPreviewUrl(image.dataset.imageUrl);
+    openImageLightbox(image.dataset.imageUrl, image.dataset.imageAlt);
     return true;
   },
 

@@ -51,8 +51,9 @@ export function assetPathFor(documentPath: string, ref: string): string | null {
   // safely, and committing it somewhere plausible would be worse than not.
   if (cleaned.startsWith('/') || cleaned.includes('../')) return null;
 
-  const directory = documentPath.includes('/')
-    ? documentPath.slice(0, documentPath.lastIndexOf('/') + 1)
+  const normalized = documentPath.replace(/\\/g, '/');
+  const directory = normalized.includes('/')
+    ? normalized.slice(0, normalized.lastIndexOf('/') + 1)
     : '';
   return `${directory}${cleaned}`;
 }
@@ -125,14 +126,19 @@ export async function drawingsForCommit(options: {
   const { forge, repo, branch, documentPath, documentDir } = options;
   if (!documentDir) return [];
 
-  const directory = documentPath.includes('/')
-    ? documentPath.slice(0, documentPath.lastIndexOf('/') + 1)
+  const normalizedDoc = documentPath.replace(/\\/g, '/');
+  const directory = normalizedDoc.includes('/')
+    ? normalizedDoc.slice(0, normalizedDoc.lastIndexOf('/') + 1)
     : '';
+
+  const normalizedDir = documentDir.replace(/\\/g, '/');
+  const base = normalizedDir === '.' ? '' : normalizedDir.replace(/\/$/, '');
+  const drawingsDirPath = base ? `${base}/${DRAWINGS_DIR}` : DRAWINGS_DIR;
 
   let names: string[];
   try {
     const { readDir } = await import('@tauri-apps/plugin-fs');
-    const entries = await readDir(`${documentDir.replace(/\/$/, '')}/${DRAWINGS_DIR}`);
+    const entries = await readDir(drawingsDirPath);
     names = entries.filter((entry) => entry.isFile && entry.name.endsWith('.excalidraw'))
       .map((entry) => entry.name);
   } catch {

@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react';
 import { DsModal } from '../design/components';
 import { RecentActivityDashboard } from '../settings/metrics/RecentActivityDashboard';
-import { useDocHealth } from '../settings/metrics/useDocHealth';
 
 export interface ActivityMonitorModalProps {
   isOpen: boolean;
@@ -12,10 +11,7 @@ export interface ActivityMonitorModalProps {
 export function ActivityMonitorModal({
   isOpen,
   onClose,
-  onOpenDocument,
 }: ActivityMonitorModalProps) {
-  const health = useDocHealth(isOpen);
-
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -30,18 +26,11 @@ export function ActivityMonitorModal({
       open={isOpen}
       onClose={onClose}
       title="Activity Monitor"
-      subtitle="Writing cadence, productivity metrics, and documentation health."
+      subtitle="Writing cadence and productivity metrics."
       wide
     >
       <div className="py-2">
-        <RecentActivityDashboard
-          showDocHealth
-          docHealth={health}
-          onOpenDocument={(id) => {
-            onClose();
-            onOpenDocument?.(id);
-          }}
-        />
+        <RecentActivityDashboard />
       </div>
     </DsModal>
   );

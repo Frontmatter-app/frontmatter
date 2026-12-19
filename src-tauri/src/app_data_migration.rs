@@ -69,7 +69,10 @@ pub fn migrate_legacy_app_data() -> bool {
     let Some(root) = app_data_root() else {
         return false;
     };
-    migrate_between(&root.join(LEGACY_IDENTIFIER), &root.join(CURRENT_IDENTIFIER))
+    migrate_between(
+        &root.join(LEGACY_IDENTIFIER),
+        &root.join(CURRENT_IDENTIFIER),
+    )
 }
 
 /// The decision and the copy, with the paths handed in so it can be tested.
@@ -151,7 +154,10 @@ mod tests {
         fs::write(legacy.join("file"), b"x").unwrap();
 
         migrate_between(&legacy, &root.join("new"));
-        assert!(legacy.join("file").exists(), "the old install must still run");
+        assert!(
+            legacy.join("file").exists(),
+            "the old install must still run"
+        );
     }
 
     #[test]

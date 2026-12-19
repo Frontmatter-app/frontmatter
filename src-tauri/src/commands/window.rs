@@ -1,16 +1,24 @@
 use tauri::{Manager, Window};
 
 #[tauri::command]
-pub fn minimize_window(window: Window) { let _ = window.minimize(); }
+pub fn minimize_window(window: Window) {
+    let _ = window.minimize();
+}
 
 #[tauri::command]
-pub fn maximize_window(window: Window) { let _ = window.maximize(); }
+pub fn maximize_window(window: Window) {
+    let _ = window.maximize();
+}
 
 #[tauri::command]
-pub fn restore_window(window: Window) { let _ = window.unmaximize(); }
+pub fn restore_window(window: Window) {
+    let _ = window.unmaximize();
+}
 
 #[tauri::command]
-pub fn close_window(window: Window) { let _ = window.close(); }
+pub fn close_window(window: Window) {
+    let _ = window.close();
+}
 
 #[tauri::command]
 pub fn get_window_state(window: Window) -> Result<bool, String> {
@@ -38,9 +46,27 @@ pub fn get_current_window_size(app: &tauri::AppHandle) -> (f64, f64) {
 
 #[tauri::command]
 pub fn open_browser_url(url: String) -> Result<(), String> {
-    #[cfg(target_os = "macos")] { std::process::Command::new("open").arg(&url).spawn().map_err(|e| e.to_string())?; }
-    #[cfg(target_os = "windows")] { std::process::Command::new("cmd").args(&["/C", "start", &url]).spawn().map_err(|e| e.to_string())?; }
-    #[cfg(target_os = "linux")] { std::process::Command::new("xdg-open").arg(&url).spawn().map_err(|e| e.to_string())?; }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(&["/C", "start", &url])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
@@ -51,5 +77,3 @@ pub async fn open_folder_in_new_window_from_path(
 ) -> Result<(), String> {
     crate::window_ops::open_folder_in_new_window(&app, std::path::PathBuf::from(&path)).await
 }
-
-

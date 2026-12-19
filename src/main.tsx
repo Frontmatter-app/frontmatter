@@ -3,6 +3,7 @@
 // evaluated — so anything imported before this one reads the old keys and
 // misses them. See lib/runStorageMigration.ts.
 import './lib/runStorageMigration';
+import './lib/tauriFallback';
 
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';

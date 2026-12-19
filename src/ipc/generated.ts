@@ -2,7 +2,7 @@
 // Produced by scripts/generate-ipc.mjs from the #[tauri::command] definitions
 // in src-tauri/src. Run `npm run ipc:gen` after changing a command.
 //
-// 128 commands registered in main.rs.
+// 110 commands registered in main.rs.
 //
 // `unknown` means the Rust type is not a serialisable struct this generator
 // could resolve; narrow it with a cast at the call site.
@@ -26,6 +26,16 @@ export interface CloneResult {
   error?: string | null;
 }
 
+export interface ContextMenuItemDef {
+  id: string;
+  label: string;
+  enabled?: boolean | null;
+  checked?: boolean | null;
+  is_separator?: boolean | null;
+  accelerator?: string | null;
+  subitems?: unknown[] | null;
+}
+
 export interface DailyMetricsRow {
   uid: string;
   date: string;
@@ -41,38 +51,12 @@ export interface DailyMetricsRow {
   issues_resolved: number;
 }
 
-export interface DetectedRuntime {
-  language: string;
-  executable_path: string;
-}
-
 export interface DeviceCodeGrant {
   userCode: string;
   verificationUri: string;
   deviceCode: string;
   expiresIn: number;
   interval: number;
-}
-
-export interface DocHealthRow {
-  date: string;
-  documents: number;
-  words: number;
-  stale_docs: number;
-  broken_links: number;
-  missing_alt_text: number;
-  empty_sections: number;
-  unclosed_fences: number;
-  undefined_acronyms: number;
-  hard_sentences: number;
-  passives: number;
-  inclusive_issues: number;
-  median_grade: number;
-  docs_over_grade_target: number;
-  review_open: number;
-  review_resolved: number;
-  oldest_open_review_days: number;
-  defects: number;
 }
 
 export interface DocumentMeta {
@@ -97,27 +81,6 @@ export interface DraftNodeRecord {
   notes: string;
 }
 
-export interface ExecutionRequest {
-  object_uuid: string;
-  language: string;
-  code: string;
-  runtime_path: string;
-  session_id?: string | null;
-  continue_of?: string | null;
-  working_dir?: string | null;
-  timeout_secs?: number | null;
-}
-
-export interface ExecutionResult {
-  success: boolean;
-  stdout: string;
-  stderr: string;
-  exit_code: number;
-  duration_ms: number;
-  truncated: boolean;
-  outputs: unknown[];
-}
-
 export interface ExportResult {
   path?: string | null;
   success: boolean;
@@ -137,6 +100,12 @@ export interface FocusSessionMeta {
   words_written: number;
   started_at: string;
   ended_at?: string | null;
+}
+
+export interface ForgeHttpResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
 }
 
 export interface GitBranch {
@@ -175,20 +144,6 @@ export interface GrammarLint {
   suggestions: string[];
 }
 
-export interface KernelInfo {
-  name: string;
-  display_name: string;
-  language: string;
-}
-
-export interface LanguageInfo {
-  id: string;
-  aliases: string[];
-  extension: string;
-  kind: string;
-  executables: string[];
-}
-
 export interface ObjectSearchResult {
   uuid: string;
   name: string;
@@ -197,16 +152,6 @@ export interface ObjectSearchResult {
   start_line: number;
   ref_id: string;
   language?: string | null;
-}
-
-export interface OutputQueryResult {
-  uuid: string;
-  parent_object_uuid: string;
-  output_type: string;
-  content_hash: string;
-  file_path?: string | null;
-  content?: string | null;
-  updated_at: string;
 }
 
 export interface PendingImport {
@@ -225,22 +170,6 @@ export interface ReferenceResult {
 
 export interface RenameResult {
   updated_count: number;
-}
-
-export interface ReviewBacklogRow {
-  open: number;
-  resolved: number;
-  oldest_open_days: number;
-}
-
-export interface RuntimeListItem {
-  id: string;
-  language: string;
-  runtime_type: string;
-  executable_path: string;
-  managed_path?: string | null;
-  version?: string | null;
-  is_default: boolean;
 }
 
 export interface SaveAsResult {
@@ -286,7 +215,6 @@ export interface WorkspaceReference {
 
 /** Arguments accepted by each command, camelCased as Tauri expects. */
 export interface IpcArgsMap {
-  'get_default_workspace': Record<string, never>;
   'get_last_workspace': Record<string, never>;
   'save_last_workspace': { path: string };
   'get_window_workspace': Record<string, never>;
@@ -298,9 +226,9 @@ export interface IpcArgsMap {
   'forge_device_poll': { tokenUrl: string; clientId: string; deviceCode: string };
   'forge_refresh_token': { tokenUrl: string; clientId: string; refreshToken: string };
   'credential_set': { account: string; secret: string };
-  'credential_get': { account: string };
   'credential_delete': { account: string };
   'credential_exists': { account: string };
+  'forge_request': { kind: string; method: string; url: string; headers?: Record<string, string> | null; body?: string | null };
   'create_document': { id: string; title: string; content: string; filePath?: string | null };
   'update_document': { id: string; title: string; content: string; stage: string; focusMode: boolean };
   'get_document': { id: string };
@@ -319,6 +247,7 @@ export interface IpcArgsMap {
   'show_unsaved_dialog': { title: string };
   'show_confirm_dialog': { title: string; description: string };
   'show_alert_dialog': { title: string; description: string };
+  'show_context_menu': { items: ContextMenuItemDef[]; x?: number | null; y?: number | null };
   'save_snapshot': { documentId: string; snapshot: number[]; label?: string | null; wordCount?: number | null; author?: string | null };
   'get_snapshots': { documentId: string };
   'get_snapshot_data': { id: string };
@@ -331,13 +260,8 @@ export interface IpcArgsMap {
   'get_annotations': { documentId: string };
   'get_metrics_date_range': { args: unknown };
   'save_daily_metrics': { args: unknown };
-  'save_doc_health_daily': { args: unknown };
-  'get_doc_health_range': { args: unknown };
-  'get_review_backlog': Record<string, never>;
   'save_focus_session': { documentId: string; wordsWritten: number; startedAt: string };
   'open_file_in_new_window_command': { workspacePath: string; filePath: string };
-  'open_account_window': { accountUid: string; accountToken?: string | null; savedAccountsJson?: string | null };
-  'start_google_auth': { state: string };
   'open_browser_url': { url: string };
   'open_folder_in_new_window_from_path': { path: string };
   'minimize_window': Record<string, never>;
@@ -345,6 +269,7 @@ export interface IpcArgsMap {
   'restore_window': Record<string, never>;
   'close_window': Record<string, never>;
   'get_window_state': Record<string, never>;
+  'git_user_name': { path?: string | null };
   'index_workspace': Record<string, never>;
   'index_file': { filePath: string };
   'index_document_content': { documentId: string; markdown: string };
@@ -356,24 +281,10 @@ export interface IpcArgsMap {
   'get_references_for_document': { documentPath: string };
   'set_transclusion_hash': { objectUuid: string; hash: string };
   'get_transclusion_hash': { objectUuid: string };
-  'execute_block': { request: ExecutionRequest };
-  'list_languages': Record<string, never>;
-  'detect_runtimes': Record<string, never>;
-  'list_kernels': Record<string, never>;
-  'list_kernel_sessions': Record<string, never>;
-  'shutdown_kernel': { session: string };
-  'is_workspace_trusted': Record<string, never>;
-  'trust_workspace': Record<string, never>;
-  'revoke_workspace_trust': Record<string, never>;
-  'list_trusted_workspaces': Record<string, never>;
-  'get_outputs': { objectUuid: string };
-  'list_runtimes': Record<string, never>;
-  'add_runtime': { language: string; executablePath: string; runtimeType: string };
-  'remove_runtime': { runtimeId: string };
-  'set_default_runtime': { language: string; executablePath: string };
   'convert_md_to_html': { markdown: string };
   'export_file_html': { markdown: string };
   'export_file_pdf': { markdown: string };
+  'export_file_markdown': { markdown: string };
   'git_is_available': Record<string, never>;
   'git_is_repo': { path: string };
   'git_init': { path: string };
@@ -418,7 +329,6 @@ export interface IpcArgsMap {
 
 /** Value each command resolves to. */
 export interface IpcResultMap {
-  'get_default_workspace': string;
   'get_last_workspace': string | null;
   'save_last_workspace': null;
   'get_window_workspace': string | null;
@@ -430,9 +340,9 @@ export interface IpcResultMap {
   'forge_device_poll': TokenSet | null;
   'forge_refresh_token': TokenSet;
   'credential_set': null;
-  'credential_get': string | null;
   'credential_delete': null;
   'credential_exists': boolean;
+  'forge_request': ForgeHttpResponse;
   'create_document': DocumentMeta;
   'update_document': SuccessResponse;
   'get_document': DocumentMeta;
@@ -451,6 +361,7 @@ export interface IpcResultMap {
   'show_unsaved_dialog': string;
   'show_confirm_dialog': boolean;
   'show_alert_dialog': null;
+  'show_context_menu': null;
   'save_snapshot': SnapshotMeta;
   'get_snapshots': SnapshotMeta[];
   'get_snapshot_data': number[];
@@ -463,13 +374,8 @@ export interface IpcResultMap {
   'get_annotations': AnnotationRecord[];
   'get_metrics_date_range': DailyMetricsRow[];
   'save_daily_metrics': null;
-  'save_doc_health_daily': null;
-  'get_doc_health_range': DocHealthRow[];
-  'get_review_backlog': ReviewBacklogRow;
   'save_focus_session': FocusSessionMeta;
   'open_file_in_new_window_command': null;
-  'open_account_window': null;
-  'start_google_auth': number;
   'open_browser_url': null;
   'open_folder_in_new_window_from_path': null;
   'minimize_window': void;
@@ -477,6 +383,7 @@ export interface IpcResultMap {
   'restore_window': void;
   'close_window': void;
   'get_window_state': boolean;
+  'git_user_name': string | null;
   'index_workspace': null;
   'index_file': null;
   'index_document_content': null;
@@ -488,24 +395,10 @@ export interface IpcResultMap {
   'get_references_for_document': WorkspaceReference[];
   'set_transclusion_hash': null;
   'get_transclusion_hash': string | null;
-  'execute_block': ExecutionResult;
-  'list_languages': LanguageInfo[];
-  'detect_runtimes': DetectedRuntime[];
-  'list_kernels': KernelInfo[];
-  'list_kernel_sessions': string[];
-  'shutdown_kernel': null;
-  'is_workspace_trusted': boolean;
-  'trust_workspace': null;
-  'revoke_workspace_trust': null;
-  'list_trusted_workspaces': string[];
-  'get_outputs': OutputQueryResult[];
-  'list_runtimes': RuntimeListItem[];
-  'add_runtime': RuntimeListItem;
-  'remove_runtime': null;
-  'set_default_runtime': null;
   'convert_md_to_html': string;
   'export_file_html': ExportResult;
   'export_file_pdf': ExportResult;
+  'export_file_markdown': ExportResult;
   'git_is_available': boolean;
   'git_is_repo': boolean;
   'git_init': null;
@@ -554,7 +447,6 @@ export type IpcResult<C extends IpcCommand> = IpcResultMap[C];
 
 /** Every registered command name, for runtime contract checks. */
 export const IPC_COMMANDS = [
-  'get_default_workspace',
   'get_last_workspace',
   'save_last_workspace',
   'get_window_workspace',
@@ -566,9 +458,9 @@ export const IPC_COMMANDS = [
   'forge_device_poll',
   'forge_refresh_token',
   'credential_set',
-  'credential_get',
   'credential_delete',
   'credential_exists',
+  'forge_request',
   'create_document',
   'update_document',
   'get_document',
@@ -587,6 +479,7 @@ export const IPC_COMMANDS = [
   'show_unsaved_dialog',
   'show_confirm_dialog',
   'show_alert_dialog',
+  'show_context_menu',
   'save_snapshot',
   'get_snapshots',
   'get_snapshot_data',
@@ -599,13 +492,8 @@ export const IPC_COMMANDS = [
   'get_annotations',
   'get_metrics_date_range',
   'save_daily_metrics',
-  'save_doc_health_daily',
-  'get_doc_health_range',
-  'get_review_backlog',
   'save_focus_session',
   'open_file_in_new_window_command',
-  'open_account_window',
-  'start_google_auth',
   'open_browser_url',
   'open_folder_in_new_window_from_path',
   'minimize_window',
@@ -613,6 +501,7 @@ export const IPC_COMMANDS = [
   'restore_window',
   'close_window',
   'get_window_state',
+  'git_user_name',
   'index_workspace',
   'index_file',
   'index_document_content',
@@ -624,24 +513,10 @@ export const IPC_COMMANDS = [
   'get_references_for_document',
   'set_transclusion_hash',
   'get_transclusion_hash',
-  'execute_block',
-  'list_languages',
-  'detect_runtimes',
-  'list_kernels',
-  'list_kernel_sessions',
-  'shutdown_kernel',
-  'is_workspace_trusted',
-  'trust_workspace',
-  'revoke_workspace_trust',
-  'list_trusted_workspaces',
-  'get_outputs',
-  'list_runtimes',
-  'add_runtime',
-  'remove_runtime',
-  'set_default_runtime',
   'convert_md_to_html',
   'export_file_html',
   'export_file_pdf',
+  'export_file_markdown',
   'git_is_available',
   'git_is_repo',
   'git_init',

@@ -176,18 +176,29 @@ use sqlx::{Row, SqlitePool};
 pub async fn migrate_database(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     sqlx::query(WORKSPACE_SCHEMA).execute(pool).await?;
 
-    let rows = sqlx::query("PRAGMA table_info(documents)").fetch_all(pool).await?;
+    let rows = sqlx::query("PRAGMA table_info(documents)")
+        .fetch_all(pool)
+        .await?;
     let mut flags = [false; 2];
     for row in &rows {
         if let Ok(name) = row.try_get::<String, _>("name") {
             match name.as_str() {
-                "content" => flags[0] = true, "focus_mode" => flags[1] = true, _ => {}
+                "content" => flags[0] = true,
+                "focus_mode" => flags[1] = true,
+                _ => {}
             }
         }
     }
-    let cols = ["content TEXT NOT NULL DEFAULT ''", "focus_mode INTEGER NOT NULL DEFAULT 0"];
+    let cols = [
+        "content TEXT NOT NULL DEFAULT ''",
+        "focus_mode INTEGER NOT NULL DEFAULT 0",
+    ];
     for (i, col) in cols.iter().enumerate() {
-        if !flags[i] { sqlx::query(&format!("ALTER TABLE documents ADD COLUMN {col}")).execute(pool).await?; }
+        if !flags[i] {
+            sqlx::query(&format!("ALTER TABLE documents ADD COLUMN {col}"))
+                .execute(pool)
+                .await?;
+        }
     }
 
     // The Firestore era, dropped. `cloud_id`, `cloud_synced`, `cloud_path` and
@@ -201,12 +212,22 @@ pub async fn migrate_database(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     // longer exists anywhere; the document's own `content`, `file_path` and
     // history are untouched. Dropped by name and only when present, so running
     // it twice is a no-op and a database that never had them is unaffected.
-    for column in ["cloud_id", "cloud_synced", "cloud_path", "offline_enabled", "last_cloud_sync"] {
+    for column in [
+        "cloud_id",
+        "cloud_synced",
+        "cloud_path",
+        "offline_enabled",
+        "last_cloud_sync",
+    ] {
         let present = sqlx::query("PRAGMA table_info(documents)")
             .fetch_all(pool)
             .await?
             .iter()
-            .any(|row| row.try_get::<String, _>("name").map(|n| n == column).unwrap_or(false));
+            .any(|row| {
+                row.try_get::<String, _>("name")
+                    .map(|n| n == column)
+                    .unwrap_or(false)
+            });
         if present {
             sqlx::query(&format!("ALTER TABLE documents DROP COLUMN {column}"))
                 .execute(pool)
@@ -220,13 +241,19 @@ pub async fn migrate_database(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     // by — the picker displayed it while the query matched on `name`, which for
     // an unnamed block is a content hash. Typing the name you could see
     // returned nothing.
-    let object_columns = sqlx::query("PRAGMA table_info(objects)").fetch_all(pool).await?;
-    let has_ref_id = object_columns
-        .iter()
-        .any(|row| row.try_get::<String, _>("name").map(|n| n == "ref_id").unwrap_or(false));
+    let object_columns = sqlx::query("PRAGMA table_info(objects)")
+        .fetch_all(pool)
+        .await?;
+    let has_ref_id = object_columns.iter().any(|row| {
+        row.try_get::<String, _>("name")
+            .map(|n| n == "ref_id")
+            .unwrap_or(false)
+    });
 
     if !has_ref_id {
-        sqlx::query("ALTER TABLE objects ADD COLUMN ref_id TEXT").execute(pool).await?;
+        sqlx::query("ALTER TABLE objects ADD COLUMN ref_id TEXT")
+            .execute(pool)
+            .await?;
 
         // Backfill from the blob, so an existing workspace becomes searchable
         // without waiting to be re-indexed.
@@ -235,9 +262,10 @@ pub async fn migrate_database(pool: &SqlitePool) -> Result<(), sqlx::Error> {
             .await?;
 
         for row in existing {
-            let (Ok(uuid), Ok(blob)) =
-                (row.try_get::<String, _>("uuid"), row.try_get::<String, _>("object_type"))
-            else {
+            let (Ok(uuid), Ok(blob)) = (
+                row.try_get::<String, _>("uuid"),
+                row.try_get::<String, _>("object_type"),
+            ) else {
                 continue;
             };
 
@@ -261,22 +289,33 @@ pub async fn migrate_database(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         .execute(pool)
         .await?;
 
-    let vrows = sqlx::query("PRAGMA table_info(document_versions)").fetch_all(pool).await?;
+    let vrows = sqlx::query("PRAGMA table_info(document_versions)")
+        .fetch_all(pool)
+        .await?;
     let mut vflags = [false; 3];
     for row in &vrows {
         if let Ok(name) = row.try_get::<String, _>("name") {
             match name.as_str() {
-                "label" => vflags[0] = true, "word_count" => vflags[1] = true, "author" => vflags[2] = true, _ => {}
+                "label" => vflags[0] = true,
+                "word_count" => vflags[1] = true,
+                "author" => vflags[2] = true,
+                _ => {}
             }
         }
     }
     let vcols = ["label TEXT", "word_count INTEGER", "author TEXT"];
     for (i, col) in vcols.iter().enumerate() {
-        if !vflags[i] { sqlx::query(&format!("ALTER TABLE document_versions ADD COLUMN {col}")).execute(pool).await?; }
+        if !vflags[i] {
+            sqlx::query(&format!("ALTER TABLE document_versions ADD COLUMN {col}"))
+                .execute(pool)
+                .await?;
+        }
     }
 
     // New columns on documents: word_count, excerpt, file_created_at
-    let drows = sqlx::query("PRAGMA table_info(documents)").fetch_all(pool).await?;
+    let drows = sqlx::query("PRAGMA table_info(documents)")
+        .fetch_all(pool)
+        .await?;
     let mut dflags = [false; 3];
     for row in &drows {
         if let Ok(name) = row.try_get::<String, _>("name") {
@@ -294,14 +333,22 @@ pub async fn migrate_database(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         "file_created_at TEXT",
     ];
     for (i, col) in dcols.iter().enumerate() {
-        if !dflags[i] { sqlx::query(&format!("ALTER TABLE documents ADD COLUMN {col}")).execute(pool).await?; }
+        if !dflags[i] {
+            sqlx::query(&format!("ALTER TABLE documents ADD COLUMN {col}"))
+                .execute(pool)
+                .await?;
+        }
     }
 
     // Replies on annotations. They lived only in the Yjs document before, so a
     // local file lost every reply the moment the document was reloaded.
-    let arows = sqlx::query("PRAGMA table_info(annotations)").fetch_all(pool).await?;
+    let arows = sqlx::query("PRAGMA table_info(annotations)")
+        .fetch_all(pool)
+        .await?;
     let has_replies = arows.iter().any(|row| {
-        row.try_get::<String, _>("name").map(|name| name == "replies").unwrap_or(false)
+        row.try_get::<String, _>("name")
+            .map(|name| name == "replies")
+            .unwrap_or(false)
     });
     if !has_replies {
         sqlx::query("ALTER TABLE annotations ADD COLUMN replies TEXT NOT NULL DEFAULT '[]'")
@@ -313,7 +360,9 @@ pub async fn migrate_database(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     // counts Yjs change events, which is a number about the editor rather than
     // about the writing; these two are the ones that mean something on their
     // own.
-    let mrows = sqlx::query("PRAGMA table_info(metrics_daily)").fetch_all(pool).await?;
+    let mrows = sqlx::query("PRAGMA table_info(metrics_daily)")
+        .fetch_all(pool)
+        .await?;
     let mut mflags = [false; 2];
     for row in &mrows {
         if let Ok(name) = row.try_get::<String, _>("name") {
@@ -329,7 +378,11 @@ pub async fn migrate_database(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         "issues_resolved INTEGER NOT NULL DEFAULT 0",
     ];
     for (i, col) in mcols.iter().enumerate() {
-        if !mflags[i] { sqlx::query(&format!("ALTER TABLE metrics_daily ADD COLUMN {col}")).execute(pool).await?; }
+        if !mflags[i] {
+            sqlx::query(&format!("ALTER TABLE metrics_daily ADD COLUMN {col}"))
+                .execute(pool)
+                .await?;
+        }
     }
 
     // Focus sessions table
@@ -341,8 +394,10 @@ pub async fn migrate_database(pool: &SqlitePool) -> Result<(), sqlx::Error> {
             started_at TEXT NOT NULL,
             ended_at TEXT,
             FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE CASCADE
-        )"
-    ).execute(pool).await?;
+        )",
+    )
+    .execute(pool)
+    .await?;
 
     Ok(())
 }
@@ -402,8 +457,14 @@ mod tests {
         .expect("legacy objects table");
 
         for (uuid, blob) in [
-            ("u1", r#"{"type":"CodeBlock","language":"python","ref_id":"load-csv"}"#),
-            ("u2", r#"{"type":"CodeBlock","language":"bash","ref_id":null}"#),
+            (
+                "u1",
+                r#"{"type":"CodeBlock","language":"python","ref_id":"load-csv"}"#,
+            ),
+            (
+                "u2",
+                r#"{"type":"CodeBlock","language":"bash","ref_id":null}"#,
+            ),
             ("u3", r#"{"type":"Table","ref_id":"sales"}"#),
         ] {
             sqlx::query(
@@ -425,7 +486,9 @@ mod tests {
 
         migrate_database(&pool).await.expect("migrate");
 
-        assert!(columns(&pool, "objects").await.contains(&"ref_id".to_string()));
+        assert!(columns(&pool, "objects")
+            .await
+            .contains(&"ref_id".to_string()));
     }
 
     #[tokio::test]
@@ -471,7 +534,14 @@ mod tests {
             .map(|row| row.get("ref_id"))
             .collect();
 
-        assert_eq!(refs, vec![Some("load-csv".to_string()), None, Some("sales".to_string())]);
+        assert_eq!(
+            refs,
+            vec![
+                Some("load-csv".to_string()),
+                None,
+                Some("sales".to_string())
+            ]
+        );
     }
 
     /// A `documents` table as it stood before the cloud columns were dropped.
@@ -505,7 +575,10 @@ mod tests {
 
         let names = columns(&pool, "documents").await;
         for column in CLOUD_COLUMNS {
-            assert!(!names.contains(&column.to_string()), "{column} should be gone");
+            assert!(
+                !names.contains(&column.to_string()),
+                "{column} should be gone"
+            );
         }
     }
 
@@ -518,7 +591,10 @@ mod tests {
 
         let names = columns(&pool, "documents").await;
         for column in CLOUD_COLUMNS {
-            assert!(!names.contains(&column.to_string()), "{column} should be dropped");
+            assert!(
+                !names.contains(&column.to_string()),
+                "{column} should be dropped"
+            );
         }
     }
 
@@ -559,7 +635,9 @@ mod tests {
         migrate_database(&pool).await.expect("second");
         migrate_database(&pool).await.expect("third");
 
-        assert!(columns(&pool, "documents").await.contains(&"word_count".to_string()));
+        assert!(columns(&pool, "documents")
+            .await
+            .contains(&"word_count".to_string()));
     }
 
     #[tokio::test]
@@ -574,7 +652,10 @@ mod tests {
 
         let names = columns(&pool, "documents").await;
         for column in ["word_count", "excerpt", "file_created_at"] {
-            assert!(names.contains(&column.to_string()), "{column} should be added");
+            assert!(
+                names.contains(&column.to_string()),
+                "{column} should be added"
+            );
         }
     }
 }

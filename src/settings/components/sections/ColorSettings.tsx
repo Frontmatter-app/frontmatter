@@ -31,7 +31,7 @@ export function ColorSettings({ matches }: Props) {
     <div>
       <div className="flex items-center justify-between mb-4 border-b border-black/10 dark:border-white/10 pb-3">
         <h3 className="text-base font-bold flex items-center gap-2">
-          <Sliders className="w-5 h-5 text-blue-500" />
+          <Sliders className="w-5 h-5 text-[var(--editor-link-color)]" />
           Custom Palette Override
         </h3>
         <button
@@ -42,9 +42,6 @@ export function ColorSettings({ matches }: Props) {
         </button>
       </div>
 
-      <p className="text-xs opacity-60 mb-6 bg-blue-500/5 dark:bg-blue-500/10 border border-blue-500/10 rounded-2xl p-4.5">
-        Customizing any of these values automatically switches the primary theme type to <strong>"Custom Theme colors"</strong>.
-      </p>
 
       <div className="flex flex-col">
         {COLOR_FIELDS.map(({ key, label, desc, hasPicker }) =>

@@ -46,7 +46,7 @@ pub async fn save_snapshot(
     .bind(&snapshot)
     .bind(&now)
     .bind(&label)
-    .bind(&word_count)
+    .bind(word_count)
     .bind(&author)
     .execute(pool)
     .await
@@ -253,7 +253,16 @@ pub async fn create_snapshot(
     word_count: Option<i32>,
     author: Option<String>,
 ) -> Result<SnapshotMeta, String> {
-    save_snapshot(window, state, document_id, snapshot, label, word_count, author).await
+    save_snapshot(
+        window,
+        state,
+        document_id,
+        snapshot,
+        label,
+        word_count,
+        author,
+    )
+    .await
 }
 
 #[cfg(test)]

@@ -25,7 +25,6 @@ pub fn create_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<MenuB
         true,
         &[
             &PredefinedMenuItem::about(app, None, None)?,
-            &MenuItem::with_id(app, "check_updates", "Check for Updates...", true, None::<&str>)?,
             &separator()?,
             &MenuItem::with_id(app, "settings", "Settings...", true, Some("CmdOrCtrl+,"))?,
             &separator()?,
@@ -57,10 +56,22 @@ pub fn create_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<MenuB
         "Export",
         true,
         &[
-            &MenuItem::with_id(app, "export_file_pdf", "PDF...", true, Some("CmdOrCtrl+Shift+P"))?,
+            &MenuItem::with_id(
+                app,
+                "export_file_pdf",
+                "PDF...",
+                true,
+                Some("CmdOrCtrl+Shift+P"),
+            )?,
             &MenuItem::with_id(app, "export_file_html", "HTML...", true, None::<&str>)?,
             &separator()?,
-            &MenuItem::with_id(app, "export_file_markdown", "Copy as Markdown", true, Some("CmdOrCtrl+Shift+C"))?,
+            &MenuItem::with_id(
+                app,
+                "export_file_markdown",
+                "Markdown...",
+                true,
+                Some("CmdOrCtrl+Shift+C"),
+            )?,
         ],
     )?;
 
@@ -70,16 +81,39 @@ pub fn create_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<MenuB
         true,
         &[
             &MenuItem::with_id(app, "new_file", "New File", true, Some("CmdOrCtrl+N"))?,
-            &MenuItem::with_id(app, "new_folder", "New Folder", true, Some("CmdOrCtrl+Shift+N"))?,
-            &MenuItem::with_id(app, "new_window", "New Window", true, Some("CmdOrCtrl+Alt+N"))?,
+            &MenuItem::with_id(
+                app,
+                "new_window",
+                "New Window",
+                true,
+                Some("CmdOrCtrl+Alt+N"),
+            )?,
             &separator()?,
             &MenuItem::with_id(app, "open_file", "Open File...", true, Some("CmdOrCtrl+O"))?,
-            &MenuItem::with_id(app, "open_folder", "Open Folder...", true, Some("CmdOrCtrl+Shift+O"))?,
+            &MenuItem::with_id(
+                app,
+                "open_folder",
+                "Open Folder...",
+                true,
+                Some("CmdOrCtrl+Shift+O"),
+            )?,
             &recent_submenu,
-            &MenuItem::with_id(app, "clone_repository", "Clone from Git...", true, Some("CmdOrCtrl+Shift+G"))?,
+            &MenuItem::with_id(
+                app,
+                "clone_repository",
+                "Clone from Git...",
+                true,
+                Some("CmdOrCtrl+Shift+G"),
+            )?,
             &separator()?,
             &MenuItem::with_id(app, "save_file", "Save", true, Some("CmdOrCtrl+S"))?,
-            &MenuItem::with_id(app, "save_as", "Save As...", true, Some("CmdOrCtrl+Shift+S"))?,
+            &MenuItem::with_id(
+                app,
+                "save_as",
+                "Save As...",
+                true,
+                Some("CmdOrCtrl+Shift+S"),
+            )?,
             &auto_save_item,
             &separator()?,
             &export_file_menu,
@@ -108,7 +142,13 @@ pub fn create_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<MenuB
             &PredefinedMenuItem::paste(app, None)?,
             &PredefinedMenuItem::select_all(app, None)?,
             &separator()?,
-            &MenuItem::with_id(app, "find", "Find in Document...", true, Some("CmdOrCtrl+F"))?,
+            &MenuItem::with_id(
+                app,
+                "find",
+                "Find in Document...",
+                true,
+                Some("CmdOrCtrl+F"),
+            )?,
         ],
     )?;
 
@@ -124,8 +164,20 @@ pub fn create_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<MenuB
             &MenuItem::with_id(app, "format_italic", "Italic", true, Some("CmdOrCtrl+I"))?,
             &MenuItem::with_id(app, "format_code", "Inline Code", true, Some("CmdOrCtrl+E"))?,
             &separator()?,
-            &MenuItem::with_id(app, "format_link", "Insert Link...", true, Some("CmdOrCtrl+K"))?,
-            &MenuItem::with_id(app, "open_whiteboard", "Insert Whiteboard...", true, Some("CmdOrCtrl+Shift+E"))?,
+            &MenuItem::with_id(
+                app,
+                "format_link",
+                "Insert Link...",
+                true,
+                Some("CmdOrCtrl+K"),
+            )?,
+            &MenuItem::with_id(
+                app,
+                "open_whiteboard",
+                "Insert Whiteboard...",
+                true,
+                Some("CmdOrCtrl+Shift+E"),
+            )?,
         ],
     )?;
 
@@ -137,8 +189,20 @@ pub fn create_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<MenuB
         true,
         &[
             &MenuItem::with_id(app, "reload", "Reload", true, Some("CmdOrCtrl+R"))?,
-            &MenuItem::with_id(app, "force_reload", "Force Reload", true, Some("CmdOrCtrl+Shift+R"))?,
-            &MenuItem::with_id(app, "toggle_devtools", "Toggle Developer Tools", true, Some("CmdOrCtrl+Alt+I"))?,
+            &MenuItem::with_id(
+                app,
+                "force_reload",
+                "Force Reload",
+                true,
+                Some("CmdOrCtrl+Shift+R"),
+            )?,
+            &MenuItem::with_id(
+                app,
+                "toggle_devtools",
+                "Toggle Developer Tools",
+                true,
+                Some("CmdOrCtrl+Alt+I"),
+            )?,
         ],
     )?;
 
@@ -148,12 +212,36 @@ pub fn create_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<MenuB
         true,
         &[
             &MenuItem::with_id(app, "stage_write", "Write", true, Some("CmdOrCtrl+Shift+1"))?,
-            &MenuItem::with_id(app, "stage_revise", "Revise", true, Some("CmdOrCtrl+Shift+2"))?,
+            &MenuItem::with_id(
+                app,
+                "stage_revise",
+                "Revise",
+                true,
+                Some("CmdOrCtrl+Shift+2"),
+            )?,
             &MenuItem::with_id(app, "stage_draft", "Draft", true, Some("CmdOrCtrl+Shift+3"))?,
             &separator()?,
-            &MenuItem::with_id(app, "toggle_focus_mode", "Focus Mode", true, Some("CmdOrCtrl+Shift+F"))?,
-            &MenuItem::with_id(app, "toggle_left_sidebar", "Show Explorer", true, Some("CmdOrCtrl+1"))?,
-            &MenuItem::with_id(app, "toggle_right_sidebar", "Show Inspector", true, Some("CmdOrCtrl+2"))?,
+            &MenuItem::with_id(
+                app,
+                "toggle_focus_mode",
+                "Focus Mode",
+                true,
+                Some("CmdOrCtrl+Shift+F"),
+            )?,
+            &MenuItem::with_id(
+                app,
+                "toggle_left_sidebar",
+                "Show Explorer",
+                true,
+                Some("CmdOrCtrl+1"),
+            )?,
+            &MenuItem::with_id(
+                app,
+                "toggle_right_sidebar",
+                "Show Inspector",
+                true,
+                Some("CmdOrCtrl+2"),
+            )?,
             &separator()?,
             &PredefinedMenuItem::fullscreen(app, None)?,
             #[cfg(debug_assertions)]
@@ -169,8 +257,20 @@ pub fn create_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<MenuB
         "Go",
         true,
         &[
-            &MenuItem::with_id(app, "go_prev_section", "Previous Section", true, Some("Alt+Up"))?,
-            &MenuItem::with_id(app, "go_next_section", "Next Section", true, Some("Alt+Down"))?,
+            &MenuItem::with_id(
+                app,
+                "go_prev_section",
+                "Previous Section",
+                true,
+                Some("Alt+Up"),
+            )?,
+            &MenuItem::with_id(
+                app,
+                "go_next_section",
+                "Next Section",
+                true,
+                Some("Alt+Down"),
+            )?,
         ],
     )?;
 
@@ -183,7 +283,13 @@ pub fn create_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<MenuB
             &PredefinedMenuItem::minimize(app, None)?,
             &PredefinedMenuItem::maximize(app, None)?,
             &separator()?,
-            &MenuItem::with_id(app, "activity_monitor", "Activity Monitor", true, None::<&str>)?,
+            &MenuItem::with_id(
+                app,
+                "activity_monitor",
+                "Activity Monitor",
+                true,
+                None::<&str>,
+            )?,
         ],
     )?;
 
@@ -193,32 +299,51 @@ pub fn create_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<MenuB
         "Help",
         true,
         &[
-            &MenuItem::with_id(app, "keyboard_shortcuts", "Keyboard Shortcuts", true, Some("CmdOrCtrl+Shift+K"))?,
+            &MenuItem::with_id(
+                app,
+                "keyboard_shortcuts",
+                "Keyboard Shortcuts",
+                true,
+                Some("CmdOrCtrl+Shift+K"),
+            )?,
             &separator()?,
             &MenuItem::with_id(app, "documentation", "Documentation", true, None::<&str>)?,
             &MenuItem::with_id(app, "report_issue", "Report an Issue", true, None::<&str>)?,
             #[cfg(not(target_os = "macos"))]
             &separator()?,
             #[cfg(not(target_os = "macos"))]
-            &MenuItem::with_id(app, "check_updates", "Check for Updates...", true, None::<&str>)?,
-            #[cfg(not(target_os = "macos"))]
             &PredefinedMenuItem::about(app, None, None)?,
         ],
     )?;
 
-    let mut menu_items: Vec<&dyn tauri::menu::IsMenuItem<R>> = Vec::new();
     #[cfg(target_os = "macos")]
-    menu_items.push(&app_menu);
-    menu_items.push(&file_menu);
-    menu_items.push(&edit_menu);
-    menu_items.push(&format_menu);
-    menu_items.push(&view_menu);
-    menu_items.push(&go_menu);
-    menu_items.push(&window_menu);
-    menu_items.push(&help_menu);
+    let menu_items: Vec<&dyn tauri::menu::IsMenuItem<R>> = vec![
+        &app_menu,
+        &file_menu,
+        &edit_menu,
+        &format_menu,
+        &view_menu,
+        &go_menu,
+        &window_menu,
+        &help_menu,
+    ];
+    #[cfg(not(target_os = "macos"))]
+    let menu_items: Vec<&dyn tauri::menu::IsMenuItem<R>> = vec![
+        &file_menu,
+        &edit_menu,
+        &format_menu,
+        &view_menu,
+        &go_menu,
+        &window_menu,
+        &help_menu,
+    ];
 
     let menu = Menu::with_items(app, &menu_items)?;
-    Ok(MenuBundle { menu, auto_save_item, recent_submenu })
+    Ok(MenuBundle {
+        menu,
+        auto_save_item,
+        recent_submenu,
+    })
 }
 
 fn build_recent_submenu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<Submenu<R>> {
@@ -241,7 +366,13 @@ pub fn fill_recent_submenu<R: Runtime>(
 
     let items = load_recent_projects();
     if items.is_empty() {
-        let empty = MenuItem::with_id(app, "open_recent_none", "No Recent Projects", false, None::<&str>)?;
+        let empty = MenuItem::with_id(
+            app,
+            "open_recent_none",
+            "No Recent Projects",
+            false,
+            None::<&str>,
+        )?;
         submenu.append(&empty)?;
         return Ok(());
     }
@@ -251,23 +382,48 @@ pub fn fill_recent_submenu<R: Runtime>(
         // user recognises, with the path kept as the tooltip-ish suffix only
         // when two entries would otherwise look identical.
         let label = display_name(path, &items);
-        let entry = MenuItem::with_id(app, &format!("open_recent_{index}"), &label, true, None::<&str>)?;
+        let entry = MenuItem::with_id(
+            app,
+            format!("open_recent_{index}"),
+            &label,
+            true,
+            None::<&str>,
+        )?;
         submenu.append(&entry)?;
     }
 
     submenu.append(&PredefinedMenuItem::separator(app)?)?;
-    submenu.append(&MenuItem::with_id(app, "clear_recent", "Clear Menu", true, None::<&str>)?)?;
+    submenu.append(&MenuItem::with_id(
+        app,
+        "clear_recent",
+        "Clear Menu",
+        true,
+        None::<&str>,
+    )?)?;
     Ok(())
 }
 
 fn display_name(path: &str, all: &[String]) -> String {
-    let name = path.rsplit('/').find(|part| !part.is_empty()).unwrap_or(path);
+    let name = path
+        .rsplit('/')
+        .find(|part| !part.is_empty())
+        .unwrap_or(path);
     let ambiguous = all
         .iter()
-        .filter(|other| other.rsplit('/').find(|part| !part.is_empty()).unwrap_or(other) == name)
+        .filter(|other| {
+            other
+                .rsplit('/')
+                .find(|part| !part.is_empty())
+                .unwrap_or(other)
+                == name
+        })
         .count()
         > 1;
-    if ambiguous { path.to_string() } else { name.to_string() }
+    if ambiguous {
+        path.to_string()
+    } else {
+        name.to_string()
+    }
 }
 
 /// Rebuilds the "Open Recent" submenu from the managed handle, if there is one.
@@ -285,8 +441,20 @@ pub fn refresh_recent_menu(app: &tauri::AppHandle) {
 }
 
 pub fn load_recent_projects() -> Vec<String> {
-    let Some(home) = dirs::home_dir() else { return vec![] };
-    let config_path = home.join("Frontmatter").join(".app").join("recent.json");
-    let Ok(content) = std::fs::read_to_string(&config_path) else { return vec![] };
+    let Some(config_dir) = dirs::config_dir() else {
+        return vec![];
+    };
+    let config_path = config_dir.join("com.frontmatter.app").join("recent.json");
+    if let Ok(content) = std::fs::read_to_string(&config_path) {
+        return serde_json::from_str::<Vec<String>>(&content).unwrap_or_default();
+    }
+    // Older builds wrote a visible folder in the home directory.
+    let Some(home) = dirs::home_dir() else {
+        return vec![];
+    };
+    let legacy = home.join("Frontmatter").join(".app").join("recent.json");
+    let Ok(content) = std::fs::read_to_string(&legacy) else {
+        return vec![];
+    };
     serde_json::from_str::<Vec<String>>(&content).unwrap_or_default()
 }

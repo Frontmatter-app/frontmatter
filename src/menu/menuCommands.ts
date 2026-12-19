@@ -5,10 +5,10 @@ import {
   codeCommand,
   italicCommand,
   linkCommand,
+  applyImage,
 } from '../editor/formatting/commands';
 import { useChromeStore } from '../layout/chromeStore';
 import { useExcalidrawStore } from '../excalidraw/excalidrawStore';
-import { useSettingsStore } from '../settings/settingsStore';
 
 /**
  * What each native menu command does in the frontend.
@@ -46,7 +46,13 @@ export const MENU_COMMANDS: Record<string, () => void> = {
   },
   'menu-open-whiteboard': () => {
     if (currentDocumentId) {
-      useExcalidrawStore.getState().open({ mode: 'new-drawing', documentId: currentDocumentId });
+      useExcalidrawStore.getState().open({
+        mode: 'new-drawing',
+        documentId: currentDocumentId,
+        onSave: (url: string) => {
+          withActiveEditor((view) => applyImage(view, url));
+        },
+      });
     }
   },
 
@@ -65,7 +71,6 @@ export const MENU_COMMANDS: Record<string, () => void> = {
   // -- Window & Help ------------------------------------------------------
   'menu-activity-monitor': () => broadcast('open-activity-monitor'),
   'menu-keyboard-shortcuts': () => broadcast('open-keyboard-shortcuts'),
-  'menu-check-updates': () => useSettingsStore.getState().openSettings('updates'),
 };
 
 /**
@@ -74,7 +79,6 @@ export const MENU_COMMANDS: Record<string, () => void> = {
  */
 export const HANDLED_ELSEWHERE: Record<string, string> = {
   'menu-new-file': 'workspace/useMenuEvents',
-  'menu-new-folder': 'workspace/useMenuEvents',
   'menu-open-file': 'workspace/useMenuEvents',
   'menu-open-folder': 'workspace/useMenuEvents',
   'menu-save': 'workspace/useMenuEvents',

@@ -87,7 +87,7 @@ export function ConnectForgePanel({ kind = 'github' as ForgeKind }) {
 
         <p className="forge-panel__hint">
           Commits are made from this machine as this account. The token is held in your operating
-          system keychain and is never sent to the collaboration server.
+          system keychain. Forge API calls are signed in the native process.
         </p>
 
         <div className="forge-panel__actions">

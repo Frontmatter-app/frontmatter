@@ -48,23 +48,40 @@ pub async fn open_or_import_file(
 
         let now = chrono::Utc::now().to_rfc3339();
         let _ = sqlx::query("UPDATE documents SET content = ?, updated_at = ? WHERE id = ?")
-            .bind(&updated_content).bind(&now).bind(&id).execute(&pool).await;
+            .bind(&updated_content)
+            .bind(&now)
+            .bind(&id)
+            .execute(&pool)
+            .await;
 
         return Ok(DocumentMeta {
-            id, title, content: updated_content, stage,
-            file_path: Some(file_path), focus_mode: focus_mode != 0,
-            created_at, updated_at: now,
-            word_count: 0, excerpt: None, file_created_at: None,
+            id,
+            title,
+            content: updated_content,
+            stage,
+            file_path: Some(file_path),
+            focus_mode: focus_mode != 0,
+            created_at,
+            updated_at: now,
+            word_count: 0,
+            excerpt: None,
+            file_created_at: None,
         });
     }
 
     let metadata_path = std::path::Path::new(&file_path);
-    let title = metadata_path.file_name()
+    let title = metadata_path
+        .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "Untitled".to_string());
-    let title = if title.to_lowercase().ends_with(".md") { title[..title.len() - 3].to_string() } else { title };
+    let title = if title.to_lowercase().ends_with(".md") {
+        title[..title.len() - 3].to_string()
+    } else {
+        title
+    };
 
-    let markdown_content = std::fs::read_to_string(&file_path).map_err(|e| format!("Failed to read file: {}", e))?;
+    let markdown_content =
+        std::fs::read_to_string(&file_path).map_err(|e| format!("Failed to read file: {}", e))?;
     let id = uuid::Uuid::new_v4().simple().to_string();
     let stage = "write".to_string();
     let now = chrono::Utc::now().to_rfc3339();
@@ -75,17 +92,26 @@ pub async fn open_or_import_file(
         .bind(&now).bind(&now).execute(&pool).await.map_err(|e| e.to_string())?;
 
     Ok(DocumentMeta {
-        id, title, content, stage, file_path: Some(file_path),
+        id,
+        title,
+        content,
+        stage,
+        file_path: Some(file_path),
         focus_mode: false,
-        created_at: now.clone(), updated_at: now,
-        word_count: 0, excerpt: None, file_created_at: None,
+        created_at: now.clone(),
+        updated_at: now,
+        word_count: 0,
+        excerpt: None,
+        file_created_at: None,
     })
 }
 
 #[tauri::command]
 pub async fn create_file_on_disk(parent_dir: String, name: String) -> Result<String, String> {
     let full_path = std::path::Path::new(&parent_dir).join(&name);
-    if full_path.exists() { return Err("File already exists".to_string()); }
+    if full_path.exists() {
+        return Err("File already exists".to_string());
+    }
     std::fs::write(&full_path, "").map_err(|e| e.to_string())?;
     Ok(full_path.to_string_lossy().to_string())
 }
@@ -93,7 +119,9 @@ pub async fn create_file_on_disk(parent_dir: String, name: String) -> Result<Str
 #[tauri::command]
 pub async fn create_directory_on_disk(parent_dir: String, name: String) -> Result<String, String> {
     let full_path = std::path::Path::new(&parent_dir).join(&name);
-    if full_path.exists() { return Err("Directory already exists".to_string()); }
+    if full_path.exists() {
+        return Err("Directory already exists".to_string());
+    }
     std::fs::create_dir_all(&full_path).map_err(|e| e.to_string())?;
     Ok(full_path.to_string_lossy().to_string())
 }
@@ -101,7 +129,9 @@ pub async fn create_directory_on_disk(parent_dir: String, name: String) -> Resul
 #[tauri::command]
 pub async fn delete_file_or_dir_on_disk(path: String) -> Result<(), String> {
     let target = std::path::Path::new(&path);
-    if !target.exists() { return Err("Target does not exist".to_string()); }
+    if !target.exists() {
+        return Err("Target does not exist".to_string());
+    }
     if target.is_dir() {
         std::fs::remove_dir_all(target).map_err(|e| e.to_string())?;
     } else {
@@ -119,39 +149,74 @@ pub async fn move_or_rename_on_disk(
 ) -> Result<(), String> {
     let old = std::path::Path::new(&old_path);
     let new = std::path::Path::new(&new_path);
-    if !old.exists() { return Err("Source path does not exist".to_string()); }
-    if new.exists() { return Err("Destination path already exists".to_string()); }
+    if !old.exists() {
+        return Err("Source path does not exist".to_string());
+    }
+    if new.exists() {
+        return Err("Destination path already exists".to_string());
+    }
 
     std::fs::rename(old, new).map_err(|e| e.to_string())?;
 
-    let (pool, _) = if let Ok(val) = get_pool(&window, &state).await { val } else { return Ok(()) };
+    let (pool, _) = if let Ok(val) = get_pool(&window, &state).await {
+        val
+    } else {
+        return Ok(());
+    };
 
     if old.is_dir() {
         let prefix_old = format!("{}/", old_path);
         let prefix_new = format!("{}/", new_path);
         let rows = sqlx::query("SELECT id, file_path, title FROM documents")
-            .fetch_all(&pool).await.map_err(|e| e.to_string())?;
+            .fetch_all(&pool)
+            .await
+            .map_err(|e| e.to_string())?;
 
         for row in rows {
             let id: String = row.get("id");
             if let Some(fp) = row.get::<Option<String>, _>("file_path") {
                 if fp == old_path {
-                    let raw_name = new.file_name()
-                        .map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                    let nt = if raw_name.to_lowercase().ends_with(".md") { raw_name[..raw_name.len()-3].to_string() } else { raw_name };
-                    let _ = sqlx::query("UPDATE documents SET file_path = ?, title = ? WHERE id = ?")
-                        .bind(&new_path).bind(&nt).bind(&id).execute(&pool).await;
+                    let raw_name = new
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_default();
+                    let nt = if raw_name.to_lowercase().ends_with(".md") {
+                        raw_name[..raw_name.len() - 3].to_string()
+                    } else {
+                        raw_name
+                    };
+                    let _ =
+                        sqlx::query("UPDATE documents SET file_path = ?, title = ? WHERE id = ?")
+                            .bind(&new_path)
+                            .bind(&nt)
+                            .bind(&id)
+                            .execute(&pool)
+                            .await;
                 } else if fp.starts_with(&prefix_old) {
                     let _ = sqlx::query("UPDATE documents SET file_path = ? WHERE id = ?")
-                        .bind(&fp.replace(&prefix_old, &prefix_new)).bind(&id).execute(&pool).await;
+                        .bind(fp.replace(&prefix_old, &prefix_new))
+                        .bind(&id)
+                        .execute(&pool)
+                        .await;
                 }
             }
         }
     } else {
-        let raw_name = new.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let nt = if raw_name.to_lowercase().ends_with(".md") { raw_name[..raw_name.len()-3].to_string() } else { raw_name };
+        let raw_name = new
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let nt = if raw_name.to_lowercase().ends_with(".md") {
+            raw_name[..raw_name.len() - 3].to_string()
+        } else {
+            raw_name
+        };
         let _ = sqlx::query("UPDATE documents SET file_path = ?, title = ? WHERE file_path = ?")
-            .bind(&new_path).bind(&nt).bind(&old_path).execute(&pool).await;
+            .bind(&new_path)
+            .bind(&nt)
+            .bind(&old_path)
+            .execute(&pool)
+            .await;
     }
 
     Ok(())
@@ -160,13 +225,31 @@ pub async fn move_or_rename_on_disk(
 #[tauri::command]
 pub fn reveal_in_folder(path: String) -> Result<(), String> {
     let p = std::path::Path::new(&path);
-    if !p.exists() { return Err("Path does not exist".to_string()); }
+    if !p.exists() {
+        return Err("Path does not exist".to_string());
+    }
 
-    #[cfg(target_os = "windows")] { std::process::Command::new("explorer").args(&["/select,", &path]).spawn().map_err(|e| e.to_string())?; }
-    #[cfg(target_os = "macos")] { std::process::Command::new("open").args(&["-R", &path]).spawn().map_err(|e| e.to_string())?; }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))] {
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .args(&["/select,", &path])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .args(["-R", &path])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
         let parent = p.parent().unwrap_or(p);
-        std::process::Command::new("xdg-open").arg(parent.to_string_lossy().to_string()).spawn().map_err(|e| e.to_string())?;
+        std::process::Command::new("xdg-open")
+            .arg(parent.to_string_lossy().to_string())
+            .spawn()
+            .map_err(|e| e.to_string())?;
     }
     Ok(())
 }

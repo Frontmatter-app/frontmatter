@@ -25,6 +25,11 @@ vi.mock('../workspace/WorkspaceProvider', () => ({
   }),
 }));
 
+const mockShowNativeContextMenu = vi.fn();
+vi.mock('../menu/nativeContextMenu', () => ({
+  showNativeContextMenu: (...args: any[]) => mockShowNativeContextMenu(...args),
+}));
+
 describe('TitleBar Settings Menu', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -36,28 +41,38 @@ describe('TitleBar Settings Menu', () => {
     expect(button).toBeInTheDocument();
   });
 
-  it('opens the settings menu when clicked with design system menu items', () => {
+  it('opens native OS context menu when clicked', () => {
     render(<TitleBar />);
     const button = screen.getByLabelText('Settings menu');
     fireEvent.click(button);
 
-    const menu = screen.getByRole('menu');
-    expect(menu).toBeInTheDocument();
-    expect(menu.querySelector('.ds-menu__label')?.textContent).toBe('Frontmatter');
-    expect(screen.getByRole('menuitem', { name: /preferences/i })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /activity monitor/i })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /keyboard shortcuts/i })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /check for updates/i })).toBeInTheDocument();
+    expect(mockShowNativeContextMenu).toHaveBeenCalledTimes(1);
+    const items = mockShowNativeContextMenu.mock.calls[0][0];
+    const labels = items.map((i: any) => i.label).filter(Boolean);
+    expect(labels).toContain('Preferences...');
+    expect(labels).toContain('Activity Monitor');
+    expect(labels).toContain('Keyboard Shortcuts');
+    expect(labels).not.toContain('Check for Updates...');
   });
 
-  it('opens Activity Monitor modal when Activity Monitor is clicked', () => {
+  it('opens preferences when Preferences option is selected', () => {
+    const openSettingsSpy = vi.spyOn(useSettingsStore.getState(), 'openSettings');
     render(<TitleBar />);
     fireEvent.click(screen.getByLabelText('Settings menu'));
 
-    const activityItem = screen.getByRole('menuitem', { name: /activity monitor/i });
-    fireEvent.click(activityItem);
+    const items = mockShowNativeContextMenu.mock.calls[0][0];
+    const prefItem = items.find((i: any) => i.id === 'settings_preferences');
+    prefItem.onSelect();
 
-    expect(screen.getByRole('dialog', { name: 'Activity Monitor' })).toBeInTheDocument();
+    expect(openSettingsSpy).toHaveBeenCalledWith('general');
+  });
+
+  it('does not offer a fake update checker', () => {
+    render(<TitleBar />);
+    fireEvent.click(screen.getByLabelText('Settings menu'));
+
+    const items = mockShowNativeContextMenu.mock.calls[0][0];
+    expect(items.find((i: any) => i.id === 'settings_check_updates')).toBeUndefined();
   });
 
   it('opens Activity Monitor modal when open-activity-monitor event is dispatched', () => {
@@ -67,37 +82,5 @@ describe('TitleBar Settings Menu', () => {
     });
 
     expect(screen.getByRole('dialog', { name: 'Activity Monitor' })).toBeInTheDocument();
-  });
-
-  it('opens preferences when Preferences is clicked', () => {
-    const openSettingsSpy = vi.spyOn(useSettingsStore.getState(), 'openSettings');
-    render(<TitleBar />);
-    fireEvent.click(screen.getByLabelText('Settings menu'));
-
-    const prefsItem = screen.getByRole('menuitem', { name: /preferences/i });
-    fireEvent.click(prefsItem);
-
-    expect(openSettingsSpy).toHaveBeenCalledWith('general');
-  });
-
-  it('opens updates settings when Check for Updates is clicked', () => {
-    const openSettingsSpy = vi.spyOn(useSettingsStore.getState(), 'openSettings');
-    render(<TitleBar />);
-    fireEvent.click(screen.getByLabelText('Settings menu'));
-
-    const updatesItem = screen.getByRole('menuitem', { name: /check for updates/i });
-    fireEvent.click(updatesItem);
-
-    expect(openSettingsSpy).toHaveBeenCalledWith('updates');
-  });
-
-  it('closes settings menu when Escape is pressed', () => {
-    render(<TitleBar />);
-    const button = screen.getByLabelText('Settings menu');
-    fireEvent.click(button);
-    expect(screen.getByRole('menu')).toBeInTheDocument();
-
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('menu')).toBeNull();
   });
 });
