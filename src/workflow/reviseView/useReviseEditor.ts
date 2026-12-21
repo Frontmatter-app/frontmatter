@@ -109,6 +109,7 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
   autoCorrectRef.current = {
     corrections: settings.autoCorrect ?? true,
     smartPunctuation: settings.smartPunctuation ?? true,
+    language: settings.localLlmLanguage,
   };
   const trackChangesAuthorRef = useRef<string | undefined>(undefined);
   const perms = useWorkspacePermissions();

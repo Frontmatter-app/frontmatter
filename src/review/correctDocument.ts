@@ -2,11 +2,11 @@
  * A formatting pass over text that is already written.
  *
  * Typing autocorrect only sees the word under the caret. This walks the prose
- * once to apply capitalization, stray double-space cleanup, and optional smart
- * punctuation. Spelling is left to the system dictionary.
+ * once to apply capitalization, stray double-space cleanup, and optional
+ * locale-aware smart punctuation. Spelling is left to the system dictionary.
  */
 
-import { startsSentence } from "../editor/extensions/autoCorrect";
+import { doubleQuotePair, isEnglishLanguage, startsSentence } from "../editor/extensions/autoCorrect";
 import { maskMarkdown } from "./markdownMask";
 
 export interface CorrectionPassResult {
@@ -26,9 +26,11 @@ export interface CorrectionPassOptions {
   corrections?: boolean;
   smartPunctuation?: boolean;
   ignoredWords?: ReadonlySet<string>;
+  language?: string;
 }
 
-const WORD = /[A-Za-z']+/g;
+const WORD = /[\p{L}'’]+/gu;
+const LOWER_WORD = /^\p{Ll}+$/u;
 const DOUBLE_SPACE = /([.!?])  +/g;
 const ELLIPSIS = /(?<!\.)\.{3}(?!\.)/g;
 const DOUBLE_HYPHEN = /(?<![\n\-|:])--(?![\-|])/g;
@@ -62,7 +64,7 @@ export function correctionEdits(
         const word = match[0];
         const ignored = options.ignoredWords;
         if (!ignored || (!ignored.has(word) && !ignored.has(word.toLowerCase()))) {
-          const result = correctWord(source, from, word);
+          const result = correctWord(source, from, word, options.language);
           if (result) {
             edits.push({ from, to, insert: result.insert, original: word, rule: result.rule });
           }
@@ -108,6 +110,7 @@ export function correctionEdits(
       dashMatch = DOUBLE_HYPHEN.exec(source);
     }
 
+    const [openQuote, closeQuote] = doubleQuotePair(options.language);
     STRAIGHT_QUOTE.lastIndex = 0;
     let quoteMatch = STRAIGHT_QUOTE.exec(source);
     while (quoteMatch) {
@@ -119,7 +122,7 @@ export function correctionEdits(
         const next = to < source.length ? source[to] : "";
         if (ch === '"') {
           const opening = before === undefined || /[\s(\[{—–-]/.test(before);
-          edits.push({ from, to, insert: opening ? "“" : "”", original: ch, rule: "double-quote" });
+          edits.push({ from, to, insert: opening ? openQuote : closeQuote, original: ch, rule: "double-quote" });
         } else {
           const leadingApostrophe = /\d/.test(next);
           const opening = !leadingApostrophe && (before === undefined || /[\s(\[{—–]/.test(before));
@@ -158,11 +161,17 @@ export function correctDocument(
   return { text, count: edits.length };
 }
 
-function correctWord(source: string, start: number, word: string): { insert: string; rule: string } | null {
-  if (word === "i") return { insert: "I", rule: "pronoun-i" };
+function correctWord(
+  source: string,
+  start: number,
+  word: string,
+  language?: string,
+): { insert: string; rule: string } | null {
+  if (word === "i" && isEnglishLanguage(language)) return { insert: "I", rule: "pronoun-i" };
 
-  if (/^[a-z]+$/.test(word) && startsSentence(source, start)) {
-    return { insert: word.charAt(0).toUpperCase() + word.slice(1), rule: "capitalize" };
+  if (LOWER_WORD.test(word) && startsSentence(source, start)) {
+    const upper = word.charAt(0).toUpperCase() + word.slice(1);
+    if (upper !== word) return { insert: upper, rule: "capitalize" };
   }
 
   return null;

@@ -56,7 +56,7 @@ export function ReviseView({
       className={`w-full min-h-full pb-32 frontmatter-editor-container ${focusMode ? "focus-mode-active" : ""}`}
     >
       <ReadOnlyNotice reason={readOnlyReason} />
-      <div ref={containerRef} className="w-full min-h-[300px]" data-stage="revise" />
+      <div ref={containerRef} dir="auto" className="w-full min-h-[300px]" data-stage="revise" />
       <EditorContextMenu
         position={contextMenuPos}
         hasSelection={hasSelection}

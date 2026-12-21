@@ -12,6 +12,7 @@ import { Stage } from '../types';
 import { useProseScanStore } from '../review/proseScanStore';
 import type { GrammarLint } from '../review/grammarIssues';
 import { useSettingsStore } from '../settings/settingsStore';
+import { isEnglishLanguage } from '../editor/extensions/autoCorrect';
 import { invoke } from '@tauri-apps/api/core';
 import { useChromeStore } from './chromeStore';
 import { EditorSkeleton } from '../design/SkeletonLoader';
@@ -81,19 +82,15 @@ export function CenterColumn({ className, style }: { className?: string; style?:
 
   const grammarCheck = useSettingsStore(state => state.settings.grammarCheck);
   const grammarDialect = useSettingsStore(state => state.settings.grammarDialect);
+  const localLlmLanguage = useSettingsStore(state => state.settings.localLlmLanguage);
 
   useEffect(() => {
     if (!ydoc || !currentDocumentId) return;
 
-    // Resolved per call rather than captured here: a store module replaced
-    // under hot reload leaves captured actions writing into a copy nothing
-    // reads any more, which looks exactly like a checker that found nothing.
     const scan = () => useProseScanStore.getState();
 
-    // Readability and inclusive language are computed in the renderer and need
-    // no scan at all. Only grammar crosses the IPC boundary, and only in
-    // Revise, which is the one stage that draws any of this.
-    if (!grammarCheck || stage !== 'revise') {
+    // Harper is English-only. Gate it when the user selects a non-English language.
+    if (!grammarCheck || stage !== 'revise' || !isEnglishLanguage(localLlmLanguage)) {
       scan().clear();
       return;
     }
@@ -179,7 +176,7 @@ export function CenterColumn({ className, style }: { className?: string; style?:
       // the editor to draw on a document they had nothing to do with.
       scan().clear();
     };
-  }, [ydoc, currentDocumentId, grammarCheck, grammarDialect, stage]);
+  }, [ydoc, currentDocumentId, grammarCheck, grammarDialect, localLlmLanguage, stage]);
 
   useEffect(() => {
     if (!ydoc) {

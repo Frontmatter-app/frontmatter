@@ -63,4 +63,30 @@ describe("chunkProseForLlm", () => {
     expect(chunks[0].text).toBe(a);
     expect(chunks[1].text).toBe(b);
   });
+
+  it("handles accented Latin, CJK, and RTL text accurately", () => {
+    const frSource = "Le café est trés bon.";
+    const frFixed = "Le café est très bon.";
+    const frIssues = diffToLintIssues(frSource, frFixed);
+    expect(frIssues.length).toBeGreaterThan(0);
+    for (const issue of frIssues) {
+      expect(frSource.slice(issue.from, issue.to)).toBe(issue.match);
+    }
+
+    const cjkSource = "今日は良い天気です。";
+    const cjkFixed = "今日はいい天気です。";
+    const cjkIssues = diffToLintIssues(cjkSource, cjkFixed);
+    expect(cjkIssues.length).toBeGreaterThan(0);
+    for (const issue of cjkIssues) {
+      expect(cjkSource.slice(issue.from, issue.to)).toBe(issue.match);
+    }
+
+    const arSource = "مرحبا بالعالم الجميل.";
+    const arFixed = "مرحباً بالعالم الجميل.";
+    const arIssues = diffToLintIssues(arSource, arFixed);
+    expect(arIssues.length).toBeGreaterThan(0);
+    for (const issue of arIssues) {
+      expect(arSource.slice(issue.from, issue.to)).toBe(issue.match);
+    }
+  });
 });

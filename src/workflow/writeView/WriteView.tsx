@@ -33,7 +33,7 @@ export function WriteView({ ydoc, documentId }: { ydoc: Y.Doc; documentId?: stri
           stage it is in. Without it, `getStage()` returned null here and every
           click on an image was swallowed with the caret left where it was. */}
       <div className="w-full min-h-[300px]" data-stage="write">
-        <div ref={containerRef} className="w-full min-h-[300px] mx-auto" style={{ maxWidth }} />
+        <div ref={containerRef} dir="auto" className="w-full min-h-[300px] mx-auto" style={{ maxWidth }} />
       </div>
       {createPortal(
         <EditorContextMenu

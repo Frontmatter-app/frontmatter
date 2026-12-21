@@ -146,7 +146,7 @@ export const useWriterProfileStore = create<WriterProfileStore>((set, get) => ({
 
       let personalDictionary = prev.personalDictionary;
       const clean = word?.trim().toLowerCase();
-      if (clean && /^[a-z][a-z'’-]{1,40}$/.test(clean) && !personalDictionary.includes(clean)) {
+      if (clean && /^[\p{L}][\p{L}'’-]{0,40}$/u.test(clean) && !personalDictionary.includes(clean)) {
         personalDictionary = [...personalDictionary, clean];
       }
 

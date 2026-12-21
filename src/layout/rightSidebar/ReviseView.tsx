@@ -126,12 +126,12 @@ function FocusIssueCard({
         <span className="text-[9px] text-gray-400 flex-shrink-0">{getIssueLocationText(issue)}</span>
       </div>
 
-      <div className="text-xs font-medium text-[var(--editor-text-color)] leading-relaxed">
+      <div dir="auto" className="text-xs font-medium text-[var(--editor-text-color)] leading-relaxed">
         {issue.message}
       </div>
 
       {issue.match && (
-        <div className="text-[11px] font-mono text-[var(--editor-text-color)] opacity-75 truncate border-l-2 border-black/10 dark:border-white/15 pl-2">
+        <div dir="auto" className="text-[11px] font-mono text-[var(--editor-text-color)] opacity-75 truncate border-l-2 border-black/10 dark:border-white/15 pl-2">
           {excerpt(issue.match, 80)}
         </div>
       )}
@@ -252,7 +252,9 @@ export function ReviseView(props: ReviseViewProps) {
   const [previewSource, setPreviewSource] = useState("");
   const [rowLimit, setRowLimit] = useState(INITIAL_ROWS);
   const [deepChecking, setDeepChecking] = useState(false);
+  const [deepCheckProgress, setDeepCheckProgress] = useState<{ done: number; total: number } | null>(null);
   const [hasMoreBelow, setHasMoreBelow] = useState(false);
+  const deepCheckCancelledRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -337,27 +339,42 @@ export function ReviseView(props: ReviseViewProps) {
     if (!text.trim()) return;
     const chunks = chunkProseForLlm(text);
     if (chunks.length === 0) return;
+    deepCheckCancelledRef.current = false;
     setDeepChecking(true);
+    setDeepCheckProgress({ done: 0, total: chunks.length });
     try {
       const styleHints = adaptiveLearning ? useWriterProfileStore.getState().getStyleHints() : [];
       const language = localLlmLanguage === "auto" ? null : localLlmLanguage;
       const port = getLocalModelPort();
       const found: LintIssue[] = [];
-      for (const chunk of chunks) {
+      for (let i = 0; i < chunks.length; i += 1) {
+        if (deepCheckCancelledRef.current) break;
+        const chunk = chunks[i];
         const rewritten = await port.checkGrammar(localLlmModelId, chunk.text, styleHints, language);
+        if (deepCheckCancelledRef.current) break;
         found.push(...diffToLintIssues(chunk.text, rewritten, chunk.start, text));
+        setDeepCheckProgress({ done: i + 1, total: chunks.length });
       }
-      setLocalLlmIssues(found);
-      showToast(
-        found.length === 0
-          ? "Local model found no additional suggestions."
-          : `Local model found ${found.length} suggestion${found.length === 1 ? "" : "s"}.`,
-      );
+      if (deepCheckCancelledRef.current) {
+        showToast("Deep check cancelled.");
+      } else {
+        setLocalLlmIssues(found);
+        showToast(
+          found.length === 0
+            ? "Local model found no additional suggestions."
+            : `Local model found ${found.length} suggestion${found.length === 1 ? "" : "s"}.`,
+        );
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     } finally {
       setDeepChecking(false);
+      setDeepCheckProgress(null);
     }
+  };
+
+  const cancelDeepCheck = () => {
+    deepCheckCancelledRef.current = true;
   };
 
   const tabs: { key: ReviewTab; label: string; count: number }[] = [
@@ -387,6 +404,32 @@ export function ReviseView(props: ReviseViewProps) {
               Revise
             </div>
           <div className="flex items-center gap-1">
+            {localLlmEnabled && localLlmModelId && (
+              deepChecking ? (
+                <button
+                  type="button"
+                  title="Cancel deep check"
+                  onClick={cancelDeepCheck}
+                  className="px-2 py-1 rounded-md border border-black/10 dark:border-white/10 bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[10px] font-medium text-[var(--editor-text-color)] flex items-center gap-1 cursor-pointer"
+                >
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <span>
+                    {deepCheckProgress ? `${deepCheckProgress.done}/${deepCheckProgress.total}` : "…"}
+                  </span>
+                  <X className="w-3 h-3 opacity-70" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  title="Run local model deep check"
+                  onClick={() => void runDeepCheck()}
+                  className="px-2 py-1 rounded-md border border-black/10 dark:border-white/10 bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[10px] font-medium text-[var(--editor-text-color)] flex items-center gap-1 cursor-pointer"
+                >
+                  <Sparkles className="w-3 h-3 opacity-75" />
+                  <span>Check</span>
+                </button>
+              )
+            )}
             <button
               type="button"
               title="Previous"
@@ -559,7 +602,7 @@ export function ReviseView(props: ReviseViewProps) {
                         className="flex items-center gap-2 px-2.5 py-2 text-left hover:bg-[var(--editor-bg-color)] cursor-pointer transition-colors"
                       >
                         <span className={cn("w-1.5 h-1.5 rounded-full flex-shrink-0", TIER_DOT[tier])} />
-                        <span className="flex-1 min-w-0 truncate text-[11px] text-[var(--editor-text-color)]">
+                        <span dir="auto" className="flex-1 min-w-0 truncate text-[11px] text-[var(--editor-text-color)]">
                           {primary ? (
                             <>
                               <span className="line-through opacity-55">{excerpt(issue.match, 24)}</span>
@@ -697,6 +740,7 @@ export function ReviseView(props: ReviseViewProps) {
         defaultSmartPunctuation={smartPunctuation}
         defaultTrackChanges={Boolean(trackChanges)}
         ignoredWords={new Set(ignoredAutocorrectWords)}
+        language={localLlmLanguage}
         onClose={() => setPreviewOpen(false)}
         onApply={(edits, options) => {
           const applied = dispatchApplyCorrectionEdits(edits, options);

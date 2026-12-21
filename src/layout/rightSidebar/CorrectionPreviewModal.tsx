@@ -9,6 +9,7 @@ interface CorrectionPreviewModalProps {
   defaultSmartPunctuation: boolean;
   defaultTrackChanges: boolean;
   ignoredWords: ReadonlySet<string>;
+  language?: string;
   onClose: () => void;
   onApply: (edits: CorrectionEdit[], options: { trackChanges: boolean }) => void;
 }
@@ -39,6 +40,7 @@ export function CorrectionPreviewModal({
   defaultSmartPunctuation,
   defaultTrackChanges,
   ignoredWords,
+  language,
   onClose,
   onApply,
 }: CorrectionPreviewModalProps) {
@@ -59,8 +61,9 @@ export function CorrectionPreviewModal({
       corrections: true,
       smartPunctuation: includeSmartPunct,
       ignoredWords,
+      language,
     });
-  }, [open, source, includeSmartPunct, ignoredWords]);
+  }, [open, source, includeSmartPunct, ignoredWords, language]);
 
   useEffect(() => {
     setExcluded(new Set());

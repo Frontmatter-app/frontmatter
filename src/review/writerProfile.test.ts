@@ -40,6 +40,15 @@ describe("writerProfile", () => {
     expect(useWriterProfileStore.getState().profile.personalDictionary).not.toContain("frontmatter");
   });
 
+  it("learns Unicode words on dismissal", () => {
+    const store = useWriterProfileStore.getState();
+    store.recordDismissed("local-llm", "café");
+    store.recordDismissed("local-llm", "日本語");
+    const dict = useWriterProfileStore.getState().profile.personalDictionary;
+    expect(dict).toContain("café");
+    expect(dict).toContain("日本語");
+  });
+
   it("builds style hints from learned preferences", () => {
     const store = useWriterProfileStore.getState();
     store.learnWord("Harbor");

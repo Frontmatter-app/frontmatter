@@ -157,3 +157,20 @@ describe("bounds", () => {
     expect(computeAutoCorrection("hello ", 6, ONLY_CORRECTIONS, "", new Set(["hello"]))).toBeNull();
   });
 });
+
+describe("multilingual behavior", () => {
+  it("capitalizes accented Unicode words at sentence start", () => {
+    expect(type("école ", ONLY_CORRECTIONS)).toBe("École ");
+  });
+
+  it("leaves lone i lowercase for non-English languages", () => {
+    expect(type("e i gatti", { corrections: true, smartPunctuation: false, language: "Italian" })).toBe("E i gatti");
+  });
+
+  it("uses French guillemets and German quotes when configured", () => {
+    expect(type('Il dit "oui"', { corrections: false, smartPunctuation: true, language: "French" }))
+      .toBe("Il dit «\u00A0oui\u00A0»");
+    expect(type('Er sagte "ja"', { corrections: false, smartPunctuation: true, language: "German" }))
+      .toBe("Er sagte „ja“");
+  });
+});

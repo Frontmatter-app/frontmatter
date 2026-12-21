@@ -148,6 +148,7 @@ export interface LocalModelInfo {
   id: string;
   name: string;
   description: string;
+  languages: string;
   filename: string;
   sizeBytes: number;
   ramMb: number;

@@ -207,7 +207,7 @@ export function LocalModelSettings() {
                     </div>
                     <div className="text-[11px] opacity-70 mt-0.5">{model.description}</div>
                     <div className="text-[10px] opacity-55 mt-1 font-mono">
-                      {formatSize(model.sizeBytes)} &middot; ~{(model.ramMb / 1000).toFixed(1)} GB RAM
+                      {formatSize(model.sizeBytes)} &middot; ~{(model.ramMb / 1000).toFixed(1)} GB RAM &middot; {model.languages}
                     </div>
                   </div>
 

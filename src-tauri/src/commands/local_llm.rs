@@ -21,6 +21,7 @@ struct CatalogEntry {
     id: &'static str,
     name: &'static str,
     description: &'static str,
+    languages: &'static str,
     filename: &'static str,
     url: &'static str,
     size_bytes: u64,
@@ -33,6 +34,7 @@ const CATALOG: &[CatalogEntry] = &[
         id: "qwen2.5-0.5b-instruct-q4_k_m",
         name: "Qwen 2.5 0.5B Instruct",
         description: "Fastest option for basic grammar and agreement fixes on low-RAM laptops.",
+        languages: "Multilingual (29+ langs)",
         filename: "qwen2.5-0.5b-instruct-q4_k_m.gguf",
         url: "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
         size_bytes: 491_000_000,
@@ -43,26 +45,29 @@ const CATALOG: &[CatalogEntry] = &[
         id: "llama-3.2-1b-instruct-q4_k_m",
         name: "Llama 3.2 1B Instruct",
         description: "Balanced speed and grammar accuracy for everyday writing.",
+        languages: "EN, DE, FR, IT, PT, HI, ES, TH",
         filename: "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
         url: "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
         size_bytes: 808_000_000,
         ram_mb: 1400,
-        recommended: true,
+        recommended: false,
     },
     CatalogEntry {
         id: "qwen2.5-1.5b-instruct-q4_k_m",
         name: "Qwen 2.5 1.5B Instruct",
-        description: "Best small model for grammar, punctuation, and concise phrasing.",
+        description: "Best small multilingual model for grammar, punctuation, and concise phrasing.",
+        languages: "Multilingual (29+ langs)",
         filename: "qwen2.5-1.5b-instruct-q4_k_m.gguf",
         url: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
         size_bytes: 1_120_000_000,
         ram_mb: 1800,
-        recommended: false,
+        recommended: true,
     },
     CatalogEntry {
         id: "gemma-2-2b-it-q4_k_m",
         name: "Gemma 2 2B Instruct",
         description: "Strong natural rewrites and clarity suggestions.",
+        languages: "Broad multilingual",
         filename: "gemma-2-2b-it-Q4_K_M.gguf",
         url: "https://huggingface.co/bartowski/gemma-2-2b-it-GGUF/resolve/main/gemma-2-2b-it-Q4_K_M.gguf",
         size_bytes: 1_710_000_000,
@@ -73,6 +78,7 @@ const CATALOG: &[CatalogEntry] = &[
         id: "qwen2.5-3b-instruct-q4_k_m",
         name: "Qwen 2.5 3B Instruct",
         description: "Highest local quality for complex sentences and tone.",
+        languages: "Multilingual (29+ langs)",
         filename: "qwen2.5-3b-instruct-q4_k_m.gguf",
         url: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
         size_bytes: 2_100_000_000,
@@ -87,6 +93,7 @@ pub struct LocalModelInfo {
     pub id: String,
     pub name: String,
     pub description: String,
+    pub languages: String,
     pub filename: String,
     pub size_bytes: u64,
     pub ram_mb: u32,
@@ -153,6 +160,7 @@ pub async fn list_local_models(app: AppHandle) -> Result<Vec<LocalModelInfo>, St
                 id: entry.id.to_string(),
                 name: entry.name.to_string(),
                 description: entry.description.to_string(),
+                languages: entry.languages.to_string(),
                 filename: entry.filename.to_string(),
                 size_bytes: entry.size_bytes,
                 ram_mb: entry.ram_mb,
@@ -234,6 +242,7 @@ pub async fn download_local_model(app: AppHandle, model_id: String) -> Result<Lo
         id: entry.id.to_string(),
         name: entry.name.to_string(),
         description: entry.description.to_string(),
+        languages: entry.languages.to_string(),
         filename: entry.filename.to_string(),
         size_bytes: entry.size_bytes,
         ram_mb: entry.ram_mb,
@@ -331,6 +340,7 @@ pub async fn delete_local_model(app: AppHandle, model_id: String) -> Result<(), 
     let part_path = dir.join(format!("{}.part", entry.filename));
 
     if final_path.exists() {
+        evict_cached_model(&final_path);
         tokio::fs::remove_file(&final_path)
             .await
             .map_err(|e| format!("Could not delete model file: {}", e))?;
@@ -363,11 +373,11 @@ pub async fn check_grammar_local_llm(
 
 fn build_prompt(text: &str, style_hints: &[String], language: Option<&str>) -> String {
     let lang_instruction = match language.map(str::trim).filter(|s| !s.is_empty()) {
-        None => "Detect the language of the text and keep the output in that exact same language. Never translate.".to_string(),
+        None => "Detect the language and script of the text and keep the output in that exact same language and script. Never translate or romanize.".to_string(),
         Some(lang) if lang.eq_ignore_ascii_case("auto") => {
-            "Detect the language of the text and keep the output in that exact same language. Never translate.".to_string()
+            "Detect the language and script of the text and keep the output in that exact same language and script. Never translate or romanize.".to_string()
         }
-        Some(lang) => format!("The text is written in {lang}. Correct it in {lang} only. Never translate."),
+        Some(lang) => format!("The text is written in {lang}. Correct it in {lang} only, preserving its original script and diacritics. Never translate or romanize."),
     };
     let hints = if style_hints.is_empty() {
         String::new()
@@ -382,6 +392,31 @@ If no corrections are needed, return the text unchanged. \
 Output ONLY the corrected text with no commentary.{hints}\n\nText:\n{text}\n\nCorrected:\n"
     )
 }
+
+#[cfg(feature = "local-llm")]
+struct CachedModel {
+    path: PathBuf,
+    backend: llama_cpp_2::llama_backend::LlamaBackend,
+    model: llama_cpp_2::model::LlamaModel,
+}
+
+#[cfg(feature = "local-llm")]
+fn model_cache() -> &'static Mutex<Option<CachedModel>> {
+    static CACHE: OnceLock<Mutex<Option<CachedModel>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(None))
+}
+
+#[cfg(feature = "local-llm")]
+fn evict_cached_model(path: &PathBuf) {
+    if let Ok(mut guard) = model_cache().lock() {
+        if guard.as_ref().map(|c| &c.path == path).unwrap_or(false) {
+            *guard = None;
+        }
+    }
+}
+
+#[cfg(not(feature = "local-llm"))]
+fn evict_cached_model(_path: &PathBuf) {}
 
 #[cfg(feature = "local-llm")]
 async fn run_local_inference(
@@ -401,15 +436,33 @@ async fn run_local_inference(
 
         const CTX_SIZE: u32 = 2048;
 
-        let backend = LlamaBackend::init().map_err(|e| format!("llama init failed: {}", e))?;
-        let model_params = LlamaModelParams::default();
-        let model = LlamaModel::load_from_file(&backend, &model_path, &model_params)
-            .map_err(|e| format!("Failed to load model: {}", e))?;
+        let mut cache_guard = model_cache()
+            .lock()
+            .map_err(|e| format!("Model cache lock poisoned: {}", e))?;
+
+        let needs_load = cache_guard
+            .as_ref()
+            .map(|c| c.path != model_path)
+            .unwrap_or(true);
+        if needs_load {
+            let backend = LlamaBackend::init().map_err(|e| format!("llama init failed: {}", e))?;
+            let model_params = LlamaModelParams::default();
+            let model = LlamaModel::load_from_file(&backend, &model_path, &model_params)
+                .map_err(|e| format!("Failed to load model: {}", e))?;
+            *cache_guard = Some(CachedModel {
+                path: model_path.clone(),
+                backend,
+                model,
+            });
+        }
+
+        let cached = cache_guard.as_ref().ok_or("Model cache unexpectedly empty")?;
+        let model = &cached.model;
 
         let ctx_params = LlamaContextParams::default()
             .with_n_ctx(NonZeroU32::new(CTX_SIZE));
         let mut ctx = model
-            .new_context(&backend, ctx_params)
+            .new_context(&cached.backend, ctx_params)
             .map_err(|e| format!("Failed to create llama context: {}", e))?;
 
         let prompt = build_prompt(&text, &style_hints, language.as_deref());

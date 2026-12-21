@@ -7,10 +7,12 @@
  */
 
 export interface AutoCorrectOptions {
-  /** Sentence capitalization, lone "i", and stray double spaces. */
+  /** Sentence capitalization, optional English lone "i", and stray double spaces. */
   corrections: boolean;
-  /** Curly quotes, em dashes, ellipses. */
+  /** Locale-aware curly quotes, em dashes, ellipses. */
   smartPunctuation: boolean;
+  /** Language name (e.g. "English", "French", "German", "auto"). */
+  language?: string;
 }
 
 export interface Correction {
@@ -21,8 +23,24 @@ export interface Correction {
   rule: string;
 }
 
-const WORD_BOUNDARY = /[\s.,;:!?)\]}"'’”]/;
+const WORD_BOUNDARY = /[\s.,;:!?)\]}"'’”»“]/;
 const SENTENCE_END = /[.!?]/;
+const LETTER = /\p{L}/u;
+const LOWER_WORD = /^\p{Ll}+$/u;
+const WORD_CHAR = /[\p{L}'’]/u;
+
+export function isEnglishLanguage(language?: string): boolean {
+  if (!language) return true;
+  const norm = language.trim().toLowerCase();
+  return norm === "" || norm === "auto" || norm === "english" || norm.startsWith("en");
+}
+
+export function doubleQuotePair(language?: string): [string, string] {
+  const norm = (language ?? "").trim().toLowerCase();
+  if (norm === "french" || norm.startsWith("fr")) return ["«\u00A0", "\u00A0»"];
+  if (norm === "german" || norm.startsWith("de")) return ["„", "“"];
+  return ["“", "”"];
+}
 
 /**
  * True when the offset sits at the start of a sentence.
@@ -32,17 +50,14 @@ const SENTENCE_END = /[.!?]/;
  * terminal punctuation that is not a single-letter initial.
  */
 export function startsSentence(text: string, offset: number): boolean {
-  // A new block always starts a sentence, whatever came before it. Checked
-  // first because the walk below stops at the block marker itself: from the
-  // "item" in "intro\n- item" it never reaches the line break.
   const lineStart = text.lastIndexOf("\n", offset - 1) + 1;
   const prefix = text.slice(lineStart, offset);
-  if (/^\s*(?:#{1,6}\s+|[-*+]\s+|\d{1,9}[.)]\s+|>\s?)+["'“‘(\[]*$/.test(prefix)) return true;
+  if (/^\s*(?:#{1,6}\s+|[-*+]\s+|\d{1,9}[.)]\s+|>\s?)+["'“‘„«(\[]*$/.test(prefix)) return true;
 
   let i = offset - 1;
   let sawNewline = false;
 
-  while (i >= 0 && /[\s"'“‘(\[]/.test(text[i])) {
+  while (i >= 0 && /[\s"'“‘„«(\[]/.test(text[i])) {
     if (text[i] === "\n") {
       if (sawNewline) return true;
       sawNewline = true;
@@ -54,12 +69,12 @@ export function startsSentence(text: string, offset: number): boolean {
   if (text[i] !== ".") return true;
 
   let wordStart = i;
-  while (wordStart > 0 && /[A-Za-z.]/.test(text[wordStart - 1])) wordStart -= 1;
-  const word = text.slice(wordStart, i).toLowerCase();
-  return !(word.length === 1 && /[a-z]/.test(word));
+  while (wordStart > 0 && /[\p{L}.]/u.test(text[wordStart - 1])) wordStart -= 1;
+  const word = text.slice(wordStart, i);
+  return !(word.length === 1 && LETTER.test(word));
 }
 
-function smartPunctuation(text: string, pos: number, nextChar = ""): Correction | null {
+function smartPunctuation(text: string, pos: number, nextChar = "", language?: string): Correction | null {
   const typed = text[pos - 1];
 
   if (typed === "." && text.slice(pos - 3, pos) === "..." && text[pos - 4] !== ".") {
@@ -79,7 +94,8 @@ function smartPunctuation(text: string, pos: number, nextChar = ""): Correction 
   if (typed === '"') {
     const before = text[pos - 2];
     const opening = before === undefined || /[\s(\[{—–-]/.test(before);
-    return { from: pos - 1, to: pos, insert: opening ? "“" : "”", rule: "double-quote" };
+    const [openQuote, closeQuote] = doubleQuotePair(language);
+    return { from: pos - 1, to: pos, insert: opening ? openQuote : closeQuote, rule: "double-quote" };
   }
 
   if (typed === "'") {
@@ -96,8 +112,7 @@ function smartPunctuation(text: string, pos: number, nextChar = ""): Correction 
  * Collapses a double space, but only where one is never wanted.
  *
  * Two spaces at the end of a line is a Markdown hard break, so the rule is
- * limited to a double space directly after terminal punctuation — the
- * typewriter habit — and leaves every other run of spaces alone.
+ * limited to a double space directly after terminal punctuation.
  */
 function collapseDoubleSpace(text: string, pos: number): Correction | null {
   if (text[pos - 1] !== " " || text[pos - 2] !== " ") return null;
@@ -117,9 +132,9 @@ function wordCorrection(
 
   let end = pos - 1;
   // A closing quote may follow the word directly; step back over it.
-  while (end > 0 && /["'’”)]/.test(text[end - 1])) end -= 1;
+  while (end > 0 && /["'’”»)]/.test(text[end - 1])) end -= 1;
   let start = end;
-  while (start > 0 && /[A-Za-z']/.test(text[start - 1])) start -= 1;
+  while (start > 0 && WORD_CHAR.test(text[start - 1])) start -= 1;
   if (end <= start) return null;
 
   const word = text.slice(start, end);
@@ -127,20 +142,23 @@ function wordCorrection(
   if (ignoredWords && (ignoredWords.has(word) || ignoredWords.has(word.toLowerCase()))) return null;
 
   if (options.corrections) {
-    // "I" on its own, always.
-    if (word === "i") {
+    // English-only pronoun capitalization (avoid mutating Italian/other "i").
+    if (word === "i" && isEnglishLanguage(options.language)) {
       return { from: start, to: end, insert: "I", rule: "pronoun-i" };
     }
 
     // Sentence capitalization, and only for a word that is entirely lower
     // case — "iPhone" and "eBay" are spelled the way their owners spell them.
-    if (/^[a-z]+$/.test(word) && startsSentence(text, start)) {
-      return {
-        from: start,
-        to: start + 1,
-        insert: word.charAt(0).toUpperCase(),
-        rule: "capitalize",
-      };
+    if (LOWER_WORD.test(word) && startsSentence(text, start)) {
+      const upper = word[0].toUpperCase();
+      if (upper !== word[0]) {
+        return {
+          from: start,
+          to: start + word[0].length,
+          insert: upper,
+          rule: "capitalize",
+        };
+      }
     }
   }
 
@@ -151,8 +169,6 @@ function wordCorrection(
  * The single entry point: what, if anything, should change right now.
  *
  * `pos` is the caret immediately after the character the writer typed.
- * Returns at most one edit, because applying two at once would need the second
- * to be expressed against the first one's result.
  */
 export function computeAutoCorrection(
   text: string,
@@ -164,7 +180,7 @@ export function computeAutoCorrection(
   if (pos <= 0 || pos > text.length) return null;
 
   if (options.smartPunctuation) {
-    const punctuation = smartPunctuation(text, pos, nextChar);
+    const punctuation = smartPunctuation(text, pos, nextChar, options.language);
     if (punctuation) return punctuation;
   }
 
