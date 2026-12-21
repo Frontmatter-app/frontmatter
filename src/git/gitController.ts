@@ -1,11 +1,8 @@
 /**
  * The one place that talks to git on behalf of the UI.
  *
- * The left-hand Version Control panel and the right-hand history used to each
- * run their own `git log`, hold their own copy of the result, and decide for
- * themselves when it was stale. They drifted: committing in one did not reliably
- * move the other. Everything now flows through here into `useGitStore`, and both
- * panels only read from it.
+ * History used to share git state with a left-hand Version Control panel.
+ * Everything now flows through here into `useGitStore`, and History reads from it.
  *
  * These are plain functions over `useGitStore.getState()` rather than a hook so
  * any component — or a keyboard shortcut — can call them without being mounted
@@ -41,6 +38,21 @@ export function friendlyGitError(raw: string): string {
   if (raw.includes('pathspec') && raw.includes('did not match any files')) return 'No matching files found.';
   if (raw.includes('could not resolve HEAD')) return 'No commits yet in this repository.';
   if (raw.includes('non-fast-forward') || raw.includes('fetch first')) return 'Your branch is behind. Pull first.';
+  if (raw.includes('Author identity unknown') || raw.includes('Please tell me who you are')) {
+    return 'Git user name and email are not configured. Set user.name and user.email in git config.';
+  }
+  if (raw.includes('Authentication failed') || raw.includes('could not read Username')) {
+    return 'Authentication failed. Check your connected GitHub account or git credentials.';
+  }
+  if (raw.includes('Need to specify how to reconcile divergent branches')) {
+    return 'Your local and remote branches have diverged. Reconcile them with git pull --rebase or git pull --no-rebase.';
+  }
+  if (raw.includes('CONFLICT') || raw.includes('unmerged files')) {
+    return 'There are merge conflicts that need to be resolved before continuing.';
+  }
+  if (raw.includes('would be overwritten by checkout')) {
+    return 'Save or commit your local changes before switching branches.';
+  }
   return raw;
 }
 
@@ -178,18 +190,48 @@ export async function checkRemote(): Promise<void> {
  * A history already read at the current HEAD is reused: this is the whole point
  * of keying on HEAD instead of on status.
  */
-export async function loadFileHistory(filePath: string, more = false): Promise<void> {
+export async function loadFileHistory(filePath: string, more = false, force = false): Promise<void> {
   const path = state().workspacePath;
   const head = state().headHash;
   if (!path || head === null || state().repoStatus !== 'repo') return;
 
   const existing = state().fileHistory[filePath];
   if (existing?.loading) return;
-  if (!more && existing && existing.head === head && !existing.error) return;
+  if (!more && !force && existing && existing.head === head && !existing.error) return;
 
-  // Before the first commit there is nothing to read.
+  // Before the first commit there is no git commit history yet, but checkpoints
+  // on `refs/frontmatter/checkpoints` can still exist.
   if (head === '') {
-    state().setFileHistory(filePath, { commits: [], checkpoints: [], head, hasMore: false, loading: false, error: null });
+    state().setFileHistory(filePath, {
+      commits: [],
+      checkpoints: existing?.checkpoints ?? [],
+      head,
+      hasMore: false,
+      loading: true,
+      error: null,
+    });
+    try {
+      const checkpoints = await getGitCheckpoints(path, filePath).catch(() => []);
+      if (state().workspacePath !== path) return;
+      state().setFileHistory(filePath, {
+        commits: [],
+        checkpoints,
+        head,
+        hasMore: false,
+        loading: false,
+        error: null,
+      });
+    } catch (e) {
+      if (state().workspacePath !== path) return;
+      state().setFileHistory(filePath, {
+        commits: [],
+        checkpoints: existing?.checkpoints ?? [],
+        head: '',
+        hasMore: false,
+        loading: false,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
     return;
   }
 
@@ -309,28 +351,40 @@ export async function commit(message: string, options: { push?: boolean } = {}):
 }
 
 /**
- * Commits one document, whatever else is staged.
+ * Commits one document, whatever else is staged, optionally pushing right after.
  *
  * Staged first so a brand-new or modified file is included, then committed with
  * a pathspec so the rest of the index is left exactly as it was.
  */
-export async function commitFile(filePath: string, message: string): Promise<boolean> {
+export async function commitFile(
+  filePath: string,
+  message: string,
+  options: { push?: boolean } = {},
+): Promise<boolean> {
   const path = state().workspacePath;
   const trimmed = message.trim();
   if (!path || !trimmed) return false;
 
   state().setIsCommitting(true);
+  let step = 'Commit';
   try {
     await stageFiles(path, [filePath]);
     const sha = await commitChanges(path, trimmed, [filePath]);
     state().setError(null);
     state().setLastCommitted(sha || 'HEAD', trimmed);
+    if (options.push && state().remoteExists) {
+      step = 'Commit & Push';
+      state().setIsPushing(true);
+      await pushChanges(path);
+      state().setBehindRemote(false);
+    }
     return true;
   } catch (e) {
-    await reportGitError('Commit', e);
+    await reportGitError(step, e);
     return false;
   } finally {
     state().setIsCommitting(false);
+    state().setIsPushing(false);
     await refreshGit({ light: true });
   }
 }
@@ -340,7 +394,9 @@ export async function createCheckpoint(filePath: string, label?: string): Promis
   if (!path || !filePath) return false;
   try {
     await createGitCheckpoint(path, filePath, label);
-    await loadFileHistory(filePath, false);
+    // Force refresh because checkpoints live on refs/frontmatter/checkpoints
+    // and do not move HEAD.
+    await loadFileHistory(filePath, false, true);
     return true;
   } catch (e) {
     console.error('Failed to create git checkpoint:', e);

@@ -59,7 +59,7 @@ pub async fn export_file_html(markdown: String) -> Result<ExportResult, String> 
     match file {
         Some(f) => {
             let path = f.path().to_string_lossy().to_string();
-            std::fs::write(f.path(), &html).map_err(|e| e.to_string())?;
+            crate::atomic_fs::atomic_write(f.path(), html.as_bytes()).map_err(|e| e.to_string())?;
             Ok(ExportResult {
                 path: Some(path),
                 success: true,
@@ -84,7 +84,8 @@ pub async fn export_file_markdown(markdown: String) -> Result<ExportResult, Stri
     match file {
         Some(f) => {
             let path = f.path().to_string_lossy().to_string();
-            std::fs::write(f.path(), markdown).map_err(|e| e.to_string())?;
+            crate::atomic_fs::atomic_write(f.path(), markdown.as_bytes())
+                .map_err(|e| e.to_string())?;
             Ok(ExportResult {
                 path: Some(path),
                 success: true,

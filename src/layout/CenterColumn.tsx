@@ -79,8 +79,8 @@ export function CenterColumn({ className, style }: { className?: string; style?:
     };
   }, [currentDocumentId]);
 
-  const showProseLint = useSettingsStore(state => state.settings.showProseLint);
   const grammarCheck = useSettingsStore(state => state.settings.grammarCheck);
+  const grammarDialect = useSettingsStore(state => state.settings.grammarDialect);
 
   useEffect(() => {
     if (!ydoc || !currentDocumentId) return;
@@ -93,7 +93,7 @@ export function CenterColumn({ className, style }: { className?: string; style?:
     // Readability and inclusive language are computed in the renderer and need
     // no scan at all. Only grammar crosses the IPC boundary, and only in
     // Revise, which is the one stage that draws any of this.
-    if (!showProseLint || !grammarCheck || stage !== 'revise') {
+    if (!grammarCheck || stage !== 'revise') {
       scan().clear();
       return;
     }
@@ -122,7 +122,7 @@ export function CenterColumn({ className, style }: { className?: string; style?:
       const textToScan = latestText;
 
       try {
-        const lints = await invoke<GrammarLint[]>('check_grammar', { text: textToScan });
+        const lints = await invoke<GrammarLint[]>('check_grammar', { text: textToScan, dialect: grammarDialect });
         if (active) {
           lastScannedText = textToScan;
           // Stored with the text it was a check of. Results that the writer has
@@ -179,7 +179,7 @@ export function CenterColumn({ className, style }: { className?: string; style?:
       // the editor to draw on a document they had nothing to do with.
       scan().clear();
     };
-  }, [ydoc, currentDocumentId, showProseLint, grammarCheck, stage]);
+  }, [ydoc, currentDocumentId, grammarCheck, grammarDialect, stage]);
 
   useEffect(() => {
     if (!ydoc) {
@@ -279,21 +279,6 @@ export function CenterColumn({ className, style }: { className?: string; style?:
             className="absolute bottom-6 right-6 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer z-10 border border-[var(--ds-border,var(--editor-fenced-code-border))] bg-[var(--editor-bg-color)] text-[var(--editor-text-color)] opacity-70 hover:opacity-100"
           >
             <ArrowUp style={{ width: '14px', height: '14px' }} />
-          </button>
-        )}
-
-        {focusMode && (
-          <button
-            type="button"
-            className="ds-focus-exit-pill"
-            onClick={() => {
-              if (ydoc) ydoc.getMap('meta').set('focus_mode', false);
-            }}
-            title="Exit focus mode (Esc or ⌘⇧F)"
-          >
-            <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: 'var(--ds-success, #4a6b3a)' }} />
-            <span>Focus Mode</span>
-            <span style={{ opacity: 0.6, fontSize: '10px', marginLeft: 4 }}>Esc</span>
           </button>
         )}
       </div>

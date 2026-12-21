@@ -64,25 +64,41 @@ export function EditorSettings({ matches }: Props) {
       )}
 
       {matches('Spell Check', 'Native spell check', 'spellCheck') && (
-        <SettingRow settingKey="spellCheck" label="Editor: Spell Check" description="Enables or disables native browser spell checker underlining inside the writing window." modified={isModified('spellCheck')} onReset={() => resetSetting('spellCheck')}>
+        <SettingRow settingKey="spellCheck" label="Editor: Spell Check" description="Uses the dictionary already on this laptop: underlines, right-click suggestions, and Learn Spelling." modified={isModified('spellCheck')} onReset={() => resetSetting('spellCheck')}>
           <Toggle settingKey="spellCheck" />
         </SettingRow>
       )}
 
-      {matches('Prose Lint', 'Readability highlights for hard sentences, adverbs and passive voice', 'showProseLint') && (
-        <SettingRow settingKey="showProseLint" label="Editor: Prose Lint" description="Highlights hard-to-read sentences, adverbs, passive voice and wordy phrases so you can see what is slowing a reader down." modified={isModified('showProseLint')} onReset={() => resetSetting('showProseLint')}>
-          <Toggle settingKey="showProseLint" />
-        </SettingRow>
-      )}
-
       {matches('Grammar Check', 'Offline grammar and spelling checking', 'grammarCheck') && (
-        <SettingRow settingKey="grammarCheck" label="Editor: Grammar Check" description="Checks grammar and spelling while revising. Runs entirely on this machine — nothing you write is sent anywhere." modified={isModified('grammarCheck')} onReset={() => resetSetting('grammarCheck')}>
+        <SettingRow settingKey="grammarCheck" label="Editor: Grammar Check" description="Checks grammar while revising. Spelling comes from the laptop dictionary when that is available. Runs entirely on this machine — nothing you write is sent anywhere." modified={isModified('grammarCheck')} onReset={() => resetSetting('grammarCheck')}>
           <Toggle settingKey="grammarCheck" />
         </SettingRow>
       )}
 
-      {matches('Auto Correct', 'Fix typos and capitalization while revising', 'autoCorrect') && (
-        <SettingRow settingKey="autoCorrect" label="Editor: Auto Correct" description="In Revise mode, fixes common misspellings, capitalizes the start of a sentence, and removes a stray double space. Never runs inside code, links or front matter." modified={isModified('autoCorrect')} onReset={() => resetSetting('autoCorrect')}>
+      {matches('Grammar Dialect', 'American British Canadian Australian Indian', 'grammarDialect') && (
+        <SettingRow settingKey="grammarDialect" label="Editor: Grammar Dialect" description="Which English Harper uses for grammar and, when the laptop dictionary is unavailable, spelling." modified={isModified('grammarDialect')} onReset={() => resetSetting('grammarDialect')}>
+          <select
+            value={settings.grammarDialect}
+            onChange={(e) => updateSettings({ grammarDialect: e.target.value as typeof settings.grammarDialect })}
+            className="p-1.5 text-xs bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl outline-none"
+          >
+            <option value="american">American</option>
+            <option value="british">British</option>
+            <option value="canadian">Canadian</option>
+            <option value="australian">Australian</option>
+            <option value="indian">Indian</option>
+          </select>
+        </SettingRow>
+      )}
+
+      {matches('Track Changes', 'Record Revise edits as suggestions', 'trackChanges') && (
+        <SettingRow settingKey="trackChanges" label="Editor: Track Changes" description="In Revise, record edits as suggestions you can accept or reject. Off by default so revising is ordinary editing." modified={isModified('trackChanges')} onReset={() => resetSetting('trackChanges')}>
+          <Toggle settingKey="trackChanges" />
+        </SettingRow>
+      )}
+
+      {matches('Auto Correct', 'Capitalization and spacing while revising', 'autoCorrect') && (
+        <SettingRow settingKey="autoCorrect" label="Editor: Auto Correct" description="In Revise mode, capitalizes the start of a sentence, raises a lone i, and removes a stray double space." modified={isModified('autoCorrect')} onReset={() => resetSetting('autoCorrect')}>
           <Toggle settingKey="autoCorrect" />
         </SettingRow>
       )}

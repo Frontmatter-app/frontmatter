@@ -140,6 +140,14 @@ macro_rules! app_command_handlers {
             $crate::commands::project::add_recent_project,
             $crate::commands::project::clear_recent_projects,
             $crate::commands::grammar::check_grammar,
+            $crate::commands::local_llm::list_local_models,
+            $crate::commands::local_llm::download_local_model,
+            $crate::commands::local_llm::cancel_local_model_download,
+            $crate::commands::local_llm::delete_local_model,
+            $crate::commands::local_llm::check_grammar_local_llm,
+            $crate::commands::spell::spell_available,
+            $crate::commands::spell::spell_check_word,
+            $crate::commands::spell::spell_learn_word,
             $crate::commands::fonts::get_system_fonts,
         ]
     };

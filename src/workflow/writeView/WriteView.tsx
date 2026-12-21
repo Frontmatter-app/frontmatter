@@ -7,14 +7,16 @@ import { SelectionToolbar } from '../../components/SelectionToolbar';
 import { linkCommand } from '../../editor/formatting/commands';
 import { useWriteEditor } from './useWriteEditor';
 import { getContextFromYdoc } from '../../images/imageContext';
+import { ingestImage } from '../../images/imageService';
 import { showToast } from '../../lib/toast';
 
 const WIDTH_MAP: Record<string, string> = { narrow: '560px', medium: '720px', wide: '900px', full: '100%' };
 
 export function WriteView({ ydoc, documentId }: { ydoc: Y.Doc; documentId?: string }) {
   const {
-    containerRef, handleRef, focusMode, readOnlyReason, contextMenuPos, hasSelection,
-    settings, setContextMenuPos, setHasSelection, selToolbar, setSelToolbar, handleAddNote,
+    containerRef, handleRef, editorView, focusMode, readOnlyReason, contextMenuPos, hasSelection,
+    settings, setContextMenuPos, selToolbar, setSelToolbar, handleAddNote,
+    spellHit, handleReplaceWord,
   } = useWriteEditor(ydoc, documentId);
 
   const imageContext = useMemo(() => {
@@ -57,11 +59,28 @@ export function WriteView({ ydoc, documentId }: { ydoc: Y.Doc; documentId?: stri
             setContextMenuPos(null);
           }}
           onPaste={async () => {
-            if (!handleRef.current) return;
+            const view = handleRef.current?.view;
+            if (!view) return;
             try {
+              if (navigator.clipboard?.read) {
+                const items = await navigator.clipboard.read();
+                for (const item of items) {
+                  const imgType = item.types.find((t) => t.startsWith('image/'));
+                  if (imgType && imageContext) {
+                    const blob = await item.getType(imgType);
+                    const ext = imgType.split('/')[1] || 'png';
+                    const result = await ingestImage(blob, imageContext, `pasted.${ext}`);
+                    const md = `![image](${result.url})`;
+                    view.dispatch(view.state.replaceSelection(md));
+                    view.focus();
+                    setContextMenuPos(null);
+                    return;
+                  }
+                }
+              }
               const text = await navigator.clipboard.readText();
-              handleRef.current.view.dispatch(handleRef.current.view.state.replaceSelection(text));
-              handleRef.current.view.focus();
+              view.dispatch(view.state.replaceSelection(text));
+              view.focus();
             } catch {
               showToast('Could not read the clipboard.');
             }
@@ -84,12 +103,14 @@ export function WriteView({ ydoc, documentId }: { ydoc: Y.Doc; documentId?: stri
             }
             setContextMenuPos(null);
           }}
+          spellWord={spellHit?.word}
+          onReplaceWord={handleReplaceWord}
         />,
         document.body
       )}
-      {selToolbar && handleRef.current && (
+      {selToolbar && editorView && (
         <SelectionToolbar
-          view={handleRef.current.view}
+          view={editorView}
           from={selToolbar.from}
           to={selToolbar.to}
           onClose={() => setSelToolbar(null)}

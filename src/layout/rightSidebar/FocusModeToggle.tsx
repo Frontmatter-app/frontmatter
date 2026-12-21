@@ -12,11 +12,8 @@ export function FocusModeToggle({ focusMode, focusSessionWords, wordCount, onTog
   return (
     <div
       style={{
-        position: 'absolute',
-        bottom: 20,
-        left: 0,
-        right: 0,
-        padding: '0 16px',
+        flexShrink: 0,
+        padding: '12px 16px 16px',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'flex-end',
@@ -51,14 +48,14 @@ export function FocusModeToggle({ focusMode, focusSessionWords, wordCount, onTog
         </span>
         <span
           style={{
-            width: 20,
-            height: 20,
+            width: 22,
+            height: 22,
             borderRadius: 'var(--ds-radius-pill, 9999px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: focusMode ? 'var(--ds-success, #4a6b3a)' : 'var(--ds-surface-warm, #e8e6dc)',
-            border: '1px solid var(--ds-border)',
+            backgroundColor: focusMode ? 'var(--ds-success, #4a6b3a)' : 'var(--ds-surface-warm, rgba(127,127,127,0.12))',
+            border: '1px solid var(--ds-border, rgba(127,127,127,0.25))',
             transition: 'background-color 0.2s ease, border-color 0.2s ease',
           }}
         >
@@ -66,8 +63,9 @@ export function FocusModeToggle({ focusMode, focusSessionWords, wordCount, onTog
             style={{
               width: 12,
               height: 12,
-              color: focusMode ? 'var(--ds-primary-contrast, #faf9f5)' : 'transparent',
-              transition: 'color 0.2s ease',
+              color: focusMode ? '#ffffff' : 'var(--ds-fg-meta, currentColor)',
+              opacity: focusMode ? 1 : 0.75,
+              transition: 'color 0.2s ease, opacity 0.2s ease',
             }}
           />
         </span>

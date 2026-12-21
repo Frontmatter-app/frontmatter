@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { invoke } from '../filesystem/tauriCommands';
 import { registry, useDirtyDocsStore } from '../yjs/DocumentRegistry';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { showAlertDialog } from '../lib/tauriDialog';
 
 interface UseWorkspaceEventListenersOptions {
   workspacePath: string | null;
@@ -65,7 +66,18 @@ export function useCloseHandler({ currentDocumentId, documents }: UseWorkspaceEv
         try {
           const action = await invoke<string>('show_unsaved_dialog', { title: docTitle });
           if (action === 'save') {
-            for (const docId of dirtyArray) await registry.saveDocument(docId);
+            let allSaved = true;
+            for (const docId of dirtyArray) {
+              const ok = await registry.saveDocument(docId);
+              if (!ok) allSaved = false;
+            }
+            if (!allSaved) {
+              await showAlertDialog(
+                'Save Failed',
+                'One or more documents could not be saved. The window will stay open so you do not lose your changes.',
+              );
+              return;
+            }
             if (unlisten) unlisten();
             await appWindow.close();
           } else if (action === 'discard') {

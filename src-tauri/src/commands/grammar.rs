@@ -86,20 +86,82 @@ fn severity_for(kind: LintKind) -> &'static str {
     }
 }
 
-/// The linter, built once.
+/// The linter, rebuilt when the dialect changes.
 ///
 /// Loading the curated dictionary parses a finite-state transducer of the whole
 /// English lexicon. Doing that per keystroke would cost more than the linting.
 /// `lint` takes `&mut self` for its internal caches, hence the mutex.
-static LINTER: OnceLock<Mutex<LintGroup>> = OnceLock::new();
+struct CachedLinter {
+    dialect: Dialect,
+    group: LintGroup,
+}
 
-fn linter() -> &'static Mutex<LintGroup> {
-    LINTER.get_or_init(|| {
-        Mutex::new(LintGroup::new_curated(
-            FstDictionary::curated(),
-            Dialect::American,
-        ))
-    })
+static LINTER: OnceLock<Mutex<CachedLinter>> = OnceLock::new();
+
+fn parse_dialect(value: Option<&str>) -> Dialect {
+    match value.unwrap_or("american").to_ascii_lowercase().as_str() {
+        "british" | "uk" | "gb" => Dialect::British,
+        "canadian" | "ca" => Dialect::Canadian,
+        "australian" | "au" => Dialect::Australian,
+        "indian" | "in" => Dialect::Indian,
+        _ => Dialect::American,
+    }
+}
+
+fn linter_for(dialect: Dialect) -> Result<std::sync::MutexGuard<'static, CachedLinter>, String> {
+    let cached = LINTER.get_or_init(|| {
+        Mutex::new(CachedLinter {
+            dialect: Dialect::American,
+            group: LintGroup::new_curated(FstDictionary::curated(), Dialect::American),
+        })
+    });
+    let mut guard = cached
+        .lock()
+        .map_err(|e| format!("Grammar linter lock poisoned: {}", e))?;
+    if guard.dialect != dialect {
+        guard.dialect = dialect;
+        guard.group = LintGroup::new_curated(FstDictionary::curated(), dialect);
+    }
+    Ok(guard)
+}
+
+/// Harper sometimes returns `"They're "` or `"AN"`. A replacement is applied
+/// as-is, so trailing space becomes a double space and a shouted article
+/// lands in the middle of a sentence.
+fn clean_suggestion(original: &str, suggestion: String) -> String {
+    let trimmed = suggestion.trim().to_string();
+    if trimmed.is_empty() {
+        return trimmed;
+    }
+    match_case(original, &trimmed)
+}
+
+fn match_case(original: &str, suggestion: &str) -> String {
+    let orig_letters: String = original.chars().filter(|c| c.is_alphabetic()).collect();
+    if orig_letters.is_empty() {
+        return suggestion.to_string();
+    }
+    let all_upper = orig_letters.chars().all(|c| c.is_uppercase());
+    let first_upper = orig_letters
+        .chars()
+        .next()
+        .map(|c| c.is_uppercase())
+        .unwrap_or(false);
+    if all_upper && orig_letters.chars().count() > 1 {
+        return suggestion.to_uppercase();
+    }
+    if first_upper {
+        let mut chars = suggestion.chars();
+        match chars.next() {
+            Some(first) => {
+                // "AN" offered for "A" has to become "An", not stay shouted.
+                first.to_uppercase().collect::<String>() + &chars.as_str().to_lowercase()
+            }
+            None => String::new(),
+        }
+    } else {
+        suggestion.to_string()
+    }
 }
 
 /// Maps char offsets onto UTF-16 offsets.
@@ -120,17 +182,15 @@ fn utf16_offsets(text: &str) -> Vec<usize> {
     offsets
 }
 
-fn run(text: &str) -> Result<Vec<GrammarLint>, String> {
+fn run(text: &str, dialect: Dialect) -> Result<Vec<GrammarLint>, String> {
     if text.trim().is_empty() {
         return Ok(Vec::new());
     }
 
     let document = Document::new_markdown_default_curated(text);
     let lints = {
-        let mut group = linter()
-            .lock()
-            .map_err(|e| format!("Grammar linter lock poisoned: {}", e))?;
-        group.lint(&document)
+        let mut cached = linter_for(dialect)?;
+        cached.group.lint(&document)
     };
 
     let offsets = utf16_offsets(text);
@@ -146,19 +206,34 @@ fn run(text: &str) -> Result<Vec<GrammarLint>, String> {
                 return None;
             }
 
-            let suggestions = lint
-                .suggestions
-                .iter()
-                .filter_map(|suggestion| match suggestion {
-                    Suggestion::ReplaceWith(chars) => Some(chars.iter().collect::<String>()),
+            let original: String = text
+                .chars()
+                .skip(start_char)
+                .take(end_char - start_char)
+                .collect();
+            let mut suggestions = Vec::new();
+            for suggestion in &lint.suggestions {
+                let cleaned = match suggestion {
+                    Suggestion::ReplaceWith(chars) => {
+                        Some(clean_suggestion(&original, chars.iter().collect::<String>()))
+                    }
                     // "Remove this text" is a replacement with nothing, which
                     // the editor applies the same way.
                     Suggestion::Remove => Some(String::new()),
-                    // An insertion is not a replacement of the flagged span, so
-                    // offering it as one would corrupt the text.
-                    Suggestion::InsertAfter(_) => None,
-                })
-                .collect();
+                    // An insertion after the span is rewritten as a replacement
+                    // of the span with itself plus the inserted text, which is
+                    // the same edit and one the existing apply path can make.
+                    Suggestion::InsertAfter(chars) => Some(clean_suggestion(
+                        &original,
+                        format!("{}{}", original, chars.iter().collect::<String>()),
+                    )),
+                };
+                if let Some(cleaned) = cleaned {
+                    if !suggestions.contains(&cleaned) {
+                        suggestions.push(cleaned);
+                    }
+                }
+            }
 
             Some(GrammarLint {
                 start: offsets[start_char],
@@ -173,10 +248,11 @@ fn run(text: &str) -> Result<Vec<GrammarLint>, String> {
 }
 
 #[tauri::command]
-pub async fn check_grammar(text: String) -> Result<Vec<GrammarLint>, String> {
+pub async fn check_grammar(text: String, dialect: Option<String>) -> Result<Vec<GrammarLint>, String> {
+    let dialect = parse_dialect(dialect.as_deref());
     // Linting is CPU-bound and a long document is not instant. Off the async
     // runtime's worker threads, so a scan cannot stall unrelated commands.
-    tokio::task::spawn_blocking(move || run(&text))
+    tokio::task::spawn_blocking(move || run(&text, dialect))
         .await
         .map_err(|e| format!("Grammar check panicked: {}", e))?
 }
@@ -186,7 +262,7 @@ mod tests {
     use super::*;
 
     fn messages(text: &str) -> Vec<String> {
-        run(text)
+        run(text, Dialect::American)
             .unwrap()
             .into_iter()
             .map(|lint| format!("{}:{}", lint.kind, &text[lint.start..lint.end]))
@@ -237,7 +313,7 @@ mod tests {
     /// nothing fires. No offline rule-based checker will catch this class.
     #[test]
     fn does_not_catch_agreement_that_needs_a_grammar_model() {
-        assert!(run("The cat are sleeping.").unwrap().is_empty());
+        assert!(run("The cat are sleeping.", Dialect::American).unwrap().is_empty());
     }
 
     /// The same ceiling, from a sentence that was reported as a miss.
@@ -252,7 +328,7 @@ mod tests {
     fn does_not_catch_a_wrong_word_form_a_rule_cannot_enumerate() {
         let text = "Here we provide tips for using these templates. \
                     This is wrongs and I like it. what do you think these does?";
-        let kinds: Vec<&str> = run(text)
+        let kinds: Vec<&str> = run(text, Dialect::American)
             .unwrap()
             .iter()
             .map(|lint| &text[lint.start..lint.end])
@@ -262,7 +338,7 @@ mod tests {
 
     #[test]
     fn word_choice_is_an_error_rather_than_a_gentle_suggestion() {
-        let lints = run("He could of gone.").unwrap();
+        let lints = run("He could of gone.", Dialect::American).unwrap();
         let word_choice = lints.iter().find(|l| l.kind == "wordchoice").unwrap();
         assert_eq!(word_choice.severity, "error");
     }
@@ -293,8 +369,8 @@ mod tests {
 
     #[test]
     fn empty_text_produces_no_lints() {
-        assert!(run("").unwrap().is_empty());
-        assert!(run("   \n  ").unwrap().is_empty());
+        assert!(run("", Dialect::American).unwrap().is_empty());
+        assert!(run("   \n  ", Dialect::American).unwrap().is_empty());
     }
 
     #[test]
@@ -309,7 +385,7 @@ mod tests {
     #[test]
     fn finds_a_repeated_word_and_points_at_it() {
         let text = "This is is a sentence.";
-        let lints = run(text).unwrap();
+        let lints = run(text, Dialect::American).unwrap();
         assert!(
             !lints.is_empty(),
             "expected a lint for a doubled word, got none"
@@ -322,10 +398,36 @@ mod tests {
     }
 
     #[test]
+    fn british_dialect_accepts_colour() {
+        let american = run("The colour of the sky.", Dialect::American).unwrap();
+        let british = run("The colour of the sky.", Dialect::British).unwrap();
+        assert!(
+            american.iter().any(|lint| lint.kind == "spelling"),
+            "American English should flag colour, got {:?}",
+            american.iter().map(|l| &l.kind).collect::<Vec<_>>()
+        );
+        assert!(
+            british.iter().all(|lint| lint.kind != "spelling"),
+            "British English should accept colour, got {:?}",
+            british
+                .iter()
+                .map(|l| format!("{}:{:?}", l.kind, l.suggestions))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn suggestions_are_trimmed_and_cased_like_the_original() {
+        assert_eq!(clean_suggestion("Their", "They're ".into()), "They're");
+        assert_eq!(clean_suggestion("A", "AN".into()), "An");
+        assert_eq!(clean_suggestion("a", "an".into()), "an");
+    }
+
+    #[test]
     fn spans_stay_correct_after_a_multi_byte_character() {
         let text = "🎉 Their is a mistake here.";
         let utf16_len = text.encode_utf16().count();
-        for lint in run(text).unwrap() {
+        for lint in run(text, Dialect::American).unwrap() {
             assert!(lint.end <= utf16_len);
             assert!(lint.start < lint.end);
         }

@@ -21,17 +21,13 @@ function type(text: string, options: AutoCorrectOptions = ALL): string {
   return doc;
 }
 
-describe("typo correction", () => {
-  it("fixes a misspelling once the word is finished", () => {
-    expect(type("teh cat", ONLY_CORRECTIONS)).toBe("The cat");
+describe("correction boundaries", () => {
+  it("leaves spelling to the system dictionary", () => {
+    expect(type("I saw teh cat", ONLY_CORRECTIONS)).toBe("I saw teh cat");
   });
 
   it("waits for a word boundary before deciding", () => {
-    expect(computeAutoCorrection("teh", 3, ONLY_CORRECTIONS)).toBeNull();
-  });
-
-  it("keeps the writer's capitalization", () => {
-    expect(type("I saw Teh thing. ", ONLY_CORRECTIONS)).toBe("I saw The thing. ");
+    expect(computeAutoCorrection("hello", 5, ONLY_CORRECTIONS)).toBeNull();
   });
 
   it("leaves a correctly spelled word alone", () => {
@@ -52,8 +48,8 @@ describe("capitalization", () => {
     expect(type("one thing. two things", ONLY_CORRECTIONS)).toBe("One thing. Two things");
   });
 
-  it("does not capitalize after an abbreviation", () => {
-    expect(type("Meet Dr. smith soon", ONLY_CORRECTIONS)).toBe("Meet Dr. smith soon");
+  it("does not capitalize after a single-letter initial", () => {
+    expect(type("J. smith arrived", ONLY_CORRECTIONS)).toBe("J. smith arrived");
   });
 
   it("does not capitalize mid-sentence", () => {
@@ -122,6 +118,14 @@ describe("smart punctuation", () => {
     expect(type("wait--then go", ONLY_PUNCTUATION)).toBe("wait—then go");
   });
 
+  it("turns a double hyphen after a digit into an en dash", () => {
+    expect(type("pages 10--20", ONLY_PUNCTUATION)).toBe("pages 10–20");
+  });
+
+  it("keeps a leading apostrophe before a digit closed", () => {
+    expect(computeAutoCorrection("in '", 4, ONLY_PUNCTUATION, "9")?.insert).toBe("’");
+  });
+
   it("leaves a horizontal rule alone", () => {
     expect(computeAutoCorrection("---", 3, ONLY_PUNCTUATION)).toBeNull();
   });
@@ -147,5 +151,9 @@ describe("bounds", () => {
 
   it("does nothing when both switches are off", () => {
     expect(computeAutoCorrection("teh ", 4, { corrections: false, smartPunctuation: false })).toBeNull();
+  });
+
+  it("skips words in the ignored set", () => {
+    expect(computeAutoCorrection("hello ", 6, ONLY_CORRECTIONS, "", new Set(["hello"]))).toBeNull();
   });
 });

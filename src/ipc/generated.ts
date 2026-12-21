@@ -2,7 +2,7 @@
 // Produced by scripts/generate-ipc.mjs from the #[tauri::command] definitions
 // in src-tauri/src. Run `npm run ipc:gen` after changing a command.
 //
-// 110 commands registered in main.rs.
+// 118 commands registered in main.rs.
 //
 // `unknown` means the Rust type is not a serialisable struct this generator
 // could resolve; narrow it with a cast at the call site.
@@ -144,6 +144,21 @@ export interface GrammarLint {
   suggestions: string[];
 }
 
+export interface LocalModelInfo {
+  id: string;
+  name: string;
+  description: string;
+  filename: string;
+  sizeBytes: number;
+  ramMb: number;
+  recommended: boolean;
+  downloaded: boolean;
+  downloadedBytes: number;
+  path?: string | null;
+  downloading: boolean;
+  runtimeAvailable: boolean;
+}
+
 export interface ObjectSearchResult {
   uuid: string;
   name: string;
@@ -184,6 +199,12 @@ export interface SnapshotMeta {
   label?: string | null;
   word_count?: number | null;
   author?: string | null;
+}
+
+export interface SpellCheckResult {
+  available: boolean;
+  misspelled: boolean;
+  suggestions: string[];
 }
 
 export interface SuccessResponse {
@@ -323,7 +344,15 @@ export interface IpcArgsMap {
   'get_recent_projects': Record<string, never>;
   'add_recent_project': { path: string };
   'clear_recent_projects': Record<string, never>;
-  'check_grammar': { text: string };
+  'check_grammar': { text: string; dialect?: string | null };
+  'list_local_models': Record<string, never>;
+  'download_local_model': { modelId: string };
+  'cancel_local_model_download': { modelId: string };
+  'delete_local_model': { modelId: string };
+  'check_grammar_local_llm': { modelId: string; text: string; styleHints: string[]; language?: string | null };
+  'spell_available': Record<string, never>;
+  'spell_check_word': { word: string };
+  'spell_learn_word': { word: string };
   'get_system_fonts': Record<string, never>;
 }
 
@@ -438,6 +467,14 @@ export interface IpcResultMap {
   'add_recent_project': null;
   'clear_recent_projects': null;
   'check_grammar': GrammarLint[];
+  'list_local_models': LocalModelInfo[];
+  'download_local_model': LocalModelInfo;
+  'cancel_local_model_download': null;
+  'delete_local_model': null;
+  'check_grammar_local_llm': string;
+  'spell_available': boolean;
+  'spell_check_word': SpellCheckResult;
+  'spell_learn_word': null;
   'get_system_fonts': string[];
 }
 
@@ -556,5 +593,13 @@ export const IPC_COMMANDS = [
   'add_recent_project',
   'clear_recent_projects',
   'check_grammar',
+  'list_local_models',
+  'download_local_model',
+  'cancel_local_model_download',
+  'delete_local_model',
+  'check_grammar_local_llm',
+  'spell_available',
+  'spell_check_word',
+  'spell_learn_word',
   'get_system_fonts',
 ] as const;

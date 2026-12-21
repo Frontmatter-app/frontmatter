@@ -54,8 +54,10 @@ function isAdjacent(relPos: Y.RelativePosition, index: number, ytext: Y.Text): b
 export const suggestionsExtension = (
   ytext: Y.Text,
   suggestionManager?: SuggestionManager,
-  authorId?: string
+  authorIdOrGetter?: string | (() => string | undefined)
 ): Extension => {
+  const resolveAuthorId = () =>
+    typeof authorIdOrGetter === 'function' ? authorIdOrGetter() : authorIdOrGetter;
   const suggestionPlugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
@@ -102,6 +104,7 @@ export const suggestionsExtension = (
     // through — there is no need for the separate opt-out effect that used to
     // guard this, which nothing ever dispatched.
     const isUser = tr.annotation(Transaction.userEvent);
+    const authorId = resolveAuthorId();
     if (!isUser || !suggestionManager || !authorId) {
       return tr;
     }

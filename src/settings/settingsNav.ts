@@ -4,6 +4,7 @@ import {
   Palette,
   Sliders,
   SlidersHorizontal,
+  Sparkles,
   Type,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -57,6 +58,13 @@ export const SETTINGS_NAV: SettingsGroupSpec[] = [
         description: 'How Markdown renders as you write.',
         icon: Eye,
         keywords: ['markdown', 'math', 'katex', 'mermaid', 'diagram', 'inline'],
+      },
+      {
+        id: 'localModel',
+        label: 'Local Model',
+        description: 'Offline GGUF models, language, and adaptive writing profile.',
+        icon: Sparkles,
+        keywords: ['llm', 'ai', 'llama', 'gguf', 'grammar', 'language', 'multilingual', 'profile'],
       },
     ],
   },

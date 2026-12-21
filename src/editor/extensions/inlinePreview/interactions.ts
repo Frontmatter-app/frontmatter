@@ -1,10 +1,29 @@
+import { Facet } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { normalizeMarkdownUrl } from './markdown';
 import { resolveImageUrl } from '../../../images/imageService';
-import { showImageContextMenu, setCurrentExcalidrawDocumentId, setImageAnnotationManager, setImageAuthorId, setImageYdoc } from './imageContextMenu';
+import {
+  showImageContextMenu,
+  type ImageInteractionContext,
+} from './imageContextMenu';
 import { openImageLightbox } from './imageLightbox';
 
-export { setCurrentExcalidrawDocumentId, setImageAnnotationManager, setImageAuthorId, setImageYdoc };
+export type { ImageInteractionContext };
+
+const DEFAULT_IMAGE_CONTEXT: ImageInteractionContext = {
+  documentId: null,
+  ydoc: null,
+  authorId: '',
+  annotationManager: null,
+};
+
+/**
+ * Per-editor context for image actions (annotate, add note) so multiple views
+ * never stomp on shared module-level globals.
+ */
+export const imageInteractionFacet = Facet.define<ImageInteractionContext, ImageInteractionContext>({
+  combine: (values) => values[values.length - 1] ?? DEFAULT_IMAGE_CONTEXT,
+});
 
 function isSafePreviewUrl(rawUrl: string) {
   return normalizeMarkdownUrl(rawUrl) !== '';
@@ -38,10 +57,6 @@ export const inlinePreviewInteractions = EditorView.domEventHandlers({
       event.preventDefault();
       event.stopPropagation();
 
-      // Placing the caret used to be gated on the write stage while the event
-      // was swallowed in every stage, so clicking an image anywhere else did
-      // nothing at all — the editor did not even take focus. Revealing the
-      // source is the right response wherever the document is editable.
       const pos = Number(image.dataset.sourceFrom);
       view.dispatch({
         selection: { anchor: pos, head: pos },
@@ -58,15 +73,6 @@ export const inlinePreviewInteractions = EditorView.domEventHandlers({
 
       const sourceFrom = checkbox.dataset.sourceFrom;
       if (sourceFrom) {
-        // `sourceFrom` is the start of this task marker, whose text is exactly
-        // `[ ]` or `[x]`, so the state is one character at `from + 1`.
-        //
-        // This used to rewrite the whole line with `raw.replace('[ ]', '[x]')`,
-        // which toggled the *first* marker-shaped thing on the line — the wrong
-        // box when a line held two, and a literal `[x]` in prose when it held
-        // one. Replacing the entire line was also a delete-and-insert of every
-        // character on it, which under Yjs discards a collaborator's concurrent
-        // edit to the same line; a one-character change merges cleanly.
         const from = Number(sourceFrom);
         const marker = view.state.doc.sliceString(from, from + 3);
         if (/^\[[ xX]\]$/.test(marker)) {
@@ -123,9 +129,6 @@ export const inlinePreviewInteractions = EditorView.domEventHandlers({
     const image = findElement(event.target, '[data-inline-preview-image]');
     if (!image?.dataset.imageUrl) return false;
 
-    // Draft is an outline, not a place to edit images. Write and Revise both
-    // are — this was limited to Revise, so the image menu was unreachable from
-    // the stage where images are actually placed.
     const stage = getStage(view);
     if (stage !== 'revise' && stage !== 'write') return false;
 
@@ -133,7 +136,8 @@ export const inlinePreviewInteractions = EditorView.domEventHandlers({
     event.stopPropagation();
     const from = image.dataset.sourceFrom !== undefined ? Number(image.dataset.sourceFrom) : undefined;
     const to = image.dataset.sourceTo !== undefined ? Number(image.dataset.sourceTo) : undefined;
-    showImageContextMenu(event.clientX, event.clientY, image.dataset.imageUrl, image.dataset.imageAlt || '', from, to);
+    const context = view.state.facet(imageInteractionFacet);
+    showImageContextMenu(event.clientX, event.clientY, image.dataset.imageUrl, image.dataset.imageAlt || '', context, from, to);
     return true;
-  }
+  },
 });

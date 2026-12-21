@@ -5,8 +5,12 @@ import { SuggestionManager, Suggestion } from "../../yjs/suggestions";
 import { toAbsolute } from "../../yjs/relativePositions";
 import { useProseScanStore } from "../../review/proseScanStore";
 import { analyzeDocument } from "../../review/lintPipeline";
-import { useLintSelection, REVEAL_LINT_ISSUE, APPLY_LINT_FIX } from "../../review/lintSelectionStore";
-import type { LintIgnoreState, LintIssue, ReviewKind } from "../../review/lintTypes";
+import { osSpellAvailable } from "../../review/osSpell";
+import { useSettingsStore } from "../../settings/settingsStore";
+import { useLintSelection, dispatchRevealIssue, dispatchApplyFix } from "../../review/lintSelectionStore";
+import type { LintIgnoreState, LintIssue } from "../../review/lintTypes";
+import { buildReviewIssues } from "../../review/reviewTiers";
+import { useWriterProfileStore } from "../../review/writerProfile";
 import { useSidebarContext } from "../SidebarContext";
 import { guardRepoAuth, guardRepoPermission } from "../../permissions/permissionGuards";
 import * as Y from "yjs";
@@ -30,22 +34,46 @@ export function useReviewState({ ydoc, stage, currentDocumentId, currentUserName
   const sugManagerRef = useRef<SuggestionManager | null>(null);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
-  const [reviewFilter, setReviewFilter] = useState<ReviewKind | "all">("all");
+  const reviewTab = useLintSelection((s) => s.reviewTab);
+  const setReviewTab = useLintSelection((s) => s.setReviewTab);
   const cardRefs = useRef<{ [key: string]: HTMLDivElement | null }>({});
 
   const grammarScan = useProseScanStore((s) => s.grammar);
   const grammarError = useProseScanStore((s) => s.grammarError);
   const activeLintIssueId = useLintSelection((s) => s.activeIssueId);
+  const spellCheck = useSettingsStore((s) => s.settings.spellCheck);
+  const grammarCheck = useSettingsStore((s) => s.settings.grammarCheck);
+  const adaptiveLearning = useSettingsStore((s) => s.settings.adaptiveLearning);
+  const localLlmIssues = useProseScanStore((s) => s.localLlmIssues);
+  const ruleStats = useWriterProfileStore((s) => s.profile.ruleStats);
+  const personalDictionary = useWriterProfileStore((s) => s.profile.personalDictionary);
+  const [osSpell, setOsSpell] = useState(false);
+
+  useEffect(() => {
+    void osSpellAvailable().then(setOsSpell);
+  }, []);
 
   // Same call the editor makes, memoized inside the pipeline: whichever of the
   // two runs second in a tick reuses the first one's result rather than
   // re-parsing the document.
   const analysis = useMemo(
-    () => analyzeDocument(docText, grammarScan, lintIgnoreState),
-    [docText, grammarScan, lintIgnoreState],
+    () => analyzeDocument(docText, grammarScan, lintIgnoreState, {
+      hideSpelling: Boolean(spellCheck && osSpell),
+      includeGrammar: grammarCheck,
+    }),
+    [docText, grammarScan, lintIgnoreState, spellCheck, osSpell, grammarCheck],
   );
-  const lintIssues = analysis.issues;
-  const readabilityStats = analysis.stats;
+  // The same curation the editor applies, so a card and its highlight can never
+  // disagree about whether an issue exists.
+  const lintIssues = useMemo(
+    () =>
+      buildReviewIssues(analysis.issues, localLlmIssues, docText, {
+        adaptive: adaptiveLearning,
+        ruleStats,
+        dictionary: new Set(personalDictionary),
+      }),
+    [analysis.issues, localLlmIssues, docText, adaptiveLearning, ruleStats, personalDictionary],
+  );
 
   useEffect(() => {
     setAnnotations([]); setSuggestions([]);
@@ -104,11 +132,11 @@ export function useReviewState({ ydoc, stage, currentDocumentId, currentUserName
    */
   const handleJumpToIssue = (issue: LintIssue) => {
     useLintSelection.getState().setActiveIssueId(issue.id);
-    window.dispatchEvent(new CustomEvent(REVEAL_LINT_ISSUE, { detail: { issue } }));
+    dispatchRevealIssue(issue);
   };
 
   const handleApplyFix = (issue: LintIssue, replacement: string) => {
-    window.dispatchEvent(new CustomEvent(APPLY_LINT_FIX, { detail: { issue, replacement } }));
+    dispatchApplyFix(issue, replacement);
   };
 
   /**
@@ -147,6 +175,35 @@ export function useReviewState({ ydoc, stage, currentDocumentId, currentUserName
   const handleAcceptSuggestion = (sug: Suggestion) => settleSuggestion(sug, 'accepted');
   const handleRejectSuggestion = (sug: Suggestion) => settleSuggestion(sug, 'rejected');
 
+  const handleSettleAllSuggestions = async (outcome: 'accepted' | 'rejected') => {
+    const action = outcome === 'accepted' ? 'accept all suggestions' : 'reject all suggestions';
+    if (!(await guardRepoAuth(isRepoContext, user, action))) return;
+    if (!(await guardRepoPermission(perms.canWriteFile(), action))) return;
+    if (!sugManagerRef.current || !ydoc || suggestions.length === 0) return;
+
+    const deletions: { from: number; to: number }[] = [];
+    for (const sug of suggestions) {
+      const removesText = outcome === 'accepted' ? sug.type === 'delete' : sug.type === 'insert';
+      if (!removesText) continue;
+      const startAbs = toAbsolute(sug.start_pos, ydoc);
+      const endAbs = toAbsolute(sug.end_pos, ydoc);
+      if (startAbs && endAbs && startAbs.index < endAbs.index) {
+        deletions.push({ from: startAbs.index, to: endAbs.index });
+      }
+    }
+    deletions.sort((a, b) => b.from - a.from);
+
+    const ytext = ydoc.getText('markdown');
+    ydoc.transact(() => {
+      for (const del of deletions) {
+        ytext.delete(del.from, del.to - del.from);
+      }
+      for (const sug of suggestions) {
+        sugManagerRef.current?.resolveSuggestion(sug.id, outcome);
+      }
+    }, 'suggestion-apply');
+  };
+
   const onAddSuggestionReply = (sugId: string, text: string) => {
     if (!sugManagerRef.current) return;
     if (!isRepoContext) { sugManagerRef.current.addReply(sugId, text, currentUserName); return; }
@@ -169,11 +226,11 @@ export function useReviewState({ ydoc, stage, currentDocumentId, currentUserName
   };
 
   return {
-    annotations, suggestions, reviewFilter, setReviewFilter, cardRefs,
-    lintIssues, readabilityStats, grammarError,
+    annotations, suggestions, reviewTab, setReviewTab, cardRefs,
+    lintIssues, grammarError,
     activeAnnotationId, activeSuggestionId, activeLintIssueId,
     handleCardClick, handleJumpToIssue, handleApplyFix,
-    handleAcceptSuggestion, handleRejectSuggestion,
+    handleAcceptSuggestion, handleRejectSuggestion, handleSettleAllSuggestions,
     onAddSuggestionReply, onAddAnnotationReply, onResolveAnnotation,
   };
 }

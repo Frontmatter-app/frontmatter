@@ -4,6 +4,7 @@ import { referenceConfigFacet, referenceContextField } from './referenceContext'
 import { referencePickerExtension } from './referencePickerBundle';
 import {
   resolvedObjectsField,
+  transclusionMarkersField,
   transclusionDecoField,
   transclusionPlugin,
   transclusionTheme,
@@ -39,8 +40,9 @@ export function referencesExtension(options: ReferencesOptions = {}): Extension[
   return [
     referenceConfigFacet.of({ docPath, ydoc }),
     referenceContextField,
-    // Order matters: the resolved-object cache must exist before the field that
-    // decorates from it, and the async loader runs after both.
+    // Order matters: markers and resolved-object cache must exist before the
+    // field that decorates from them, and the async loader runs after both.
+    transclusionMarkersField,
     resolvedObjectsField,
     transclusionDecoField,
     transclusionPlugin,

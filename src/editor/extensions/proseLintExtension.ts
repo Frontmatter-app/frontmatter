@@ -19,13 +19,39 @@ import { RangeSetBuilder, StateEffect, StateField, type Extension } from "@codem
 import type { LintCategory, LintIssue } from "../../review/lintTypes";
 import { getIssueLocationText } from "../../review/lintTypes";
 import { issueAt } from "../../review/lintPipeline";
+import { dispatchApplyFix } from "../../review/lintSelectionStore";
+import { isSentenceLevel, tierOf, type ReviewTier } from "../../review/reviewTiers";
+
+export interface LintFilter {
+  /** Tiers the writer has switched on. */
+  tiers: ReviewTier[];
+  /** Whether whole-sentence readability tints are drawn. */
+  lens: boolean;
+}
+
+export const DEFAULT_LINT_FILTER: LintFilter = {
+  tiers: ["correctness"],
+  lens: false,
+};
+
+/** In a tier the writer has switched on. */
+export function isIssueVisible(issue: LintIssue, filter: LintFilter): boolean {
+  return filter.tiers.includes(tierOf(issue));
+}
+
+/** Visible, and not a sentence tint the lens is hiding. */
+export function isIssueDrawn(issue: LintIssue, filter: LintFilter): boolean {
+  return isIssueVisible(issue, filter) && (filter.lens || !isSentenceLevel(issue));
+}
 
 export const setLintIssuesEffect = StateEffect.define<LintIssue[]>();
 export const setActiveLintIssueEffect = StateEffect.define<string | null>();
+export const setLintFilterEffect = StateEffect.define<LintFilter>();
 
 interface LintFieldValue {
   issues: LintIssue[];
   activeId: string | null;
+  filter: LintFilter;
   decorations: DecorationSet;
 }
 
@@ -62,10 +88,19 @@ const ACTIVE_MARKS: Record<LintCategory, Decoration> = Object.fromEntries(
   ]),
 ) as Record<LintCategory, Decoration>;
 
-function buildDecorations(issues: LintIssue[], activeId: string | null, docLength: number): DecorationSet {
+function buildDecorations(
+  issues: LintIssue[],
+  activeId: string | null,
+  filter: LintFilter,
+  docLength: number,
+): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   // `issues` is already sorted by `from`, which is what RangeSetBuilder needs.
   for (const issue of issues) {
+    if (!isIssueVisible(issue, filter)) continue;
+    // A sentence tint is drawn only under the lens, or while it is the issue
+    // being looked at, so the page stays quiet until the writer asks.
+    if (!filter.lens && isSentenceLevel(issue) && issue.id !== activeId) continue;
     const from = Math.max(0, Math.min(issue.from, docLength));
     const to = Math.max(from, Math.min(issue.to, docLength));
     if (to <= from) continue;
@@ -77,56 +112,79 @@ function buildDecorations(issues: LintIssue[], activeId: string | null, docLengt
 
 export const lintIssueField = StateField.define<LintFieldValue>({
   create() {
-    return { issues: [], activeId: null, decorations: Decoration.none };
+    return { issues: [], activeId: null, filter: DEFAULT_LINT_FILTER, decorations: Decoration.none };
   },
   update(value, tr) {
-    let next = value;
+    let issues = value.issues;
+    let activeId = value.activeId;
+    let filter = value.filter;
+    let replacedIssues = false;
+    let needsRebuild = false;
 
     for (const effect of tr.effects) {
       if (effect.is(setLintIssuesEffect)) {
-        next = {
-          issues: effect.value,
-          activeId: next.activeId,
-          decorations: buildDecorations(effect.value, next.activeId, tr.state.doc.length),
-        };
+        issues = effect.value;
+        replacedIssues = true;
+        needsRebuild = true;
       } else if (effect.is(setActiveLintIssueEffect)) {
-        if (effect.value === next.activeId) continue;
-        next = {
-          issues: next.issues,
-          activeId: effect.value,
-          decorations: buildDecorations(next.issues, effect.value, tr.state.doc.length),
-        };
+        if (effect.value !== activeId) {
+          activeId = effect.value;
+          needsRebuild = true;
+        }
+      } else if (effect.is(setLintFilterEffect)) {
+        filter = effect.value;
+        needsRebuild = true;
       }
     }
 
-    if (next === value && tr.docChanged) {
-      // Between scans, follow the edits instead of redrawing against stale
-      // offsets. `mapPos` keeps a highlight on its word while the writer types
-      // ahead of it; the next scan replaces the set outright.
-      //
-      // An issue the edit did not move is passed through untouched rather than
-      // copied. Now that the analysis no longer truncates at a thousand, a long
-      // document can hold many thousands of these, and everything above the
-      // caret is unaffected by a keystroke — there is no reason to allocate a
-      // new object for each of them on every character typed.
+    if (tr.docChanged && !replacedIssues) {
+      // Always map held issue ranges through edits, even if a filter or active-id
+      // effect landed in the same transaction. Otherwise rebuilding decorations
+      // from unmapped offsets shifts highlights by the edit length.
+      issues = issues.map((issue) => {
+        const from = tr.changes.mapPos(issue.from, 1);
+        const to = tr.changes.mapPos(issue.to, -1);
+        return from === issue.from && to === issue.to ? issue : { ...issue, from, to };
+      });
+    }
+
+    if (needsRebuild) {
       return {
-        issues: value.issues.map((issue) => {
-          const from = tr.changes.mapPos(issue.from, 1);
-          const to = tr.changes.mapPos(issue.to, -1);
-          return from === issue.from && to === issue.to ? issue : { ...issue, from, to };
-        }),
-        activeId: value.activeId,
+        issues,
+        activeId,
+        filter,
+        decorations: buildDecorations(issues, activeId, filter, tr.state.doc.length),
+      };
+    }
+
+    if (tr.docChanged) {
+      return {
+        issues,
+        activeId,
+        filter,
         decorations: value.decorations.map(tr.changes),
       };
     }
 
-    return next;
+    return value;
   },
   provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
 });
 
 export function getLintIssues(view: EditorView): LintIssue[] {
   return view.state.field(lintIssueField, false)?.issues ?? [];
+}
+
+export function getVisibleLintIssues(view: EditorView): LintIssue[] {
+  const field = view.state.field(lintIssueField, false);
+  if (!field) return [];
+  return field.issues.filter((issue) => isIssueVisible(issue, field.filter));
+}
+
+export function getDrawnLintIssues(view: EditorView): LintIssue[] {
+  const field = view.state.field(lintIssueField, false);
+  if (!field) return [];
+  return field.issues.filter((issue) => isIssueDrawn(issue, field.filter));
 }
 
 export const proseLintTheme = EditorView.theme({
@@ -146,16 +204,16 @@ export const proseLintTheme = EditorView.theme({
     boxShadow: "inset 0 -1.5px 0 0 rgba(245, 158, 11, 0.75)",
   },
   ".cm-prose-passive": {
-    backgroundColor: "color-mix(in srgb, var(--editor-bg-color, #fff) 80%, #10b981 20%)",
-    boxShadow: "inset 0 -1.5px 0 0 rgba(16, 185, 129, 0.8)",
+    backgroundColor: "transparent",
+    boxShadow: "inset 0 -1.5px 0 0 rgba(16, 185, 129, 0.55)",
   },
   ".cm-prose-adverb": {
-    backgroundColor: "color-mix(in srgb, var(--editor-bg-color, #fff) 80%, #3b82f6 20%)",
-    boxShadow: "inset 0 -1.5px 0 0 rgba(59, 130, 246, 0.8)",
+    backgroundColor: "transparent",
+    boxShadow: "inset 0 -1.5px 0 0 rgba(59, 130, 246, 0.55)",
   },
   ".cm-prose-complex": {
-    backgroundColor: "color-mix(in srgb, var(--editor-bg-color, #fff) 80%, #a855f7 20%)",
-    boxShadow: "inset 0 -1.5px 0 0 rgba(168, 85, 247, 0.8)",
+    backgroundColor: "transparent",
+    boxShadow: "inset 0 -1.5px 0 0 rgba(168, 85, 247, 0.55)",
   },
   ".cm-prose-inclusive": {
     backgroundColor: "transparent",
@@ -233,46 +291,76 @@ export const proseLintTheme = EditorView.theme({
  * the document happened to contain. It also positioned itself against
  * `window.scrollY` and attached a document-wide mousedown listener per show.
  */
-const lintTooltip = hoverTooltip((view, pos): Tooltip | null => {
-  const issue = issueAt(getLintIssues(view), pos);
-  if (!issue) return null;
-
-  return {
-    pos: issue.from,
-    end: issue.to,
-    above: true,
-    create: () => {
-      const dom = document.createElement("div");
-      dom.className = "cm-prose-tooltip";
-
-      const rule = dom.appendChild(document.createElement("div"));
-      rule.className = "cm-prose-tooltip-rule";
-      rule.textContent = `${issue.severity} · ${issue.rule}`;
-
-      const message = dom.appendChild(document.createElement("div"));
-      message.className = "cm-prose-tooltip-message";
-      message.textContent = issue.message;
-
-      if (issue.description) {
-        const detail = dom.appendChild(document.createElement("div"));
-        detail.className = "cm-prose-tooltip-detail";
-        detail.textContent = issue.description;
-      }
-
-      if (issue.replacements.length > 0) {
-        const fix = dom.appendChild(document.createElement("div"));
-        fix.className = "cm-prose-tooltip-detail";
-        fix.textContent = `Try: ${issue.replacements.filter(Boolean).join(", ")}`;
-      }
-
-      const location = dom.appendChild(document.createElement("div"));
-      location.className = "cm-prose-tooltip-rule";
-      location.textContent = getIssueLocationText(issue);
-
-      return { dom };
-    },
+function createLintTooltip(options: ProseLintOptions) {
+  const makeActionButton = (label: string, onClick: () => void) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.style.cssText = "display:inline-block;margin:4px 4px 0 0;padding:2px 6px;border-radius:6px;border:1px solid rgba(127,127,127,.25);background:transparent;color:inherit;cursor:pointer;font:inherit;";
+    button.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      onClick();
+    });
+    return button;
   };
-}, { hoverTime: 250 });
+
+  return hoverTooltip((view, pos): Tooltip | null => {
+    const issue = issueAt(getDrawnLintIssues(view), pos);
+    if (!issue) return null;
+
+    return {
+      pos: issue.from,
+      end: issue.to,
+      above: true,
+      create: () => {
+        const dom = document.createElement("div");
+        dom.className = "cm-prose-tooltip";
+
+        const rule = dom.appendChild(document.createElement("div"));
+        rule.className = "cm-prose-tooltip-rule";
+        rule.textContent = `${issue.severity} · ${issue.rule}`;
+
+        const message = dom.appendChild(document.createElement("div"));
+        message.className = "cm-prose-tooltip-message";
+        message.textContent = issue.message;
+
+        if (issue.description) {
+          const detail = dom.appendChild(document.createElement("div"));
+          detail.className = "cm-prose-tooltip-detail";
+          detail.textContent = issue.description;
+        }
+
+        const replacements = issue.replacements.filter(Boolean);
+        if (replacements.length > 0) {
+          const fix = dom.appendChild(document.createElement("div"));
+          fix.className = "cm-prose-tooltip-detail";
+          for (const replacement of replacements) {
+            fix.appendChild(makeActionButton(replacement, () => {
+              dispatchApplyFix(issue, replacement);
+            }));
+          }
+        }
+
+        if (options.onIgnoreOnce || options.onIgnoreRule) {
+          const actions = dom.appendChild(document.createElement("div"));
+          actions.className = "cm-prose-tooltip-detail";
+          if (options.onIgnoreOnce) {
+            actions.appendChild(makeActionButton("Dismiss", () => options.onIgnoreOnce?.(issue)));
+          }
+          if (options.onIgnoreRule) {
+            actions.appendChild(makeActionButton("Hide rule", () => options.onIgnoreRule?.(issue)));
+          }
+        }
+
+        const location = dom.appendChild(document.createElement("div"));
+        location.className = "cm-prose-tooltip-rule";
+        location.textContent = getIssueLocationText(issue);
+
+        return { dom };
+      },
+    };
+  }, { hoverTime: 250 });
+}
 
 /**
  * Reports which issue the caret sits in.
@@ -288,7 +376,8 @@ function activationWatcher(onActivate?: (issue: LintIssue | null) => void): Exte
     if (!field) return;
 
     const pos = update.state.selection.main.head;
-    const issue = issueAt(field.issues, pos);
+    const visible = field.issues.filter((issue) => isIssueVisible(issue, field.filter));
+    const issue = issueAt(visible, pos);
     const nextId = issue?.id ?? null;
     if (nextId === field.activeId) return;
 
@@ -304,10 +393,12 @@ function activationWatcher(onActivate?: (issue: LintIssue | null) => void): Exte
 export interface ProseLintOptions {
   /** Called when the active issue changes, including when it becomes none. */
   onActivate?: (issue: LintIssue | null) => void;
+  onIgnoreOnce?: (issue: LintIssue) => void;
+  onIgnoreRule?: (issue: LintIssue) => void;
 }
 
 export function proseLintExtension(options: ProseLintOptions = {}): Extension {
-  return [lintIssueField, proseLintTheme, lintTooltip, activationWatcher(options.onActivate)];
+  return [lintIssueField, proseLintTheme, createLintTooltip(options), activationWatcher(options.onActivate)];
 }
 
 /**

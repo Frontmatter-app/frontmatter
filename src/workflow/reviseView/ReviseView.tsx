@@ -28,6 +28,8 @@ export function ReviseView({
     handleDelete,
     handleAddNote,
     handleInsertLink,
+    handleReplaceWord,
+    spellHit,
     onCloseContextMenu,
   } = useReviseEditor(ydoc, documentId);
 
@@ -65,6 +67,8 @@ export function ReviseView({
         onAddNote={handleAddNote}
         onInsertLink={handleInsertLink}
         onDelete={handleDelete}
+        spellWord={spellHit?.word}
+        onReplaceWord={handleReplaceWord}
       />
     </div>
   );

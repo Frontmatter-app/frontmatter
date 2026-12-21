@@ -219,6 +219,28 @@ pub async fn get_last_workspace() -> Result<Option<String>, String> {
         .map(|s| s.to_string());
 
     if let Some(ref path) = last {
+        // The old default workspace. Reopening it made every launch look like a
+        // "Personal" folder the user never chose. Clear it once; opening that
+        // folder later is a real choice and should stick.
+        let already_cleared = config
+            .get("legacy_personal_cleared")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        if !already_cleared
+            && default_local_folder().ok().as_deref() == Some(std::path::Path::new(path))
+        {
+            let mut next = config.clone();
+            next["legacy_personal_cleared"] = serde_json::Value::Bool(true);
+            if let Some(obj) = next.as_object_mut() {
+                obj.remove("last_workspace");
+            }
+            let _ = tokio::fs::write(
+                &config_path,
+                serde_json::to_string_pretty(&next).unwrap_or_else(|_| "{}".into()),
+            )
+            .await;
+            return Ok(None);
+        }
         if std::path::Path::new(path).exists() {
             return Ok(last);
         }

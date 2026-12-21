@@ -1,27 +1,72 @@
 import { create } from "zustand";
+import type { LintIssue } from "./lintTypes";
+import type { CorrectionEdit } from "./correctDocument";
+
+export type ReviewTab = "issues" | "changes" | "notes";
+
+export interface ReviseCommandHandlers {
+  revealIssue: (issue: LintIssue) => void;
+  applyFix: (issue: LintIssue, replacement: string) => void;
+  stepIssue: (direction: number) => void;
+  applyCorrectionEdits: (edits: CorrectionEdit[], options: { trackChanges: boolean }) => number;
+  getDocText: () => string;
+}
 
 /**
- * Which prose issue is currently under the caret.
+ * Which prose issue is currently under the caret, which sidebar tab is open,
+ * and a typed command bridge to the mounted Revise editor.
  *
- * A store of its own rather than another field on the workspace context: the
- * caret moves on every keypress, and putting this in the workspace value would
- * re-render the explorer, the tab bar and both sidebars each time. Only the
- * review list subscribes.
+ * Kept in its own store so a caret move or a tab switch does not re-render the
+ * explorer, the tab bar and unrelated panes.
  */
 interface LintSelectionState {
   activeIssueId: string | null;
-  /** Set by the sidebar so the editor knows the jump came from a card click. */
   setActiveIssueId: (id: string | null) => void;
+  reviewTab: ReviewTab;
+  setReviewTab: (tab: ReviewTab) => void;
+  activeDocumentId: string | null;
+  handlers: ReviseCommandHandlers | null;
+  registerHandlers: (documentId: string, handlers: ReviseCommandHandlers | null) => void;
 }
 
 export const useLintSelection = create<LintSelectionState>((set) => ({
   activeIssueId: null,
   setActiveIssueId: (activeIssueId) =>
     set((state) => (state.activeIssueId === activeIssueId ? state : { activeIssueId })),
+  reviewTab: "issues",
+  setReviewTab: (reviewTab) => set((state) => (state.reviewTab === reviewTab ? state : { reviewTab })),
+  activeDocumentId: null,
+  handlers: null,
+  registerHandlers: (documentId, handlers) =>
+    set((state) => {
+      if (handlers === null && state.activeDocumentId !== documentId) return state;
+      return {
+        activeDocumentId: handlers ? documentId : null,
+        handlers,
+      };
+    }),
 }));
 
-/** Asks the open editor to scroll to, select and highlight an issue. */
-export const REVEAL_LINT_ISSUE = "editor-reveal-lint-issue";
+export function dispatchRevealIssue(issue: LintIssue): void {
+  useLintSelection.getState().handlers?.revealIssue(issue);
+}
 
-/** Asks the open editor to replace an issue's text with one of its fixes. */
-export const APPLY_LINT_FIX = "editor-apply-lint-fix";
+export function dispatchApplyFix(issue: LintIssue, replacement: string): void {
+  useLintSelection.getState().handlers?.applyFix(issue, replacement);
+}
+
+export function dispatchStepIssue(direction: number): void {
+  useLintSelection.getState().handlers?.stepIssue(direction);
+}
+
+export function dispatchApplyCorrectionEdits(
+  edits: CorrectionEdit[],
+  options: { trackChanges: boolean },
+): number {
+  return useLintSelection.getState().handlers?.applyCorrectionEdits(edits, options) ?? 0;
+}
+
+export function getReviseDocText(): string | null {
+  const handlers = useLintSelection.getState().handlers;
+  return handlers ? handlers.getDocText() : null;
+}

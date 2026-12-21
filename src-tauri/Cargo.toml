@@ -35,6 +35,14 @@ tracing = "0.1"
 linguist = "0.1.10"
 harper-core = "2.8.0"
 
+# The OS spell checker. On macOS this is NSSpellChecker, which already holds
+# the user's language, dialect, and learned words. Other platforms keep the
+# native webview underlines and fall back to Harper for sidebar spelling.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSSpellChecker", "NSResponder", "NSApplication"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSRange", "NSString", "NSUserDefaults", "NSObject"] }
+
 # HTTP for the OAuth device flow, which cannot run in the webview: the
 # provider's device endpoints send no CORS headers. rustls rather than
 # native-tls to avoid an OpenSSL build dependency.
@@ -44,7 +52,10 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 # `sync-secret-service` select the platform backends; without a feature the
 # crate compiles to a no-op store that silently keeps nothing.
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+llama-cpp-2 = { version = "0.1", optional = true }
 
 [features]
 # Webview inspector. Enabled for `tauri dev`; omitted from release builds.
 devtools = ["tauri/devtools"]
+# Optional in-process llama.cpp (`llama-cpp-2`) grammar inference. Requires cmake.
+local-llm = ["dep:llama-cpp-2"]

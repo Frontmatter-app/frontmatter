@@ -3,6 +3,7 @@ import type * as Y from 'yjs';
 import type { EditorView } from '@codemirror/view';
 import { extractImageRefs, prepareAssets, setImageBaseDir } from './assetResolver';
 import { refreshInlinePreviewEffect } from '../editor/extensions/inlinePreview/settingsRefresh';
+import { docMetaField } from '../editor/extensions/inlinePreview/markdownAnalysis';
 import type { ImageContext } from './imageTypes';
 
 /**
@@ -34,7 +35,10 @@ export function useDocumentAssets(
     let active = true;
 
     const run = async () => {
-      const refs = extractImageRefs(ydoc.getText('markdown').toString());
+      const meta = view?.dom.isConnected ? view.state.field(docMetaField, false) : undefined;
+      const refs = meta
+        ? Array.from(new Set(meta.blockImages.map((img) => img.url)))
+        : extractImageRefs(ydoc.getText('markdown').toString());
       if (refs.length === 0) return;
       const changed = await prepareAssets(refs, { documentId, docDir });
       // Only redraw when something actually resolved, so this cannot loop.

@@ -25,7 +25,7 @@ fn credential_helper_args(token: &Option<String>) -> Vec<String> {
             "-c".into(),
             // x-access-token is what GitHub expects as the username for an
             // OAuth token; GitLab and Gitea accept any non-empty username.
-            "credential.helper=!f() { echo username=x-access-token; echo password=$FM_FORGE_TOKEN; }; f"
+            "credential.helper=!f() { echo username=x-access-token; echo \"password=$FM_FORGE_TOKEN\"; }; f"
                 .into(),
         ],
         None => Vec::new(),
@@ -60,8 +60,9 @@ pub async fn git_clone(
         command.env("FM_FORGE_TOKEN", secret);
     }
 
-    let output = command
-        .output()
+    let output = tokio::task::spawn_blocking(move || command.output())
+        .await
+        .map_err(|e| format!("git clone task failed: {}", e))?
         .map_err(|e| format!("Failed to run git: {}", e))?;
 
     if !output.status.success() {

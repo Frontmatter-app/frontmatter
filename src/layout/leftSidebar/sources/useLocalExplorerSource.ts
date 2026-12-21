@@ -76,7 +76,7 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
 
     return {
       id: 'local',
-      label: workspacePath ? workspacePath.split('/').filter(Boolean).pop() || workspacePath : 'Local',
+      label: 'Files',
       tree,
       capabilities,
       emptyMessage: 'This folder is empty.',

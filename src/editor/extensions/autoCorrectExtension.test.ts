@@ -39,14 +39,14 @@ async function typeChar(view: EditorView, char: string, at = view.state.doc.leng
 }
 
 describe("in prose", () => {
-  it("fixes a typo when the word is finished", async () => {
-    const view = mount("I saw teh");
+  it("capitalizes a sentence start when the word is finished", async () => {
+    const view = mount("hello");
     await typeChar(view, " ");
-    expect(view.state.doc.toString()).toBe("I saw the ");
+    expect(view.state.doc.toString()).toBe("Hello ");
   });
 
   it("leaves the caret after the corrected word", async () => {
-    const view = mount("I saw teh");
+    const view = mount("hello");
     await typeChar(view, " ");
     expect(view.state.selection.main.head).toBe(view.state.doc.length);
   });
@@ -59,15 +59,15 @@ describe("in prose", () => {
   });
 
   it("does nothing when both switches are off", async () => {
-    const view = mount("I saw teh", { corrections: false, smartPunctuation: false });
+    const view = mount("hello", { corrections: false, smartPunctuation: false });
     await typeChar(view, " ");
-    expect(view.state.doc.toString()).toBe("I saw teh ");
+    expect(view.state.doc.toString()).toBe("hello ");
   });
 
   it("does nothing when autocorrect is not configured at all", async () => {
-    const view = mount("I saw teh", null);
+    const view = mount("hello", null);
     await typeChar(view, " ");
-    expect(view.state.doc.toString()).toBe("I saw teh ");
+    expect(view.state.doc.toString()).toBe("hello ");
   });
 });
 

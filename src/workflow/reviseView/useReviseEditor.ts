@@ -12,15 +12,31 @@ import { useSettingsStore } from "../../settings/settingsStore";
 import { useProseScanStore } from "../../review/proseScanStore";
 import { useDocumentAssets } from "../../images/useDocumentAssets";
 import { getContextFromYdoc } from "../../images/imageContext";
-import { setCurrentExcalidrawDocumentId, setImageAnnotationManager, setImageAuthorId, setImageYdoc } from "../../editor/extensions/inlinePreview/interactions";
+import { imageInteractionFacet } from "../../editor/extensions/inlinePreview/interactions";
 import { linkCommand } from "../../editor/formatting/commands";
-import { getLintIssues, proseLintExtension, revealLintIssue } from "../../editor/extensions/proseLintExtension";
+import { formattingKeymap } from "../../editor/formatting/keymap";
+import { imageDropExtension } from "../../editor/extensions/imageDrop";
+import type { ImageContext } from "../../images/imageTypes";
+import { osSpellAvailable, wordAt } from "../../review/osSpell";
+import {
+  getLintIssues,
+  getVisibleLintIssues,
+  proseLintExtension,
+  revealLintIssue,
+  setLintFilterEffect,
+} from "../../editor/extensions/proseLintExtension";
 import { autoCorrectExtension } from "../../editor/extensions/autoCorrectExtension";
 import type { AutoCorrectOptions } from "../../editor/extensions/autoCorrect";
 import { suggestionsExtension, setSuggestionsEffect } from "../../editor/extensions/suggestionsExtension";
 import { analyzeDocument } from "../../review/lintPipeline";
-import { useLintSelection, REVEAL_LINT_ISSUE, APPLY_LINT_FIX } from "../../review/lintSelectionStore";
-import { EMPTY_IGNORE_STATE, type LintIgnoreState, type LintIssue } from "../../review/lintTypes";
+import {
+  useLintSelection,
+} from "../../review/lintSelectionStore";
+import { addUnique, EMPTY_IGNORE_STATE, type LintIgnoreState, type LintIssue } from "../../review/lintTypes";
+import { buildReviewIssues } from "../../review/reviewTiers";
+import { noteDismissed } from "../../review/learning";
+import { useWriterProfileStore } from "../../review/writerProfile";
+import { toAbsolute } from "../../yjs/relativePositions";
 import { getActiveHeading } from "./headingUtils";
 import { guardRepoPermission } from "../../permissions/permissionGuards";
 import {
@@ -71,11 +87,19 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
   const [lintIgnore, setLintIgnore] = useState<LintIgnoreState>(EMPTY_IGNORE_STATE);
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [hasSelection, setHasSelection] = useState(false);
+  const [spellHit, setSpellHit] = useState<{ word: string; from: number; to: number } | null>(null);
+  const spellHitRef = useRef<{ word: string; from: number; to: number } | null>(null);
+  const [osSpell, setOsSpell] = useState(false);
   const saved = useRef<{ from: number; to: number } | null>(null);
   const [editorView, setEditorView] = useState<EditorView | null>(null);
   const { setActiveHeading, setActiveAnnotationId, setActiveSuggestionId } = useWorkspace();
   const { settings } = useSettingsStore();
   const grammarScan = useProseScanStore((s) => s.grammar);
+  const localLlmIssues = useProseScanStore((s) => s.localLlmIssues);
+
+  useEffect(() => {
+    void osSpellAvailable().then(setOsSpell);
+  }, []);
 
   // The editor is built once, so anything the extensions read at keystroke
   // time has to come through a ref. Passing the values directly would freeze
@@ -86,18 +110,19 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
     corrections: settings.autoCorrect ?? true,
     smartPunctuation: settings.smartPunctuation ?? true,
   };
+  const trackChangesAuthorRef = useRef<string | undefined>(undefined);
   const perms = useWorkspacePermissions();
   const authorId = useAuthorId();
+  trackChangesAuthorRef.current = settings.trackChanges ? authorId : undefined;
+  const ignoredAutocorrectRef = useRef<Set<string>>(new Set());
+  const ruleStats = useWriterProfileStore((s) => s.profile.ruleStats);
+  const personalDictionary = useWriterProfileStore((s) => s.profile.personalDictionary);
+  const baselineRecorded = useRef<Y.Doc | null>(null);
+  const annManagerRef = useRef<AnnotationManager | null>(null);
+  const sugManagerRef = useRef<SuggestionManager | null>(null);
 
   const awareness = useAwareness(ydoc, documentId);
   useFocusModeAttribute(focusMode);
-
-  useEffect(() => {
-    setCurrentExcalidrawDocumentId(documentId);
-    setImageYdoc(ydoc);
-    setImageAuthorId(authorId);
-    return () => { setCurrentExcalidrawDocumentId(null); setImageYdoc(null); setImageAuthorId(""); };
-  }, [documentId, ydoc, authorId]);
 
   // This view renders the same inline image previews as the write view, so it
   // needs the same resolution. Without it, relative references resolved against
@@ -110,16 +135,22 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
   // Main editor setup
   useEffect(() => {
     if (!containerRef.current || !ydoc || !documentId || !awareness) return;
-    setFocusMode((ydoc.getMap("meta").get("focus_mode") as boolean) || false);
-    setLintIgnore(readIgnore(ydoc));
-    const obs = () => { setFocusMode((ydoc.getMap("meta").get("focus_mode") as boolean) || false); setLintIgnore(readIgnore(ydoc)); };
+    const syncMeta = () => {
+      const meta = ydoc.getMap("meta");
+      setFocusMode((meta.get("focus_mode") as boolean) || false);
+      setLintIgnore(readIgnore(ydoc));
+      ignoredAutocorrectRef.current = new Set(readStr(meta.get("ignored_autocorrect_words")));
+    };
+    syncMeta();
+    const obs = () => syncMeta();
     ydoc.getMap("meta").observe(obs);
 
     const aMgr = new AnnotationManager(ydoc, documentId);
+    annManagerRef.current = aMgr;
     setAnnManager(aMgr);
-    setImageAnnotationManager(aMgr);
 
     const sMgr = new SuggestionManager(ydoc, documentId);
+    sugManagerRef.current = sMgr;
 
     // Rebuilt when the lists change or the document does, not on every caret
     // move — resolving an anchor means decoding it, and this ran once per note
@@ -140,9 +171,31 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
       setActiveSuggestionId(sugIndex.at(pos));
     });
 
+    const updateIgnoreMeta = (updater: (current: LintIgnoreState) => LintIgnoreState) => {
+      const next = updater(readIgnore(ydoc));
+      const meta = ydoc.getMap("meta");
+      ydoc.transact(() => {
+        meta.set("ignored_lint_item_ids", next.ignoredItemIds);
+        meta.set("ignored_lint_rules", next.ignoredRules);
+        meta.set("resolved_lint_item_ids", next.resolvedItemIds);
+      });
+    };
+
     const handle = createEditor(containerRef.current, ydoc.getText("markdown"), awareness, [
       cl,
-      suggestionsExtension(ydoc.getText("markdown"), sMgr, authorId),
+      suggestionsExtension(
+        ydoc.getText("markdown"),
+        sMgr,
+        () => trackChangesAuthorRef.current,
+      ),
+      formattingKeymap,
+      imageDropExtension((): ImageContext | null => getContextFromYdoc(ydoc)),
+      imageInteractionFacet.of({
+        documentId,
+        ydoc,
+        authorId,
+        annotationManager: aMgr,
+      }),
       sc.current.of(EditorView.contentAttributes.of({ spellcheck: String(settings.spellCheck ?? true) })),
       // The compartment has to be in the configuration to be reconfigurable.
       // Without this line `setEditorReadOnly` below dispatched against a
@@ -153,14 +206,49 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
       // Write stays a blank page you can type into without being argued with.
       proseLintExtension({
         onActivate: (issue) => useLintSelection.getState().setActiveIssueId(issue?.id ?? null),
+        onIgnoreOnce: (issue) => {
+          updateIgnoreMeta((c) => ({ ...c, ignoredItemIds: addUnique(c.ignoredItemIds, issue.id) }));
+          noteDismissed(issue);
+        },
+        onIgnoreRule: (issue) => {
+          updateIgnoreMeta((c) => ({ ...c, ignoredRules: addUnique(c.ignoredRules, issue.rule) }));
+          noteDismissed(issue);
+        },
       }),
-      autoCorrectExtension(() => autoCorrectRef.current),
+      autoCorrectExtension(() => autoCorrectRef.current, {
+        getIgnoredWords: () => {
+          const merged = new Set(ignoredAutocorrectRef.current);
+          if (useSettingsStore.getState().settings.adaptiveLearning) {
+            for (const word of useWriterProfileStore.getState().profile.personalDictionary) {
+              merged.add(word);
+            }
+          }
+          return merged;
+        },
+        onUndoCorrection: ({ original }) => {
+          const lower = original.toLowerCase();
+          if (ignoredAutocorrectRef.current.has(lower)) return;
+          const next = [...ignoredAutocorrectRef.current, lower];
+          ydoc.getMap("meta").set("ignored_autocorrect_words", next);
+          ignoredAutocorrectRef.current = new Set(next);
+          if (useSettingsStore.getState().settings.adaptiveLearning) {
+            useWriterProfileStore.getState().learnWord(lower);
+          }
+          showToast(`Kept "${original}" — won't autocorrect again.`);
+        },
+      }),
       // Revise renders existing references but does not insert new ones, so
       // `@` stays inert here.
     ], aMgr, { mode: 'revise' });
     handleRef.current = handle;
     setEditorView(handle.view);
-    handle.view.dispatch({ effects: refreshInlinePreviewEffect.of() });
+    const initial = useSettingsStore.getState().settings;
+    handle.view.dispatch({
+      effects: [
+        refreshInlinePreviewEffect.of(),
+        setLintFilterEffect.of({ tiers: initial.reviewTiers, lens: false }),
+      ],
+    });
     // Autofocus so the cursor is blinking immediately
     handle.view.focus();
 
@@ -175,6 +263,10 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
       const { from, to } = v.state.selection.main;
       saved.current = { from, to };
       setHasSelection(from !== to);
+      const click = v.posAtCoords({ x: e.clientX, y: e.clientY }) ?? from;
+      const hit = wordAt(v.state.doc.toString(), click);
+      spellHitRef.current = hit;
+      setSpellHit(hit);
       setContextMenuPos({ x: e.clientX, y: e.clientY });
     };
     containerRef.current.addEventListener("contextmenu", cm);
@@ -187,7 +279,8 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
       containerRef.current?.removeEventListener("contextmenu", cm);
       handle.destroy();
       handleRef.current = null;
-      setImageAnnotationManager(null);
+      annManagerRef.current = null;
+      sugManagerRef.current = null;
       setActiveHeading(null); setActiveAnnotationId(null); setActiveSuggestionId(null);
     };
   }, [ydoc, documentId, awareness, setActiveHeading, setActiveAnnotationId, setActiveSuggestionId, authorId]);
@@ -220,16 +313,27 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
     const push = () => {
       const handle = handleRef.current;
       if (!handle) return;
-      if (!settings.showProseLint) {
+      if (!settings.grammarCheck) {
         handle.updateLintIssues([]);
         return;
       }
+      const doc = handle.view.state.doc.toString();
       const { issues } = analyzeDocument(
-        ytext.toString(),
+        doc,
         useProseScanStore.getState().grammar,
         readIgnore(ydoc),
+        {
+          hideSpelling: Boolean(settings.spellCheck && osSpell),
+          includeGrammar: settings.grammarCheck,
+        },
       );
-      handle.updateLintIssues(issues);
+      handle.updateLintIssues(
+        buildReviewIssues(issues, useProseScanStore.getState().localLlmIssues, doc, {
+          adaptive: settings.adaptiveLearning,
+          ruleStats,
+          dictionary: new Set(personalDictionary),
+        }),
+      );
     };
 
     const schedule = () => {
@@ -245,31 +349,28 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
       ytext.unobserve(schedule);
       window.removeEventListener("editor-refresh-lint", push);
     };
-  }, [ydoc, settings.showProseLint, grammarScan, lintIgnore]);
+  }, [ydoc, settings.grammarCheck, settings.spellCheck, settings.adaptiveLearning, grammarScan, localLlmIssues, lintIgnore, osSpell, ruleStats, personalDictionary]);
 
-  /** The sidebar half of the round trip: a card click scrolls the editor. */
   useEffect(() => {
-    const reveal = (event: Event) => {
-      const issue = (event as CustomEvent<{ issue?: LintIssue }>).detail?.issue;
+    const view = handleRef.current?.view;
+    if (!view) return;
+    view.dispatch({
+      effects: setLintFilterEffect.of({ tiers: settings.reviewTiers, lens: false }),
+    });
+  }, [settings.reviewTiers, editorView]);
+
+  /** Registers the typed command bridge between the sidebar and this editor. */
+  useEffect(() => {
+    if (!documentId) return;
+
+    const revealIssue = (issue: LintIssue) => {
       const view = handleRef.current?.view;
-      if (issue && view) revealLintIssue(view, issue);
+      if (view) revealLintIssue(view, issue);
     };
 
-    /**
-     * A quick fix taken from a card.
-     *
-     * Unlike autocorrect this carries a user event, so in Revise it becomes a
-     * tracked change like any other edit a reviewer makes — the point of the
-     * stage is that nothing is rewritten behind the writer's back.
-     */
-    const applyFix = (event: Event) => {
-      const { issue, replacement } = (event as CustomEvent<{ issue?: LintIssue; replacement?: string }>).detail ?? {};
+    const applyFix = (issue: LintIssue, replacement: string) => {
       const view = handleRef.current?.view;
-      if (!issue || replacement === undefined || !view) return;
-      // Same reason as revealing: take the editor's copy of the range, which
-      // has followed the edits, over the sidebar's, which is a debounce old.
-      // The check below then refuses to rewrite anything that is not the exact
-      // text the fix was offered for.
+      if (!view) return;
       const current = getLintIssues(view).find((held) => held.id === issue.id) ?? issue;
       const to = Math.min(current.to, view.state.doc.length);
       const from = Math.min(current.from, to);
@@ -277,14 +378,106 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
       dispatchEdit(view, { changes: { from, to, insert: replacement }, selection: { anchor: from + replacement.length } }, "input.replace");
     };
 
-    window.addEventListener(REVEAL_LINT_ISSUE, reveal);
-    window.addEventListener(APPLY_LINT_FIX, applyFix);
+    const applyCorrectionEdits = (
+      edits: { from: number; to: number; insert: string; original: string }[],
+      options: { trackChanges: boolean },
+    ) => {
+      const view = handleRef.current?.view;
+      if (!view || view.state.readOnly || edits.length === 0) return 0;
+      const doc = view.state.doc;
+      const safe = edits.filter(
+        (edit) => edit.to <= doc.length && doc.sliceString(edit.from, edit.to) === edit.original,
+      );
+      if (safe.length === 0) return 0;
+      const spec = {
+        changes: safe.map(({ from, to, insert }) => ({ from, to, insert })),
+        ...(options.trackChanges ? { annotations: Transaction.userEvent.of("input.replace") } : {}),
+      };
+      view.dispatch(spec);
+      return safe.length;
+    };
+
+    const stepIssue = (direction: number) => {
+      const view = handleRef.current?.view;
+      if (!view) return;
+      const { reviewTab } = useLintSelection.getState();
+
+      type NavTarget =
+        | { kind: "lint"; from: number; to: number; issue: LintIssue }
+        | { kind: "suggestion"; from: number; to: number; id: string }
+        | { kind: "note"; from: number; to: number; id: string };
+
+      const targets: NavTarget[] = [];
+
+      if (reviewTab === "issues") {
+        for (const issue of getVisibleLintIssues(view)) {
+          targets.push({ kind: "lint", from: issue.from, to: issue.to, issue });
+        }
+      }
+
+      if (reviewTab === "changes") {
+        const sugs = sugManagerRef.current?.getSuggestions().filter((s) => !s.resolved) ?? [];
+        for (const sug of sugs) {
+          const startAbs = toAbsolute(sug.start_pos, ydoc);
+          const endAbs = toAbsolute(sug.end_pos, ydoc);
+          if (startAbs && endAbs) {
+            targets.push({ kind: "suggestion", from: startAbs.index, to: endAbs.index, id: sug.id });
+          }
+        }
+      }
+
+      if (reviewTab === "notes") {
+        const anns = annManagerRef.current?.getAnnotations().filter((a) => !a.resolved) ?? [];
+        for (const ann of anns) {
+          const startAbs = toAbsolute(ann.start_pos, ydoc);
+          const endAbs = toAbsolute(ann.end_pos, ydoc);
+          if (startAbs && endAbs) {
+            targets.push({ kind: "note", from: startAbs.index, to: endAbs.index, id: ann.id });
+          }
+        }
+      }
+
+      if (targets.length === 0) return;
+      targets.sort((a, b) => a.from - b.from || a.to - b.to);
+
+      const pos = view.state.selection.main.head;
+      const next = direction < 0
+        ? [...targets].reverse().find((t) => t.from < pos) ?? targets[targets.length - 1]
+        : targets.find((t) => t.from > pos) ?? targets[0];
+
+      if (next.kind === "lint") {
+        revealLintIssue(view, next.issue);
+      } else {
+        const from = Math.max(0, Math.min(next.from, view.state.doc.length));
+        view.dispatch({
+          selection: { anchor: from },
+          effects: EditorView.scrollIntoView(from, { y: "center", yMargin: 80 }),
+        });
+        view.focus();
+        if (next.kind === "suggestion") {
+          setActiveSuggestionId(next.id);
+          setActiveAnnotationId(null);
+        } else {
+          setActiveAnnotationId(next.id);
+          setActiveSuggestionId(null);
+        }
+        useLintSelection.getState().setActiveIssueId(null);
+      }
+    };
+
+    useLintSelection.getState().registerHandlers(documentId, {
+      revealIssue,
+      applyFix,
+      stepIssue,
+      applyCorrectionEdits,
+      getDocText: () => handleRef.current?.view.state.doc.toString() ?? "",
+    });
+
     return () => {
-      window.removeEventListener(REVEAL_LINT_ISSUE, reveal);
-      window.removeEventListener(APPLY_LINT_FIX, applyFix);
+      useLintSelection.getState().registerHandlers(documentId, null);
       useLintSelection.getState().setActiveIssueId(null);
     };
-  }, []);
+  }, [documentId, ydoc, setActiveAnnotationId, setActiveSuggestionId]);
 
   const handleCopy = useCallback(async () => {
     const v = handleRef.current?.view, s = saved.current;
@@ -333,10 +526,22 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
     linkCommand.apply(v);
   }, []);
 
+  const handleReplaceWord = useCallback((replacement: string) => {
+    const v = handleRef.current?.view;
+    const hit = spellHitRef.current;
+    if (!v || !hit) return;
+    if (v.state.doc.sliceString(hit.from, hit.to) !== hit.word) return;
+    dispatchEdit(
+      v,
+      { changes: { from: hit.from, to: hit.to, insert: replacement }, selection: { anchor: hit.from + replacement.length } },
+      "input.replace",
+    );
+  }, []);
+
   const setEditorReadOnly = useCallback((ro: boolean) => {
     setEditorReadOnlyOn(handleRef.current, rc.current, ro);
   }, []);
 
 
-  return { containerRef, annManager, focusMode, contextMenuPos, hasSelection, setEditorReadOnly, handleCopy, handleCut, handlePaste, handleDelete, handleAddNote, handleInsertLink, onCloseContextMenu: useCallback(() => setContextMenuPos(null), []) };
+  return { containerRef, annManager, focusMode, contextMenuPos, hasSelection, spellHit, setEditorReadOnly, handleCopy, handleCut, handlePaste, handleDelete, handleAddNote, handleInsertLink, handleReplaceWord, onCloseContextMenu: useCallback(() => setContextMenuPos(null), []) };
 }

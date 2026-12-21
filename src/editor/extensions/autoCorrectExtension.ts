@@ -63,9 +63,37 @@ function inFrontMatter(view: EditorView, pos: number): boolean {
   return closing === -1 || pos <= closing + 4;
 }
 
-export function autoCorrectExtension(getOptions: () => AutoCorrectOptions | null): Extension {
+export interface AutoCorrectCallbacks {
+  getIgnoredWords?: () => ReadonlySet<string>;
+  onUndoCorrection?: (info: { original: string; replacement: string; rule: string }) => void;
+}
+
+export function autoCorrectExtension(
+  getOptions: () => AutoCorrectOptions | null,
+  callbacks: AutoCorrectCallbacks = {},
+): Extension {
+  let lastApplied: { from: number; to: number; original: string; replacement: string; rule: string } | null = null;
+
   return EditorView.updateListener.of((update) => {
     if (!update.docChanged) return;
+
+    if (lastApplied && update.transactions.some((tr) => tr.isUserEvent("undo"))) {
+      const prev = lastApplied;
+      lastApplied = null;
+      const docLen = update.state.doc.length;
+      const end = Math.min(prev.from + prev.original.length, docLen);
+      if (
+        (prev.rule === "typo" || prev.rule === "capitalize" || prev.rule === "pronoun-i") &&
+        update.state.doc.sliceString(prev.from, end) === prev.original
+      ) {
+        callbacks.onUndoCorrection?.({
+          original: prev.original,
+          replacement: prev.replacement,
+          rule: prev.rule,
+        });
+      }
+      return;
+    }
 
     const options = getOptions();
     if (!options || (!options.corrections && !options.smartPunctuation)) return;
@@ -90,9 +118,14 @@ export function autoCorrectExtension(getOptions: () => AutoCorrectOptions | null
     const pos = selection.main.head;
     const windowStart = Math.max(0, pos - CONTEXT_WINDOW);
     const context = update.state.doc.sliceString(windowStart, pos);
+    const nextChar = pos < update.state.doc.length ? update.state.doc.sliceString(pos, pos + 1) : "";
+    const ignoredWords = callbacks.getIgnoredWords?.();
 
-    const local = computeAutoCorrection(context, pos - windowStart, options);
-    if (!local) return;
+    const local = computeAutoCorrection(context, pos - windowStart, options, nextChar, ignoredWords);
+    if (!local) {
+      lastApplied = null;
+      return;
+    }
 
     const correction = {
       ...local,
@@ -113,6 +146,14 @@ export function autoCorrectExtension(getOptions: () => AutoCorrectOptions | null
       // microtask, so only apply the fix if the text it was computed against
       // is still where it was.
       if (view.state.doc.sliceString(correction.from, correction.to) !== original) return;
+
+      lastApplied = {
+        from: correction.from,
+        to: correction.from + correction.insert.length,
+        original,
+        replacement: correction.insert,
+        rule: correction.rule,
+      };
 
       view.dispatch({
         changes: { from: correction.from, to: correction.to, insert: correction.insert },

@@ -30,6 +30,8 @@ function ensureListener() {
   listen<string>('context-menu-action', (event) => {
     const actionId = event.payload;
     const handler = actionHandlers.get(actionId);
+    // Clear after dispatch so old menu closures cannot accumulate.
+    actionHandlers.clear();
     if (handler) {
       try {
         void handler();
@@ -104,6 +106,8 @@ export async function showNativeContextMenu(
 ): Promise<void> {
   ensureListener();
 
+  // Drop handlers from any previously opened (e.g. dismissed) menu session.
+  actionHandlers.clear();
   const sessionPrefix = `cm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const items = convertEntries(entries, sessionPrefix);
 

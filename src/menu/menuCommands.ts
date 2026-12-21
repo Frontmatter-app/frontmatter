@@ -8,7 +8,7 @@ import {
   applyImage,
 } from '../editor/formatting/commands';
 import { useChromeStore } from '../layout/chromeStore';
-import { useExcalidrawStore } from '../excalidraw/excalidrawStore';
+import { useDrawingStore } from '../drawing/drawingStore';
 
 /**
  * What each native menu command does in the frontend.
@@ -46,7 +46,7 @@ export const MENU_COMMANDS: Record<string, () => void> = {
   },
   'menu-open-whiteboard': () => {
     if (currentDocumentId) {
-      useExcalidrawStore.getState().open({
+      useDrawingStore.getState().open({
         mode: 'new-drawing',
         documentId: currentDocumentId,
         onSave: (url: string) => {

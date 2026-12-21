@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { EMPTY_GRAMMAR_SCAN, type GrammarLint, type GrammarScan } from './grammarIssues';
+import type { LintIssue } from './lintTypes';
 
 /**
  * Grammar results, which are the only ones that arrive from outside the editor.
@@ -28,18 +29,23 @@ interface ProseScanState {
    * checker never ran" have to be distinguishable from the outside.
    */
   grammarError: string | null;
+  /** Optional suggestions produced by the user's downloaded local llama.cpp model. */
+  localLlmIssues: LintIssue[];
   /** `text` is the document as it was handed to the checker, not as it is now. */
   setGrammarScan: (text: string, lints: GrammarLint[]) => void;
   setGrammarError: (message: string | null) => void;
+  setLocalLlmIssues: (issues: LintIssue[]) => void;
   clear: () => void;
 }
 
 export const useProseScanStore = create<ProseScanState>((set) => ({
   grammar: EMPTY_GRAMMAR_SCAN,
   grammarError: null,
+  localLlmIssues: [],
   setGrammarScan: (text, lints) => set({ grammar: { text, lints }, grammarError: null }),
   setGrammarError: (grammarError) => set({ grammarError, grammar: EMPTY_GRAMMAR_SCAN }),
+  setLocalLlmIssues: (localLlmIssues) => set({ localLlmIssues }),
   // Reuses the same empty scan every time, so the analysis memo and every
   // `useMemo` downstream see an unchanged reference instead of a new object.
-  clear: () => set({ grammar: EMPTY_GRAMMAR_SCAN, grammarError: null }),
+  clear: () => set({ grammar: EMPTY_GRAMMAR_SCAN, grammarError: null, localLlmIssues: [] }),
 }));

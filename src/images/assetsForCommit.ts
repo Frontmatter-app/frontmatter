@@ -21,7 +21,6 @@
  * is the common case.
  */
 import { absolutePathFor, extractImageRefs, digestFromRef } from './assetResolver';
-import { DRAWINGS_DIR } from '../excalidraw/drawingFile';
 import { cachedAssetPath } from './assetCache';
 import { fetchAsset } from './assetClient';
 import type { ForgePort } from '../forge/ports';
@@ -98,74 +97,6 @@ export async function assetsForCommit(options: {
     if (!bytes) continue;
 
     changes.push({ path, content: toBase64(bytes), encoding: 'base64' });
-  }
-
-  return changes;
-}
-
-/**
- * The drawing sources a commit has to carry.
- *
- * A drawing commits as two files: the rendered image the markdown points at, so
- * it renders for a reader with no Excalidraw, and the `.excalidraw` source that
- * makes it editable again and turns a pull request on it into a JSON diff.
- * Committing the first without the second leaves a picture nobody can change.
- *
- * Gathered by comparing the working copy against the branch rather than by
- * tracking what changed, because the drawing was written to disk by whichever
- * peer had the modal open, possibly hours before this commit.
- */
-export async function drawingsForCommit(options: {
-  forge: ForgePort;
-  repo: string;
-  branch: string;
-  documentPath: string;
-  /** Absolute directory of the document, or undefined with no working copy. */
-  documentDir?: string;
-}): Promise<FileChange[]> {
-  const { forge, repo, branch, documentPath, documentDir } = options;
-  if (!documentDir) return [];
-
-  const normalizedDoc = documentPath.replace(/\\/g, '/');
-  const directory = normalizedDoc.includes('/')
-    ? normalizedDoc.slice(0, normalizedDoc.lastIndexOf('/') + 1)
-    : '';
-
-  const normalizedDir = documentDir.replace(/\\/g, '/');
-  const base = normalizedDir === '.' ? '' : normalizedDir.replace(/\/$/, '');
-  const drawingsDirPath = base ? `${base}/${DRAWINGS_DIR}` : DRAWINGS_DIR;
-
-  let names: string[];
-  try {
-    const { readDir } = await import('@tauri-apps/plugin-fs');
-    const entries = await readDir(drawingsDirPath);
-    names = entries.filter((entry) => entry.isFile && entry.name.endsWith('.excalidraw'))
-      .map((entry) => entry.name);
-  } catch {
-    // No drawings directory is the ordinary case, not a failure.
-    return [];
-  }
-
-  const changes: FileChange[] = [];
-  for (const name of names) {
-    const localPath = `${documentDir.replace(/\/$/, '')}/${DRAWINGS_DIR}/${name}`;
-    const repoPath = `${directory}${DRAWINGS_DIR}/${name}`;
-
-    let content: string;
-    try {
-      const { readTextFile } = await import('@tauri-apps/plugin-fs');
-      content = await readTextFile(localPath);
-    } catch {
-      continue;
-    }
-
-    // Unchanged drawings are skipped rather than rewritten, so a commit that
-    // touched only the prose does not show every drawing in the repository as
-    // modified.
-    const existing = await forge.getFile(repo, repoPath, branch).catch(() => null);
-    if (existing?.text === content) continue;
-
-    changes.push({ path: repoPath, content });
   }
 
   return changes;

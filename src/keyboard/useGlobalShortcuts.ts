@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import { matchesCombo, SHORTCUTS_BY_ID } from './shortcuts';
-import { useExcalidrawStore } from '../excalidraw/excalidrawStore';
+import { useDrawingStore } from '../drawing/drawingStore';
 import { useSettingsStore } from '../settings/settingsStore';
 import { withActiveEditor } from '../editor/activeEditor';
 import { applyImage } from '../editor/formatting/commands';
+import { dispatchStepIssue } from '../review/lintSelectionStore';
 
 let _currentDocId: string | null = null;
 export function setCurrentDocId(id: string | null) {
@@ -14,7 +15,7 @@ const GLOBAL_ACTIONS: Record<string, () => void> = {
   'toggle-focus-mode': () => window.dispatchEvent(new CustomEvent('toggle-focus-mode')),
   'open-whiteboard': () => {
     if (_currentDocId) {
-      useExcalidrawStore.getState().open({
+      useDrawingStore.getState().open({
         mode: 'new-drawing',
         documentId: _currentDocId,
         onSave: (url: string) => {
@@ -25,6 +26,8 @@ const GLOBAL_ACTIONS: Record<string, () => void> = {
   },
   'open-preferences': () => useSettingsStore.getState().openSettings(),
   'new-document': () => window.dispatchEvent(new CustomEvent('new-document')),
+  'next-issue': () => dispatchStepIssue(1),
+  'prev-issue': () => dispatchStepIssue(-1),
 };
 
 export function useGlobalShortcuts() {
@@ -47,7 +50,7 @@ export function useGlobalShortcuts() {
         const shortcut = SHORTCUTS_BY_ID[id];
         if (shortcut && matchesCombo(e, shortcut.combo)) {
           // If typing in contentEditable, only execute modifier shortcuts (with Cmd or Ctrl)
-          if (isContentEditable && !shortcut.combo.meta && !shortcut.combo.ctrl) {
+          if (isContentEditable && !shortcut.combo.meta && !shortcut.combo.ctrl && !shortcut.combo.alt) {
             continue;
           }
           e.preventDefault();

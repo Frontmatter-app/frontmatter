@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { GitBranch } from 'lucide-react';
 import { useSettingsStore, DEFAULT_VERSION_CONTROL, type VersionControlSettings } from '../../settingsStore';
 import { ConnectForgePanel } from '../../../forge/ConnectForgePanel';
 import { DsSelect } from '../../../design/components';
 import { COMMIT_POLICY_LABELS, type CommitPolicy } from '../../../forge/commitPolicy';
+import { invoke } from '../../../filesystem/tauriCommands';
+import { useGitStore } from '../../../git/gitStore';
 
 interface Props {
   matches: (label: string, desc: string, key?: string) => boolean;
@@ -12,6 +14,16 @@ interface Props {
 export function VersionControlSettings({ matches }: Props) {
   const { settings, updateSettings } = useSettingsStore();
   const vc = settings.versionControl;
+  const workspacePath = useGitStore((s) => s.workspacePath);
+  const [gitAuthor, setGitAuthor] = useState<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    let active = true;
+    void invoke<string | null>('git_user_name', { path: workspacePath })
+      .then((name) => { if (active) setGitAuthor(name); })
+      .catch(() => { if (active) setGitAuthor(null); });
+    return () => { active = false; };
+  }, [workspacePath]);
 
   const updateVC = (partial: Partial<VersionControlSettings>) => {
     updateSettings({ versionControl: { ...vc, ...partial } });
@@ -26,57 +38,82 @@ export function VersionControlSettings({ matches }: Props) {
 
   const Toggle = ({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) => (
     <button
+      type="button"
       onClick={() => onChange(!value)}
-      className="cursor-pointer py-1.5 px-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl font-medium text-xs flex items-center gap-2 select-none hover:bg-black/10 hover:border-black/20 dark:hover:bg-white/10"
+      className="cursor-pointer py-1.5 px-3 rounded-lg font-medium text-xs flex items-center gap-2 select-none border transition-colors"
+      style={{
+        backgroundColor: value ? 'var(--ds-tint)' : 'var(--ds-surface)',
+        borderColor: value ? 'var(--ds-accent)' : 'var(--ds-border)',
+        color: 'var(--ds-fg)',
+      }}
     >
-      <span className={`w-2 h-2 rounded-full ${value ? 'bg-emerald-500 animate-pulse' : 'bg-gray-400'}`} />
+      <span
+        className="w-2 h-2 rounded-full"
+        style={{ backgroundColor: value ? 'var(--ds-success)' : 'var(--ds-fg-meta)' }}
+      />
       {value ? 'Enabled' : 'Disabled'}
     </button>
   );
 
   return (
-    <div>
-      <h3 className="text-base font-bold mb-4 flex items-center gap-2">
-        <GitBranch className="w-5 h-5 text-[var(--editor-link-color)]" />
-        Version Control Settings
+    <div style={{ color: 'var(--ds-fg)' }}>
+      <h3 className="text-base font-medium mb-4 flex items-center gap-2">
+        <GitBranch className="w-4 h-4" style={{ color: 'var(--ds-accent)' }} />
+        Version Control
       </h3>
 
-      {/* The provider connection belongs with git rather than under Accounts:
-          it authorises pushing to repositories, not signing in to Frontmatter,
-          and those are different grants with different consequences. */}
       {matches('Git provider', 'Connect GitHub to open repositories and commit', 'forge.connection') && (
-        <div className="py-5 border-b border-black/5 dark:border-white/5" style={{ paddingLeft: '1rem' }}>
+        <div
+          className="p-4 mb-4 rounded-xl border"
+          style={{
+            backgroundColor: 'var(--ds-surface)',
+            borderColor: 'var(--ds-border)',
+          }}
+        >
           <ConnectForgePanel kind="github" />
         </div>
       )}
 
-      {/* Explicit by default. The room's own default is `on-empty`, which fits a
-          document whose only home is the repository; a workspace document is
-          also a file on disk, so a commit appearing because someone closed a
-          tab would be a surprise rather than a safeguard. */}
-      {matches('Automatic commits', 'When an open document is committed to its repository', 'versionControl.commitPolicy') && (
-        <div className="group relative flex flex-col md:flex-row md:items-start justify-between py-5 border-b border-black/5 dark:border-white/5 transition-all"
-          style={{
-            borderLeft: isModified('commitPolicy') ? '3px solid var(--editor-link-color, #0969da)' : '3px solid transparent',
-            paddingLeft: '1rem',
-          }}
+      {matches('Git author', 'Local git user.name used for commits', 'versionControl.author') && gitAuthor !== undefined && (
+        <div
+          className="flex flex-col md:flex-row md:items-center justify-between py-4 border-b"
+          style={{ borderColor: 'var(--ds-border-soft)' }}
         >
           <div className="flex-1 pr-6">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-sm select-none">Automatic commits</span>
-              {isModified('commitPolicy') && (
-                <button onClick={() => resetVC('commitPolicy')} title="Reset to default" className="opacity-0 group-hover:opacity-100 flex items-center gap-1 text-[11px] text-[#0969da] dark:text-[#58a6ff] hover:underline transition-all cursor-pointer">
-                  Reset
-                </button>
-              )}
-            </div>
-            <p className="text-xs opacity-60 mt-1.5 leading-relaxed select-none">
-              When the open document is committed to its repository through your connected provider.
-              Committing yourself always works, whatever this is set to.
-            </p>
-            <code className="text-[10px] opacity-40 mt-2 block font-mono">settings.versionControl.commitPolicy</code>
+            <span className="font-medium text-sm select-none">Git author</span>
+            {!gitAuthor && (
+              <p className="text-xs mt-1 leading-relaxed select-none" style={{ color: 'var(--ds-warning)' }}>
+                Not configured. Set <code>user.name</code> and <code>user.email</code> in git config.
+              </p>
+            )}
           </div>
-          <div className="mt-4 md:mt-0 flex-shrink-0 flex items-center min-w-[180px] justify-end">
+          <div className="mt-2 md:mt-0 flex-shrink-0 flex items-center min-w-[180px] justify-end">
+            <span className="text-xs font-mono" style={{ color: gitAuthor ? 'var(--ds-fg-muted)' : 'var(--ds-warning)' }}>
+              {gitAuthor || 'Unset'}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {matches('Automatic commits', 'When an open document is committed to its repository', 'versionControl.commitPolicy') && (
+        <div
+          className="group flex flex-col md:flex-row md:items-center justify-between py-4 border-b"
+          style={{ borderColor: 'var(--ds-border-soft)' }}
+        >
+          <div className="flex-1 pr-6 flex items-center gap-2">
+            <span className="font-medium text-sm select-none">Automatic commits</span>
+            {isModified('commitPolicy') && (
+              <button
+                type="button"
+                onClick={() => resetVC('commitPolicy')}
+                className="text-[11px] hover:underline cursor-pointer"
+                style={{ color: 'var(--ds-accent)' }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+          <div className="mt-3 md:mt-0 flex-shrink-0 flex items-center min-w-[180px] justify-end">
             <DsSelect
               value={vc.commitPolicy}
               aria-label="Automatic commits"
@@ -93,25 +130,26 @@ export function VersionControlSettings({ matches }: Props) {
       )}
 
       {matches('Enable Version Control', 'Turn version control on or off for the current workspace', 'versionControl.enabled') && (
-        <div className="group relative flex flex-col md:flex-row md:items-start justify-between py-5 border-b border-black/5 dark:border-white/5 transition-all"
-          style={{
-            borderLeft: isModified('enabled') ? '3px solid var(--editor-link-color, #0969da)' : '3px solid transparent',
-            paddingLeft: '1rem',
-          }}
-        >
+        <div className="group flex flex-col md:flex-row md:items-center justify-between py-4">
           <div className="flex-1 pr-6">
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-sm select-none">Enable Version Control</span>
+              <span className="font-medium text-sm select-none">Enable Version Control</span>
               {isModified('enabled') && (
-                <button onClick={() => resetVC('enabled')} title="Reset to default" className="opacity-0 group-hover:opacity-100 flex items-center gap-1 text-[11px] text-[#0969da] dark:text-[#58a6ff] hover:underline transition-all cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => resetVC('enabled')}
+                  className="text-[11px] hover:underline cursor-pointer"
+                  style={{ color: 'var(--ds-accent)' }}
+                >
                   Reset
                 </button>
               )}
             </div>
-            <p className="text-xs opacity-60 mt-1.5 leading-relaxed select-none">Turn version control (git) on or off for the current workspace. When disabled, the Version Control panel is hidden from the sidebar.</p>
-            <code className="text-[10px] opacity-40 mt-2 block font-mono">settings.versionControl.enabled</code>
+            <p className="text-xs mt-1 select-none" style={{ color: 'var(--ds-fg-meta)' }}>
+              When off, History falls back to local snapshots.
+            </p>
           </div>
-          <div className="mt-4 md:mt-0 flex-shrink-0 flex items-center min-w-[180px] justify-end">
+          <div className="mt-3 md:mt-0 flex-shrink-0 flex items-center min-w-[180px] justify-end">
             <Toggle value={vc.enabled} onChange={(v) => updateVC({ enabled: v })} />
           </div>
         </div>

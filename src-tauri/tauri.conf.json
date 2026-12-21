@@ -62,6 +62,9 @@
         "scope": {
           "allow": [
             "$DOCUMENT/**",
+            "$DOWNLOAD/**",
+            "$DESKTOP/**",
+            "$HOME/**",
             "$RESOURCE/**"
           ],
           "requireLiteralLeadingDot": false

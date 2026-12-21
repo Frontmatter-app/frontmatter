@@ -3,6 +3,8 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { TitleBar } from './TitleBar';
 import { useSettingsStore } from '../settings/settingsStore';
+import { useDirtyDocsStore, useSaveStatusStore } from '../yjs/DocumentRegistry';
+import { useGitStore } from '../git/gitStore';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn().mockResolvedValue(false),
@@ -16,11 +18,14 @@ vi.mock('@tauri-apps/api/window', () => ({
   EffectState: { FollowsWindowActiveState: 'follows' },
 }));
 
+const mockWorkspaceState = {
+  currentDocumentId: null as string | null,
+  documents: [] as Array<{ id: string; title: string }>,
+};
 const mockOpenDocument = vi.fn();
 vi.mock('../workspace/WorkspaceProvider', () => ({
   useWorkspace: () => ({
-    currentDocumentId: null,
-    documents: [],
+    ...mockWorkspaceState,
     openDocument: mockOpenDocument,
   }),
 }));
@@ -33,6 +38,11 @@ vi.mock('../menu/nativeContextMenu', () => ({
 describe('TitleBar Settings Menu', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockWorkspaceState.currentDocumentId = null;
+    mockWorkspaceState.documents = [];
+    useDirtyDocsStore.setState({ dirtyDocs: new Set() });
+    useSaveStatusStore.setState({ statusByDoc: {}, errorByDoc: {} });
+    useGitStore.setState({ repoStatus: 'unknown', status: null });
   });
 
   it('renders the settings menu button', () => {
@@ -82,5 +92,33 @@ describe('TitleBar Settings Menu', () => {
     });
 
     expect(screen.getByRole('dialog', { name: 'Activity Monitor' })).toBeInTheDocument();
+  });
+
+  it('shows disk dirty state separately from uncommitted git state', () => {
+    mockWorkspaceState.currentDocumentId = 'doc-1';
+    mockWorkspaceState.documents = [{ id: 'doc-1', title: 'Chapter 1' }];
+    useGitStore.setState({
+      repoStatus: 'repo',
+      status: { branch: 'main', ahead: 1, behind: 0, dirty: true, entries: [{ path: 'a.md', staged: false, status: 'M' }] },
+    });
+
+    render(<TitleBar />);
+    expect(screen.getByText('Uncommitted · ↑1')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Unsaved changes')).not.toBeInTheDocument();
+
+    act(() => {
+      useDirtyDocsStore.getState().setDirty('doc-1', true);
+    });
+    expect(screen.getByLabelText('Unsaved changes')).toBeInTheDocument();
+
+    act(() => {
+      useSaveStatusStore.getState().setStatus('doc-1', 'saving');
+    });
+    expect(screen.getByText('Saving…')).toBeInTheDocument();
+
+    act(() => {
+      useSaveStatusStore.getState().setStatus('doc-1', 'error', 'Permission denied');
+    });
+    expect(screen.getByText('Save failed')).toHaveAttribute('title', 'Permission denied');
   });
 });

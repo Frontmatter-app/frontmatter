@@ -11,7 +11,6 @@ import { localAncestorKeys, useExplorerExpansion } from './leftSidebar/explorerE
 import { useLocalExplorerSource } from './leftSidebar/sources/useLocalExplorerSource';
 import { ExplorerView, type InlineCreateFolderTarget } from './leftSidebar/ExplorerView';
 import { OutlineView } from './leftSidebar/OutlineView';
-import { VersionControlPanel } from './leftSidebar/VersionControlPanel';
 import { ContextMenuActions, type ExplorerContextTarget } from './leftSidebar/ContextMenuActions';
 
 export function LeftSidebar({ className, style }: { className?: string; style?: React.CSSProperties }) {
@@ -145,8 +144,6 @@ export function LeftSidebar({ className, style }: { className?: string; style?: 
         />
         <OutlineView outline={markdownOutline} hasDocument={!!currentDocumentId} />
       </div>
-
-      <VersionControlPanel ydoc={ydoc} currentDocumentId={currentDocumentId} />
 
       <ContextMenuActions
         target={contextTarget}

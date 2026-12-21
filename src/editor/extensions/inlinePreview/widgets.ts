@@ -177,6 +177,27 @@ function sameReferences(a: MarkdownReferences, b: MarkdownReferences) {
   });
 }
 
+const tableHtmlCache = new Map<string, string>();
+const MAX_TABLE_CACHE = 64;
+
+function renderTableCached(rawMarkdown: string, references: MarkdownReferences): string {
+  const refKey = Object.keys(references)
+    .sort()
+    .map((k) => `${k}:${references[k].href}:${references[k].title ?? ''}`)
+    .join('|');
+  const key = refKey ? `${refKey}\n---\n${rawMarkdown}` : rawMarkdown;
+  const cached = tableHtmlCache.get(key);
+  if (cached !== undefined) return cached;
+
+  const html = markdown.render(rawMarkdown, { references });
+  if (tableHtmlCache.size >= MAX_TABLE_CACHE) {
+    const oldest = tableHtmlCache.keys().next().value;
+    if (oldest !== undefined) tableHtmlCache.delete(oldest);
+  }
+  tableHtmlCache.set(key, html);
+  return html;
+}
+
 export class TableWidget extends WidgetType {
   constructor(
     readonly rawMarkdown: string,
@@ -209,7 +230,7 @@ export class TableWidget extends WidgetType {
     wrap.dataset.isBlockPreview = 'true';
 
     const rendered = document.createElement('div');
-    rendered.innerHTML = markdown.render(this.rawMarkdown, { references: this.references });
+    rendered.innerHTML = renderTableCached(this.rawMarkdown, this.references);
     const table = rendered.querySelector('table');
     if (!table) return wrap;
 
@@ -217,6 +238,10 @@ export class TableWidget extends WidgetType {
     wrap.appendChild(table);
     return wrap;
   }
+}
+
+export function preloadKatex() {
+  void loadKatex();
 }
 
 export class MathWidget extends WidgetType {

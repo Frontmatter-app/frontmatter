@@ -13,6 +13,8 @@ pub mod forge_http;
 pub mod git;
 pub mod git_clone;
 pub mod grammar;
+pub mod local_llm;
+pub mod spell;
 pub mod handlers;
 pub mod indexer;
 pub mod metrics;

@@ -1,6 +1,16 @@
 import { EditorView, WidgetType } from '@codemirror/view';
 
-let mermaidId = 0;
+let diagramRenderId = 0;
+const diagramSvgCache = new Map<string, string>();
+const MAX_DIAGRAM_CACHE = 64;
+
+function cacheDiagramSvg(source: string, svg: string) {
+  if (diagramSvgCache.size >= MAX_DIAGRAM_CACHE) {
+    const oldest = diagramSvgCache.keys().next().value;
+    if (oldest !== undefined) diagramSvgCache.delete(oldest);
+  }
+  diagramSvgCache.set(source, svg);
+}
 let mermaidModulePromise: Promise<typeof import('mermaid').default> | null = null;
 
 async function getMermaid() {
@@ -54,13 +64,21 @@ export class DiagramWidget extends WidgetType {
 
     const body = document.createElement('div');
     body.className = 'cm-diagram-preview-body';
+    const cachedSvg = diagramSvgCache.get(this.source);
+    if (cachedSvg) {
+      body.innerHTML = cachedSvg;
+      wrap.appendChild(body);
+      return wrap;
+    }
+
     body.textContent = 'Rendering diagram...';
     wrap.appendChild(body);
 
-    const id = `frontmatter-mermaid-${Date.now()}-${mermaidId++}`;
+    const id = `frontmatter-mermaid-${Date.now()}-${diagramRenderId++}`;
     getMermaid()
       .then(mermaid => mermaid.render(id, this.source))
       .then(({ svg }) => {
+        cacheDiagramSvg(this.source, svg);
         body.innerHTML = svg;
         if (wrap.isConnected) {
           view.requestMeasure();

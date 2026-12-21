@@ -7,7 +7,7 @@ import {
 } from '@codemirror/view';
 import { EditorState, Extension, Compartment } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
+import { search, searchKeymap } from '@codemirror/search';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { Table } from '@lezer/markdown';
 import { languages } from '@codemirror/language-data';
@@ -74,7 +74,6 @@ export function createEditor(
     bracketMatching(),       // Seamless navigation for matching block tags like <note> or <tabs>
     EditorView.lineWrapping,
     search(),
-    highlightSelectionMatches(),
     keymap.of([
       {
         key: 'Mod-Shift-f',

@@ -18,12 +18,10 @@ const keyed = (id: string, node: ReactNode): ReactNode => (
 );
 
 /**
- * Excalidraw is by far the heaviest dependency in the app and is only needed
- * once a board is opened, so it is code-split rather than pulled into the
- * initial bundle.
+ * Drawing and image annotation canvas, loaded on demand.
  */
-const ExcalidrawModal = lazy(() =>
-  import('../excalidraw/ExcalidrawModal').then((m) => ({ default: m.ExcalidrawModal })),
+const DrawingCanvasModal = lazy(() =>
+  import('../drawing/DrawingCanvasModal').then((m) => ({ default: m.DrawingCanvasModal })),
 );
 
 /**
@@ -67,19 +65,18 @@ export const shellFeatures: ShellFeature[] = [
     },
   },
   {
-    id: 'excalidraw',
-    name: 'Excalidraw Boards',
+    id: 'drawing-canvas',
+    name: 'Drawing Canvas',
     surface: () =>
       keyed(
-        'excalidraw',
+        'drawing-canvas',
         <Suspense fallback={null}>
-          <ExcalidrawModal />
+          <DrawingCanvasModal />
         </Suspense>,
       ),
     selfTest: () => {
-      // A lazy component is an exotic object, not a function.
-      if (!ExcalidrawModal || typeof ExcalidrawModal !== 'object') {
-        throw new Error('ExcalidrawModal lazy wrapper missing');
+      if (!DrawingCanvasModal || typeof DrawingCanvasModal !== 'object') {
+        throw new Error('DrawingCanvasModal lazy wrapper missing');
       }
     },
   },

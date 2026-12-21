@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app_data_migration;
+mod atomic_fs;
 mod commands;
 mod fs_scope;
 mod menu;
@@ -42,6 +43,9 @@ fn main() {
     // it is created, so a previous install's data has to already be in place by
     // then.
     app_data_migration::migrate_legacy_app_data();
+    // Also before the webview exists: WKWebView reads the continuous-spellcheck
+    // default once, at creation.
+    commands::spell::enable_continuous_spellchecking();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
@@ -62,6 +66,13 @@ fn main() {
             {
                 if let Some(window) = app.webview_windows().values().next() {
                     let _ = window.set_title_bar_style(TitleBarStyle::Overlay);
+                }
+            }
+
+            #[cfg(all(debug_assertions, feature = "devtools"))]
+            {
+                if let Some(window) = app.webview_windows().values().next() {
+                    window.open_devtools();
                 }
             }
 

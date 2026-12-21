@@ -33,12 +33,18 @@ export function useMenuEvents({
     listen('menu-save-as', async () => {
       if (!currentDocumentId) return;
       try {
+        const saved = await registry.saveDocument(currentDocumentId);
+        if (!saved) return;
         const result = await invoke<{ path: string; success: boolean } | null>('save_as_document', { id: currentDocumentId });
         if (result?.success) {
+          await registry.updateDocumentPath(currentDocumentId, result.path);
           await refreshDirectoryTree();
+          showToast(`Saved to ${result.path}`);
         }
       } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
         console.error('Save As failed:', e);
+        showToast(`Save As failed: ${message}`, 4000);
       }
     }).then(fn => { un = fn; });
     return () => { un?.(); };

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '../filesystem/tauriCommands';
-import { useWorkspacePermissions } from '../permissions/useRepoPermissions';
+import { useRepoPermissions } from '../permissions/useRepoPermissions';
 import { useWorkspaceDocuments } from './useWorkspaceDocuments';
 import { useWorkspaceInit } from './useWorkspaceInit';
 import { useWorkspaceTabRestore } from './useWorkspaceTabRestore';
@@ -13,15 +13,20 @@ import { useShallowMemo } from '../lib/useShallowMemo';
 import type { WorkspaceContextType } from './workspaceTypes';
 import type { DocumentMeta } from '../types';
 
-const WorkspaceContext = createContext<WorkspaceContextType>({} as WorkspaceContextType);
+const WorkspaceContext: React.Context<WorkspaceContextType | null> =
+  import.meta.hot?.data?.workspaceContext ??
+  createContext<WorkspaceContextType | null>(null);
+
+if (import.meta.hot?.data) {
+  import.meta.hot.data.workspaceContext = WorkspaceContext;
+}
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
-  const perms = useWorkspacePermissions();
-  const isRepoContext = perms.isRepoContext;
-
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [currentDocumentId, setCurrentDocumentId] = useState<string | null>(null);
   const [workspacePath, setWorkspacePath] = useState<string | null>(null);
+  const perms = useRepoPermissions(workspacePath);
+  const isRepoContext = perms.isRepoContext;
   const [isInitializing, setIsInitializing] = useState(true);
   const [directoryTree, setDirectoryTree] = useState<any>(null);
   const [activeHeading, setActiveHeading] = useState<string | null>(null);
@@ -149,6 +154,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function useWorkspace() {
-  return useContext(WorkspaceContext);
+export function useWorkspace(): WorkspaceContextType {
+  const ctx = useContext(WorkspaceContext);
+  if (!ctx) {
+    throw new Error('useWorkspace must be used within a WorkspaceProvider');
+  }
+  return ctx;
 }

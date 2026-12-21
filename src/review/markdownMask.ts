@@ -69,6 +69,12 @@ export function maskMarkdown(source: string): MaskedMarkdown {
   let inFence = false;
   let fenceMarker = "";
   let inFrontMatter = false;
+  /**
+   * Headings, setext titles, colon labels and bold labels are their own
+   * blocks. A single newline after one of them is a hard break, otherwise
+   * `**Reference**:` and the sentence under it are graded as one long line.
+   */
+  let nextLineIsBlock = false;
 
   const lines = source.split("\n");
 
@@ -132,13 +138,15 @@ export function maskMarkdown(source: string): MaskedMarkdown {
       sawMarker = true;
       marker = BLOCK_MARKER.exec(line.slice(cursor));
     }
-    if (sawMarker || index === 0 || lines[index - 1].trim().length === 0) {
+    if (sawMarker || nextLineIsBlock || index === 0 || lines[index - 1].trim().length === 0) {
       blockStarts.push(lineStart + cursor);
     }
+    nextLineIsBlock = false;
 
     // A setext underline (=== or ---) styles the line above; it is not prose.
     if (/^\s{0,3}(=+|-{2,})\s*$/.test(line)) {
       markRange(lineStart, lineEnd);
+      nextLineIsBlock = true;
       return;
     }
 
@@ -162,6 +170,11 @@ export function maskMarkdown(source: string): MaskedMarkdown {
         match = re.exec(line);
       }
     }
+
+    const heading = /^\s{0,3}#{1,6}\s+/.test(line);
+    const label = /:\s*$/.test(line.trim());
+    const emphasisLabel = /^\s{0,3}(\*{1,3}|_{1,3})\S(?:.*\S)?\1\s*$/.test(line);
+    if (heading || label || emphasisLabel) nextLineIsBlock = true;
   });
 
   let text = "";

@@ -43,6 +43,8 @@ const SHORTCUTS: ShortcutDef[] = [
   { id: 'open-keyboard-shortcuts', keys: [mod, shift, 'K'], description: 'Open keyboard shortcuts', combo: { key: 'k', meta: true, shift: true }, category: 'Navigation' },
   { id: 'move-section-up', keys: [alt, '↑'], description: 'Move to previous section', combo: { key: 'ArrowUp', alt: true }, category: 'Navigation' },
   { id: 'move-section-down', keys: [alt, '↓'], description: 'Move to next section', combo: { key: 'ArrowDown', alt: true }, category: 'Navigation' },
+  { id: 'next-issue', keys: [alt, ']'], description: 'Next revise issue', combo: { key: ']', alt: true }, category: 'Navigation' },
+  { id: 'prev-issue', keys: [alt, '['], description: 'Previous revise issue', combo: { key: '[', alt: true }, category: 'Navigation' },
 ];
 
 export function getShortcutGroups(): ShortcutGroup[] {

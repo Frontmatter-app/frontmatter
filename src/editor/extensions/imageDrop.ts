@@ -1,19 +1,80 @@
-import { EditorView } from '@codemirror/view';
-import type { Extension } from '@codemirror/state';
+import { EditorView, Decoration, DecorationSet, WidgetType } from '@codemirror/view';
+import { StateEffect, StateField, type Extension } from '@codemirror/state';
 import { ingestImage } from '../../images/imageService';
 import type { ImageContext } from '../../images/imageTypes';
 
-/**
- * Paste and drag-drop of images into the editor.
- *
- * Neither existed: paste was handled as `navigator.clipboard.readText()`, so a
- * copied image was silently dropped, and the only `onDrop` handlers in the app
- * were the sidebar's file-tree reordering. Inserting an image required the
- * toolbar's file picker, which is mounted only in the write view.
- *
- * Both paths go through `ingestImage`, so they get the same validation,
- * downscaling, and content-addressed storage as every other route in.
- */
+interface UploadPlaceholder {
+  id: string;
+  pos: number;
+  label: string;
+}
+
+const addUploadPlaceholder = StateEffect.define<UploadPlaceholder>();
+const removeUploadPlaceholder = StateEffect.define<string>();
+
+class UploadPlaceholderWidget extends WidgetType {
+  constructor(readonly id: string, readonly label: string) {
+    super();
+  }
+  eq(other: UploadPlaceholderWidget) {
+    return other.id === this.id && other.label === this.label;
+  }
+  toDOM() {
+    const el = document.createElement('div');
+    el.className = 'cm-block-preview cm-image-upload-placeholder';
+    el.style.cssText =
+      'padding:10px 14px;border-radius:8px;border:1px dashed var(--editor-border, rgba(128,128,128,0.35));font-size:13px;opacity:0.75;margin:6px 0;';
+    el.textContent = this.label;
+    return el;
+  }
+}
+
+const uploadPlaceholderField = StateField.define<{
+  items: UploadPlaceholder[];
+  decorations: DecorationSet;
+}>({
+  create() {
+    return { items: [], decorations: Decoration.none };
+  },
+  update(value, tr) {
+    let items = value.items.map((item) => ({
+      ...item,
+      pos: tr.changes.mapPos(item.pos),
+    }));
+    let changed = tr.docChanged;
+
+    for (const effect of tr.effects) {
+      if (effect.is(addUploadPlaceholder)) {
+        items = [...items, effect.value];
+        changed = true;
+      } else if (effect.is(removeUploadPlaceholder)) {
+        const next = items.filter((item) => item.id !== effect.value);
+        if (next.length !== items.length) {
+          items = next;
+          changed = true;
+        }
+      }
+    }
+
+    if (!changed) return value;
+
+    const decorations = Decoration.set(
+      items
+        .map((item) =>
+          Decoration.widget({
+            widget: new UploadPlaceholderWidget(item.id, item.label),
+            block: true,
+            side: 1,
+          }).range(Math.min(item.pos, tr.state.doc.length)),
+        )
+        .sort((a, b) => a.from - b.from),
+      true,
+    );
+
+    return { items, decorations };
+  },
+  provide: (f) => EditorView.decorations.from(f, (v) => v.decorations),
+});
 
 function imageFilesFrom(items: DataTransferItemList | null, files: FileList | null): File[] {
   const out: File[] = [];
@@ -46,82 +107,84 @@ async function insertImages(
   const context = getContext();
   if (!context) return;
 
-  let currentInsertAt = at ?? view.state.selection.main.head;
+  const basePos = at ?? view.state.selection.main.head;
 
   for (const file of files) {
     if (!view.dom.isConnected) break;
-    // A unique placeholder per upload avoids collisions when multiple files have the same name.
-    const nonce = Math.random().toString(36).substring(2, 8);
-    const placeholder = `![Uploading ${file.name}#${nonce}…]()`;
+    const id = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
+    // Keep upload progress strictly local as a decoration so concurrent Yjs
+    // edits, undo, or closing mid-upload never leave placeholder text behind.
     view.dispatch({
-      changes: { from: currentInsertAt, insert: placeholder + '\n' },
-      selection: { anchor: currentInsertAt + placeholder.length + 1 },
+      effects: addUploadPlaceholder.of({
+        id,
+        pos: Math.min(basePos, view.state.doc.length),
+        label: `Uploading ${file.name}…`,
+      }),
     });
-    currentInsertAt += placeholder.length + 1;
 
     try {
       const result = await ingestImage(file, context, file.name);
-      const markdown = `![${file.name.replace(/\.[^.]+$/, '')}](${result.url})`;
-
       if (!view.dom.isConnected) break;
-      const current = view.state.doc.toString();
-      const index = current.indexOf(placeholder);
-      if (index === -1) continue;
+
+      const currentItem = view.state
+        .field(uploadPlaceholderField, false)
+        ?.items.find((item) => item.id === id);
+      const insertAt = Math.min(currentItem?.pos ?? basePos, view.state.doc.length);
+      const markdown = `![${file.name.replace(/\.[^.]+$/, '')}](${result.url})\n`;
 
       view.dispatch({
-        changes: { from: index, to: index + placeholder.length, insert: markdown },
+        changes: { from: insertAt, insert: markdown },
+        selection: { anchor: insertAt + markdown.length },
+        effects: removeUploadPlaceholder.of(id),
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Upload failed';
-      if (!view.dom.isConnected) break;
-      const current = view.state.doc.toString();
-      const index = current.indexOf(placeholder);
-      if (index === -1) continue;
-      view.dispatch({
-        changes: { from: index, to: index + placeholder.length, insert: `![${message}]()` },
-      });
+      if (view.dom.isConnected) {
+        view.dispatch({ effects: removeUploadPlaceholder.of(id) });
+      }
       console.error('[images] Insert failed:', err);
     }
   }
 }
 
 /**
- * @param getContext Resolved per event rather than captured, because a
- *   document's cloud status and folder can both change while the editor lives.
+ * Paste and drag-drop of images into the editor.
+ *
+ * Both paths go through `ingestImage`, so they get the same validation,
+ * downscaling, and content-addressed storage as every other route in.
  */
 export function imageDropExtension(getContext: () => ImageContext | null): Extension {
-  return EditorView.domEventHandlers({
-    paste(event, view) {
-      const files = imageFilesFrom(event.clipboardData?.items ?? null, null);
-      if (files.length === 0) return false;
-      // Only claim the event once an image is actually present, so pasting text
-      // keeps its default behaviour.
-      event.preventDefault();
-      void insertImages(view, files, getContext);
-      return true;
-    },
-
-    drop(event, view) {
-      const files = imageFilesFrom(
-        event.dataTransfer?.items ?? null,
-        event.dataTransfer?.files ?? null,
-      );
-      if (files.length === 0) return false;
-      event.preventDefault();
-
-      const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? undefined;
-      void insertImages(view, files, getContext, at);
-      return true;
-    },
-
-    dragover(event) {
-      // Without this the browser refuses the drop outright.
-      if (event.dataTransfer?.types?.includes('Files')) {
+  return [
+    uploadPlaceholderField,
+    EditorView.domEventHandlers({
+      paste(event, view) {
+        const files = imageFilesFrom(event.clipboardData?.items ?? null, null);
+        if (files.length === 0) return false;
         event.preventDefault();
+        void insertImages(view, files, getContext);
         return true;
-      }
-      return false;
-    },
-  });
+      },
+
+      drop(event, view) {
+        const files = imageFilesFrom(
+          event.dataTransfer?.items ?? null,
+          event.dataTransfer?.files ?? null,
+        );
+        if (files.length === 0) return false;
+        event.preventDefault();
+
+        const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? undefined;
+        void insertImages(view, files, getContext, at);
+        return true;
+      },
+
+      dragover(event) {
+        if (event.dataTransfer?.types?.includes('Files')) {
+          event.preventDefault();
+          return true;
+        }
+        return false;
+      },
+    }),
+  ];
 }

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { CommitPolicy } from "../forge/commitPolicy";
+import type { ReviewTier } from "../review/reviewTiers";
 import {
   updateThemeConfig, 
   githubLightDefault,
@@ -87,13 +88,26 @@ export interface Settings {
   editorWidth: "narrow" | "medium" | "wide" | "full";
   typewriterMode: boolean;
   spellCheck: boolean;
-  showProseLint: boolean;
   /** Offline grammar and spelling checking via Harper. */
   grammarCheck: boolean;
+  /** Harper dialect. Native spell check follows the OS language on its own. */
+  grammarDialect: "american" | "british" | "canadian" | "australian" | "indian";
   /** Revise-mode autocorrect: typos, sentence capitalization, stray spacing. */
   autoCorrect: boolean;
   /** Revise-mode curly quotes, em dashes and ellipses. */
   smartPunctuation: boolean;
+  /** When on, Revise records edits as suggestions instead of applying them. */
+  trackChanges: boolean;
+  /** Optional local llama.cpp grammar model (explicit opt-in; off by default). */
+  localLlmEnabled: boolean;
+  /** Active downloaded GGUF model ID when localLlmEnabled is true. */
+  localLlmModelId: string | null;
+  /** Language passed to the local grammar model ("auto" detects per paragraph). */
+  localLlmLanguage: string;
+  /** Local adaptive learning from accepted/dismissed rules and edits. */
+  adaptiveLearning: boolean;
+  /** Which review tiers Revise shows. Correctness only until the writer asks for more. */
+  reviewTiers: ReviewTier[];
   iconStyle: "clean" | "minimal" | "bold";
   livePreview: LivePreviewSettings;
   versionControl: VersionControlSettings;
@@ -141,7 +155,7 @@ export const DEFAULT_LIVE_PREVIEW: LivePreviewSettings = {
 };
 
 export const DEFAULT_VERSION_CONTROL: VersionControlSettings = {
-  enabled: false,
+  enabled: true,
   commitPolicy: 'explicit',
 };
 
@@ -163,10 +177,16 @@ export const DEFAULT_SETTINGS: Settings = {
   editorWidth: "medium",
   typewriterMode: false,
   spellCheck: true,
-  showProseLint: true,
   grammarCheck: true,
+  grammarDialect: "american",
   autoCorrect: true,
   smartPunctuation: true,
+  trackChanges: false,
+  localLlmEnabled: false,
+  localLlmModelId: null,
+  localLlmLanguage: "auto",
+  adaptiveLearning: true,
+  reviewTiers: ["correctness"],
   iconStyle: "clean",
   livePreview: { ...DEFAULT_LIVE_PREVIEW },
   versionControl: { ...DEFAULT_VERSION_CONTROL },

@@ -53,13 +53,20 @@ pub async fn save_as_document(
                 })
                 .unwrap_or_else(|| content.clone());
 
-            std::fs::write(&new_path, &plain_content).map_err(|e| e.to_string())?;
+            crate::atomic_fs::atomic_write(
+                std::path::Path::new(&new_path),
+                plain_content.as_bytes(),
+            )
+            .map_err(|e| format!("Failed to save file to disk: {e}"))?;
 
-            let _ = sqlx::query("UPDATE documents SET file_path = ? WHERE id = ?")
+            let now = chrono::Utc::now().to_rfc3339();
+            sqlx::query("UPDATE documents SET file_path = ?, updated_at = ? WHERE id = ?")
                 .bind(&new_path)
+                .bind(&now)
                 .bind(&id)
                 .execute(pool)
-                .await;
+                .await
+                .map_err(|e| e.to_string())?;
 
             Ok(Some(SaveAsResult {
                 path: new_path,

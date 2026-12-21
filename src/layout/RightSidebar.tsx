@@ -17,7 +17,7 @@ import { useFocusSession } from "./rightSidebar/useFocusSession";
 import { useSnapshotHistory } from "./rightSidebar/useSnapshotHistory";
 import { useReviewState } from "./rightSidebar/useReviewState";
 import { useGitHistory } from "../git/useGitHistory";
-import { commitFile, createCheckpoint, sync as gitSync } from "../git/gitController";
+import { commitFile, createCheckpoint, initialize as gitInitialize, sync as gitSync, undoCommit as gitUndoCommit } from "../git/gitController";
 import { useGitStore } from "../git/gitStore";
 import { checkpointBeforeRestore, replaceTextMinimally } from "../yjs/restoreText";
 
@@ -35,7 +35,11 @@ export function RightSidebar({ className, style }: { className?: string; style?:
   const { restoreFromCommit } = git;
   const gitStore = useGitStore();
   const isSyncing = gitStore.isPulling || gitStore.isPushing || gitStore.isFetching;
-  const { annotations, suggestions, reviewFilter, setReviewFilter, cardRefs, lintIssues, readabilityStats, grammarError, activeAnnotationId, activeSuggestionId, activeLintIssueId, handleCardClick, handleJumpToIssue, handleApplyFix, handleAcceptSuggestion, handleRejectSuggestion, onAddSuggestionReply, onAddAnnotationReply, onResolveAnnotation } = useReviewState({ ydoc, stage, currentDocumentId, currentUserName, docText, lintIgnoreState, updateLintIgnoreState });
+  const { annotations, suggestions, reviewTab, setReviewTab, cardRefs, lintIssues, grammarError, activeAnnotationId, activeSuggestionId, activeLintIssueId, handleCardClick, handleJumpToIssue, handleApplyFix, handleAcceptSuggestion, handleRejectSuggestion, handleSettleAllSuggestions, onAddSuggestionReply, onAddAnnotationReply, onResolveAnnotation } = useReviewState({ ydoc, stage, currentDocumentId, currentUserName, docText, lintIgnoreState, updateLintIgnoreState });
+  const rawIgnoredAutocorrect = ydoc?.getMap("meta").get("ignored_autocorrect_words");
+  const ignoredAutocorrectWords = Array.isArray(rawIgnoredAutocorrect)
+    ? rawIgnoredAutocorrect.filter((w): w is string => typeof w === "string")
+    : [];
 
   const isGitRepo = gitStore.repoStatus === 'repo' && !!currentDocPath;
 
@@ -60,17 +64,30 @@ export function RightSidebar({ className, style }: { className?: string; style?:
     if (content === null) return;
 
     // The safety net comes before the edit: a restore that cannot be undone is
-    // the thing this guards against.
-    const saved = await checkpointBeforeRestore(ydoc, currentDocumentId, `Before restoring ${commitHash.slice(0, 7)}`, currentUserName);
-    if (!saved) return;
-    await fetchSnapshots();
+    // the thing this guards against. For git-tracked documents, save a git
+    // checkpoint so it actually appears in the History panel (SQLite snapshots
+    // are hidden for git files).
+    if (isGitRepo && currentDocPath) {
+      const saved = await createCheckpoint(currentDocPath, `Before restoring ${commitHash.slice(0, 7)}`);
+      if (!saved) {
+        const proceed = await showConfirmDialog(
+          'Restore Without a Checkpoint?',
+          'The current version could not be saved as a git checkpoint first, so this restore cannot be undone. Restore anyway?',
+        );
+        if (!proceed) return;
+      }
+    } else {
+      const saved = await checkpointBeforeRestore(ydoc, currentDocumentId, `Before restoring ${commitHash.slice(0, 7)}`, currentUserName);
+      if (!saved) return;
+      await fetchSnapshots();
+    }
 
     ydoc.transact(() => {
       replaceTextMinimally(ydoc.getText('markdown'), content);
     }, 'git-restore');
-  }, [ydoc, currentDocumentId, restoreFromCommit, isRepoContext, user, canWrite, currentUserName]);
+  }, [ydoc, currentDocumentId, restoreFromCommit, isRepoContext, user, canWrite, currentUserName, isGitRepo, currentDocPath, fetchSnapshots]);
 
-  const handleCommitFile = useCallback(async () => {
+  const handleCommitFile = useCallback(async (pushAfter = false) => {
     if (!currentDocPath) return;
     if (!(await guardRepoAuth(isRepoContext, user, 'commit'))) return;
     if (!canWrite || !(isAdmin || !isRepoContext || perms.gitCommit)) {
@@ -78,10 +95,25 @@ export function RightSidebar({ className, style }: { className?: string; style?:
       return;
     }
     const title = currentDoc?.title || 'document';
-    const message = await showPromptDialog('Commit Document', 'Commit message:', `Update ${title}`);
+    const dialogTitle = pushAfter ? 'Commit & Push Document' : 'Commit Document';
+    const message = await showPromptDialog(dialogTitle, 'Commit message:', `Update ${title}`);
     if (message === null || !message.trim()) return;
-    await commitFile(currentDocPath, message);
+    await commitFile(currentDocPath, message, { push: pushAfter });
   }, [currentDocPath, currentDoc, isRepoContext, user, canWrite, isAdmin, perms]);
+
+  const handleUndoCommit = useCallback(async () => {
+    if (!(await guardRepoAuth(isRepoContext, user, 'undo commit'))) return;
+    if (!canWrite || !(isAdmin || !isRepoContext || perms.gitCommit)) {
+      showAlertDialog('Permission Denied', 'You do not have permission to undo commits.');
+      return;
+    }
+    const confirmed = await showConfirmDialog(
+      'Undo Last Commit',
+      'Move HEAD back one commit while keeping your changes staged?',
+    );
+    if (!confirmed) return;
+    await gitUndoCommit();
+  }, [isRepoContext, user, canWrite, isAdmin, perms]);
 
   const guardedCreateSnapshot = useCallback(async (label?: string) => {
     if (!(await guardRepoAuth(isRepoContext, user, 'create snapshots'))) return;
@@ -127,7 +159,7 @@ export function RightSidebar({ className, style }: { className?: string; style?:
 
   return (
     <div className={cn("relative h-full flex flex-col", className)} style={style}>
-      <div className="px-4 pb-5 flex-1 flex flex-col relative overflow-hidden">
+      <div className="px-4 pb-2 flex-1 min-h-0 flex flex-col relative overflow-hidden">
         <StageSwitcher stage={stage} reprCounter={reprCounter} onSwitch={switchStage} />
 
         {(stage === "write" || stage === "revise") && (
@@ -149,10 +181,14 @@ export function RightSidebar({ className, style }: { className?: string; style?:
             gitLoading={git.loading}
             gitError={git.error}
             onLoadMoreGit={git.loadMore}
-            onCommitFile={currentDocPath ? handleCommitFile : undefined}
+            onCommitFile={currentDocPath ? () => { void handleCommitFile(false); } : undefined}
+            onCommitAndPushFile={currentDocPath && gitStore.remoteExists ? () => { void handleCommitFile(true); } : undefined}
+            onUndoLastCommit={handleUndoCommit}
+            gitHasRemote={gitStore.remoteExists}
             onRestoreFromGit={handleRestoreFromGit}
             onSync={() => { void gitSync(); }}
             isSyncing={isSyncing}
+            onInitializeGit={gitStore.repoStatus === 'not-repo' ? () => { void gitInitialize(); } : undefined}
           />
         )}
 
@@ -187,19 +223,22 @@ export function RightSidebar({ className, style }: { className?: string; style?:
 
         {stage === "revise" && (
           <ReviseView
-            lintIssues={lintIssues} readabilityStats={readabilityStats} grammarError={grammarError}
+            docText={docText}
+            lintIssues={lintIssues} grammarError={grammarError}
             suggestions={suggestions} annotations={annotations}
-            reviewFilter={reviewFilter} onSetReviewFilter={setReviewFilter}
+            reviewTab={reviewTab} onSetReviewTab={setReviewTab}
             lintIgnoreState={lintIgnoreState} onUpdateLintIgnore={updateLintIgnoreState}
             onJumpToIssue={handleJumpToIssue} onApplyFix={handleApplyFix}
             onCardClick={handleCardClick}
             onAcceptSuggestion={handleAcceptSuggestion} onRejectSuggestion={handleRejectSuggestion}
+            onSettleAllSuggestions={handleSettleAllSuggestions}
             onResolveAnnotation={onResolveAnnotation}
             onAddSuggestionReply={onAddSuggestionReply}
             onAddAnnotationReply={onAddAnnotationReply}
             activeSuggestionId={activeSuggestionId} activeAnnotationId={activeAnnotationId}
             activeLintIssueId={activeLintIssueId}
             cardRefs={cardRefs}
+            ignoredAutocorrectWords={ignoredAutocorrectWords}
           />
         )}
       </div>

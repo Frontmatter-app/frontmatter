@@ -35,6 +35,16 @@ export const resolvedObjectsField = StateField.define<{ [id: string]: Resolution
   },
 });
 
+export const transclusionMarkersField = StateField.define<ReturnType<typeof scanMarkers>>({
+  create(state) {
+    return scanMarkers(state.doc.toString());
+  },
+  update(markers, tr) {
+    if (!tr.docChanged) return markers;
+    return scanMarkers(tr.state.doc.toString());
+  },
+});
+
 export const transclusionDecoField = StateField.define<DecorationSet>({
   // Built from the opening state, not left empty: a malformed marker is a fact
   // about the text and needs no lookup, so it is reported as soon as the
@@ -56,7 +66,7 @@ export const transclusionDecoField = StateField.define<DecorationSet>({
 });
 
 function buildDecorations(state: EditorState, resolved: { [id: string]: Resolution }): DecorationSet {
-  const { ranges, unclosed } = scanMarkers(state.doc.toString());
+  const { ranges, unclosed } = state.field(transclusionMarkersField, false) ?? scanMarkers(state.doc.toString());
 
   if (ranges.length === 0 && unclosed.length === 0) return Decoration.none;
 
@@ -151,11 +161,11 @@ export const transclusionPlugin = ViewPlugin.fromClass(
 
       const resolved = view.state.field(resolvedObjectsField);
       const { ydoc } = view.state.field(referenceContextField);
-      const { ranges, unclosed } = scanMarkers(view.state.doc.toString());
+      const { ranges, unclosed } = view.state.field(transclusionMarkersField, false) ?? scanMarkers(view.state.doc.toString());
       const ids = new Set([...ranges.map((r) => r.id), ...unclosed.map((u) => u.id)]);
 
       for (const id of ids) {
-        if (resolved[id] || this.loading.has(id)) continue;
+        if (id in resolved || this.loading.has(id)) continue;
         this.loading.add(id);
 
         const sharedHash = ydoc

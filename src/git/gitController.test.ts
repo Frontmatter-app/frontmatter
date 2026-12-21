@@ -69,11 +69,25 @@ describe('loadFileHistory', () => {
     expect(useGitStore.getState().fileHistory['/repo/a.md'].error).toBe('boom');
   });
 
-  it('does not run git before the first commit', async () => {
+  it('does not run git log before the first commit, but still loads checkpoints', async () => {
     useGitStore.setState({ headHash: '' });
+    getGitCheckpoints.mockResolvedValueOnce([commit(42)]);
     await loadFileHistory('/repo/a.md');
     expect(getGitLog).not.toHaveBeenCalled();
+    expect(getGitCheckpoints).toHaveBeenCalledWith('/repo', '/repo/a.md');
     expect(useGitStore.getState().fileHistory['/repo/a.md'].commits).toEqual([]);
+    expect(useGitStore.getState().fileHistory['/repo/a.md'].checkpoints).toEqual([commit(42)]);
+  });
+
+  it('refetches when force is true even if HEAD has not moved', async () => {
+    getGitLog.mockResolvedValue([commit(1)]);
+    getGitCheckpoints.mockResolvedValueOnce([]).mockResolvedValueOnce([commit(2)]);
+
+    await loadFileHistory('/repo/a.md');
+    await loadFileHistory('/repo/a.md', false, true);
+
+    expect(getGitCheckpoints).toHaveBeenCalledTimes(2);
+    expect(useGitStore.getState().fileHistory['/repo/a.md'].checkpoints).toEqual([commit(2)]);
   });
 
   it('waits until HEAD is known', async () => {

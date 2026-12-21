@@ -62,7 +62,7 @@ fn run_git_blocking(args: &[String], cwd: &str) -> Result<String, String> {
 fn run_git_authenticated(args: &[String], cwd: &str, token: &str) -> Result<String, String> {
     let mut full: Vec<String> = vec![
         "-c".into(),
-        "credential.helper=!f() { echo username=x-access-token; echo password=$FM_FORGE_TOKEN; }; f"
+        "credential.helper=!f() { echo username=x-access-token; echo \"password=$FM_FORGE_TOKEN\"; }; f"
             .into(),
     ];
     full.extend_from_slice(args);
@@ -267,7 +267,7 @@ fn parse_status(raw: &str) -> GitStatus {
         // A rename or copy is reported as two records: the new path, then the
         // old one. Reading only the first record left the entry holding the
         // literal text "old -> new", which never matched a real file.
-        if status_x == "R" || status_x == "C" {
+        if (status_x == "R" || status_x == "C") && index < records.len() {
             index += 1;
         }
 
@@ -509,9 +509,10 @@ pub async fn git_log(
         command.push(format!("--skip={n}"));
     }
     if let Some(file) = file_path {
+        let repo_rel = to_repo_rel(&root, &file);
         command.push("--follow".to_string());
         command.push("--".to_string());
-        command.push(file);
+        command.push(repo_rel);
     }
 
     match git(command, root).await {
@@ -612,7 +613,8 @@ pub async fn git_show_file(
     file_path: String,
 ) -> Result<String, String> {
     let root = repo_root(&path).await?;
-    git(args!["show", format!("{commit}:{file_path}")], root).await
+    let repo_rel = to_repo_rel(&root, &file_path);
+    git(args!["show", format!("{commit}:{repo_rel}")], root).await
 }
 
 #[tauri::command]
@@ -655,12 +657,13 @@ pub async fn git_diff(
     staged: Option<bool>,
 ) -> Result<String, String> {
     let root = repo_root(&path).await?;
+    let repo_rel = to_repo_rel(&root, &file_path);
     let mut command = args!["diff"];
     if staged.unwrap_or(false) {
         command.push("--cached".to_string());
     }
     command.push("--".to_string());
-    command.push(file_path);
+    command.push(repo_rel);
     git(command, root).await
 }
 
@@ -668,16 +671,21 @@ pub async fn git_diff(
 pub async fn git_discard(path: String, files: Vec<String>) -> Result<(), String> {
     let root = repo_root(&path).await?;
     if files.is_empty() {
-        let _ = git(args!["restore", "--worktree", "."], root.clone()).await;
-        let _ = git(args!["clean", "-fd"], root).await;
+        git(args!["restore", "--worktree", "."], root.clone()).await?;
+        git(args!["clean", "-fd"], root).await?;
     } else {
+        let rel_files: Vec<String> = files.iter().map(|f| to_repo_rel(&root, f)).collect();
         let mut restore_cmd = args!["restore", "--worktree", "--"];
-        restore_cmd.extend(files.clone());
-        let _ = git(restore_cmd, root.clone()).await;
+        restore_cmd.extend(rel_files.clone());
+        let restore_res = git(restore_cmd, root.clone()).await;
 
         let mut clean_cmd = args!["clean", "-fd", "--"];
-        clean_cmd.extend(files);
-        let _ = git(clean_cmd, root).await;
+        clean_cmd.extend(rel_files);
+        let clean_res = git(clean_cmd, root).await;
+
+        if let (Err(e1), Err(e2)) = (restore_res, clean_res) {
+            return Err(format!("{e1}; {e2}"));
+        }
     }
     Ok(())
 }
@@ -721,12 +729,34 @@ pub async fn git_create_checkpoint(
 ) -> Result<GitCommit, String> {
     let root = repo_root(&path).await?;
     let repo_rel = to_repo_rel(&root, &file_path);
+    let ref_name = "refs/frontmatter/checkpoints";
+    let parent = git(args!["rev-parse", "-q", "--verify", ref_name], root.clone())
+        .await
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
     let tmp_index = format!("{}/.git/fm_cp_index_{}", root, uuid::Uuid::new_v4());
 
-    // 1. Add file to temporary index
+    // 0. Seed the temporary index from the previous checkpoint tree so other
+    //    files' checkpoints are not wiped out from the tip tree.
+    if let Some(ref p) = parent {
+        let mut read_tree_cmd = Command::new("git");
+        read_tree_cmd
+            .args(["read-tree", p])
+            .current_dir(&root)
+            .env("GIT_INDEX_FILE", &tmp_index)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_OPTIONAL_LOCKS", "0");
+        let _ = tokio::task::spawn_blocking(move || read_tree_cmd.output())
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+
+    // 1. Add file to temporary index (respecting .gitignore)
     let mut add_cmd = Command::new("git");
     add_cmd
-        .args(["add", "-f", "--", &repo_rel])
+        .args(["add", "--", &repo_rel])
         .current_dir(&root)
         .env("GIT_INDEX_FILE", &tmp_index)
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -758,15 +788,7 @@ pub async fn git_create_checkpoint(
     }
     let tree_sha = String::from_utf8_lossy(&tree_out.stdout).trim().to_string();
 
-    // 3. Parent ref
-    let ref_name = "refs/frontmatter/checkpoints";
-    let parent = git(args!["rev-parse", "-q", "--verify", ref_name], root.clone())
-        .await
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
-
-    // 4. Create commit
+    // 3. Create commit
     let msg = label.unwrap_or_else(|| "Checkpoint".to_string());
     let mut commit_args = args!["commit-tree", tree_sha];
     if let Some(p) = parent {
@@ -819,9 +841,10 @@ pub async fn git_checkpoint_log(
         ref_name
     ];
     if let Some(file) = file_path {
+        let repo_rel = to_repo_rel(&root, &file);
         command.push("--follow".to_string());
         command.push("--".to_string());
-        command.push(file);
+        command.push(repo_rel);
     }
     match git(command, root).await {
         Ok(out) => Ok(parse_log(&out)),

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSettingsStore } from '../settings/settingsStore';
 import { useWorkspace } from '../workspace/WorkspaceProvider';
-import { registry } from '../yjs/DocumentRegistry';
+import { useDirtyDocsStore, useSaveStatusStore } from '../yjs/DocumentRegistry';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { ActivityMonitorModal } from './ActivityMonitorModal';
 import { invoke } from '@tauri-apps/api/core';
@@ -21,6 +21,8 @@ import {
 import { cn } from '../lib/utils';
 import { useChromeTheme } from '../design/useChromeTheme';
 import { useGitStore } from '../git/gitStore';
+import { refreshGit, sync as gitSync } from '../git/gitController';
+import { showAlertDialog } from '../lib/tauriDialog';
 
 const APP_NAME = 'Frontmatter';
 const isMac =
@@ -162,6 +164,15 @@ export function TitleBar() {
   const { settings } = useSettingsStore();
   const gitStatus = useGitStore((s) => s.status);
   const gitRepo = useGitStore((s) => s.repoStatus);
+  const isDirty = useDirtyDocsStore((s) =>
+    currentDocumentId ? s.dirtyDocs.has(currentDocumentId) : false,
+  );
+  const saveStatus = useSaveStatusStore((s) =>
+    currentDocumentId ? (s.statusByDoc[currentDocumentId] ?? 'idle') : 'idle',
+  );
+  const saveError = useSaveStatusStore((s) =>
+    currentDocumentId ? s.errorByDoc[currentDocumentId] : undefined,
+  );
 
   useChromeTheme();
 
@@ -243,7 +254,7 @@ export function TitleBar() {
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
     >
-      {/* Center: Document title — absolutely positioned so it stays centered */}
+      {/* Center: Document title + active document save state */}
       <div
         className="absolute left-1/2 -translate-x-1/2 flex items-center min-w-0 max-w-[40vw] gap-2 relative"
         data-tauri-drag-region
@@ -254,24 +265,93 @@ export function TitleBar() {
         >
           {menuTitle}
         </span>
-        {gitRepo === 'repo' && gitStatus && (
+        {currentDocumentId && saveStatus === 'error' && (
           <span
-            className="text-[10px] opacity-60 whitespace-nowrap"
-            title="Git sync state"
+            className="text-[11px] font-medium text-red-500 whitespace-nowrap"
+            title={saveError || 'Failed to save to disk'}
           >
-            {gitStatus.entries.some((entry) => entry.status.includes('U'))
-              ? 'Conflict'
-              : gitStatus.dirty
-                ? 'Unsaved changes'
-                : 'Clean'}
-            {gitStatus.ahead > 0 ? ` · ↑${gitStatus.ahead}` : ''}
-            {gitStatus.behind > 0 ? ` · ↓${gitStatus.behind}` : ''}
+            Save failed
           </span>
+        )}
+        {currentDocumentId && saveStatus === 'saving' && (
+          <span className="text-[11px] opacity-50 whitespace-nowrap">
+            Saving…
+          </span>
+        )}
+        {currentDocumentId && saveStatus !== 'error' && saveStatus !== 'saving' && isDirty && (
+          <span
+            className="w-1.5 h-1.5 rounded-full bg-[var(--editor-text-color)] opacity-50 flex-shrink-0"
+            title="Unsaved changes"
+            aria-label="Unsaved changes"
+          />
         )}
       </div>
 
       {/* Right side controls */}
-      <div className="flex items-center gap-1 relative flex-shrink-0 ml-auto">
+      <div className="flex items-center gap-2 relative flex-shrink-0 ml-auto">
+        {gitRepo === 'repo' && gitStatus && (() => {
+          const conflictedFiles = gitStatus.entries
+            .filter((entry) => entry.status.includes('U'))
+            .map((entry) => entry.path);
+          const uniqueConflicts = Array.from(new Set(conflictedFiles));
+          const hasConflict = uniqueConflicts.length > 0;
+          const showGitState = hasConflict || gitStatus.dirty || gitStatus.ahead > 0 || gitStatus.behind > 0;
+          if (!showGitState) return null;
+          const hasRemote = useGitStore.getState().remoteExists;
+          const handleClick = () => {
+            if (hasConflict) {
+              void showAlertDialog(
+                'Merge Conflicts',
+                `Resolve conflicts in:\n${uniqueConflicts.join('\n')}`,
+              );
+              return;
+            }
+            if (hasRemote && (gitStatus.ahead > 0 || gitStatus.behind > 0)) {
+              void gitSync();
+              return;
+            }
+            void refreshGit({ light: true, force: true });
+          };
+          return (
+            <button
+              type="button"
+              onClick={handleClick}
+              className="flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] whitespace-nowrap cursor-pointer border transition-colors"
+              style={{
+                backgroundColor: hasConflict ? 'var(--ds-surface)' : 'transparent',
+                borderColor: hasConflict ? 'var(--ds-danger)' : 'transparent',
+                color: hasConflict ? 'var(--ds-danger)' : 'var(--ds-fg-meta)',
+              }}
+              title={
+                hasConflict
+                  ? 'Click to view conflicted files'
+                  : hasRemote && (gitStatus.ahead > 0 || gitStatus.behind > 0)
+                    ? 'Click to sync with remote'
+                    : 'Click to refresh git status'
+              }
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                style={{
+                  backgroundColor: hasConflict
+                    ? 'var(--ds-danger)'
+                    : gitStatus.dirty
+                      ? 'var(--ds-warning)'
+                      : 'var(--ds-accent)',
+                }}
+              />
+              <span>
+                {hasConflict
+                  ? 'Conflict'
+                  : gitStatus.dirty
+                    ? 'Uncommitted'
+                    : ''}
+                {gitStatus.ahead > 0 ? `${hasConflict || gitStatus.dirty ? ' · ' : ''}↑${gitStatus.ahead}` : ''}
+                {gitStatus.behind > 0 ? `${hasConflict || gitStatus.dirty || gitStatus.ahead > 0 ? ' · ' : ''}↓${gitStatus.behind}` : ''}
+              </span>
+            </button>
+          );
+        })()}
         {!isMac && (
           <WindowControls
             isMaximized={isMaximized}

@@ -3,32 +3,40 @@ import { syntaxTree } from '@codemirror/language';
 import { refreshInlinePreviewEffect } from './settingsRefresh';
 import { buildInlineDecorations } from './inlineDecorationBuilders';
 
+function activeLineKey(state: EditorView['state']): string {
+  const sel = state.selection.main;
+  const start = state.doc.lineAt(sel.from).number;
+  const end = state.doc.lineAt(sel.to).number;
+  return `${start}:${end}`;
+}
+
 export const inlineMarkPlugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
     atomicRanges: DecorationSet;
+    lastActiveLines: string;
 
     constructor(view: EditorView) {
       const built = buildInlineDecorations(view);
       this.decorations = built.decorations;
       this.atomicRanges = built.atomicRanges;
+      this.lastActiveLines = activeLineKey(view.state);
     }
 
     update(update: ViewUpdate) {
       const settingsChanged = update.transactions.some(tr => tr.effects.some(effect => effect.is(refreshInlinePreviewEffect)));
-      // A background parse finishing changes what can be decorated without
-      // changing the document, the viewport or the selection. Without this the
-      // decorations for a large file stayed as they were until the next
-      // keystroke — previews missing, and the atomic ranges the caret has to
-      // step over a frame out of date.
       const treeChanged = syntaxTree(update.state) !== syntaxTree(update.startState);
-      if (!update.docChanged && !update.viewportChanged && !update.selectionSet && !settingsChanged && !treeChanged) return;
+      const nextActiveLines = activeLineKey(update.state);
+      const activeLinesChanged = nextActiveLines !== this.lastActiveLines;
 
+      if (!update.docChanged && !update.viewportChanged && !activeLinesChanged && !settingsChanged && !treeChanged) return;
+
+      this.lastActiveLines = nextActiveLines;
       const built = buildInlineDecorations(update.view);
       this.decorations = built.decorations;
       this.atomicRanges = built.atomicRanges;
 
-      if (update.selectionSet) {
+      if (activeLinesChanged) {
         update.view.requestMeasure();
       }
     }

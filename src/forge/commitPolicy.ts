@@ -19,8 +19,8 @@ export const DEFAULT_COMMIT_POLICY: CommitPolicy = 'on-empty';
 
 export const COMMIT_POLICY_LABELS: Record<CommitPolicy, string> = {
   explicit: 'Only when I commit',
-  'on-empty': 'When I commit, and when everyone closes the document',
-  'on-idle': 'When I commit, when everyone closes, and after a pause',
+  'on-empty': 'When I commit, and when I close the document',
+  'on-idle': 'When I commit, when I close, and after a pause',
   off: 'Never commit automatically',
 };
 

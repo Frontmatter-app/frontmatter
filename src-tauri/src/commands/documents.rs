@@ -69,58 +69,53 @@ pub async fn update_document(
     let (pool, ws_path) = get_pool(&window, &state).await?;
     let now = chrono::Utc::now().to_rfc3339();
 
-    sqlx::query("UPDATE documents SET title = ?, content = ?, stage = ?, focus_mode = ?, updated_at = ? WHERE id = ?")
-        .bind(&title).bind(&content).bind(&stage)
-        .bind(if focus_mode { 1 } else { 0 }).bind(&now).bind(&id)
-        .execute(&pool).await.map_err(|e| e.to_string())?;
-
     let row = sqlx::query("SELECT file_path FROM documents WHERE id = ?")
         .bind(&id)
         .fetch_optional(&pool)
         .await
         .map_err(|e| e.to_string())?;
 
-    if let Some(r) = row {
-        // Extract the markdown portion for indexing
-        let mut mkd_content = content.clone();
-        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-            if let Some(mkd) = json.get("markdown").and_then(|v| v.as_str()) {
-                mkd_content = mkd.to_string();
-            }
-        }
+    let Some(r) = row else {
+        return Err("Document not found".to_string());
+    };
 
-        let file_path_opt: Option<String> = r.get("file_path");
-        if let Some(ref path) = file_path_opt {
-            if !path.is_empty() {
-                // Write to disk and index from file (local documents)
-                let _ = std::fs::write(path, &mkd_content);
-                let indexer = crate::commands::indexer::WorkspaceIndexer::new(
-                    pool.clone(),
-                    std::path::PathBuf::from(&ws_path),
-                );
-                let _ = indexer.index_file(std::path::Path::new(path)).await;
-            } else {
-                // No disk file — index from content string (cloud-only docs)
-                let indexer = crate::commands::indexer::WorkspaceIndexer::new(
-                    pool.clone(),
-                    std::path::PathBuf::from(&ws_path),
-                );
-                let virtual_path = format!("__cloud__/{}.md", id);
-                let _ = indexer
-                    .index_content_string(&mkd_content, &virtual_path)
-                    .await;
-            }
-        } else {
-            // file_path is NULL — index from content string (team/cloud docs)
-            let indexer = crate::commands::indexer::WorkspaceIndexer::new(
-                pool.clone(),
-                std::path::PathBuf::from(&ws_path),
-            );
-            let virtual_path = format!("__cloud__/{}.md", id);
-            let _ = indexer
-                .index_content_string(&mkd_content, &virtual_path)
-                .await;
+    // Extract the markdown portion for disk persistence and indexing.
+    let mut mkd_content = content.clone();
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
+        if let Some(mkd) = json.get("markdown").and_then(|v| v.as_str()) {
+            mkd_content = mkd.to_string();
         }
+    }
+
+    let file_path_opt: Option<String> = r.get("file_path");
+    let local_path = file_path_opt.filter(|p| !p.is_empty());
+
+    // Write to disk before updating SQLite so a failed write (permissions, disk
+    // full, missing folder) returns an error without leaving DB and disk out of
+    // step.
+    if let Some(ref path) = local_path {
+        crate::atomic_fs::atomic_write(std::path::Path::new(path), mkd_content.as_bytes())
+            .map_err(|e| format!("Failed to save file to disk: {e}"))?;
+    }
+
+    let word_count = mkd_content.split_whitespace().count() as i32;
+
+    sqlx::query("UPDATE documents SET title = ?, content = ?, stage = ?, focus_mode = ?, word_count = ?, updated_at = ? WHERE id = ?")
+        .bind(&title).bind(&content).bind(&stage)
+        .bind(if focus_mode { 1 } else { 0 }).bind(word_count).bind(&now).bind(&id)
+        .execute(&pool).await.map_err(|e| e.to_string())?;
+
+    let indexer = crate::commands::indexer::WorkspaceIndexer::new(
+        pool.clone(),
+        std::path::PathBuf::from(&ws_path),
+    );
+    if let Some(ref path) = local_path {
+        let _ = indexer.index_file(std::path::Path::new(path)).await;
+    } else {
+        let virtual_path = format!("__cloud__/{}.md", id);
+        let _ = indexer
+            .index_content_string(&mkd_content, &virtual_path)
+            .await;
     }
 
     Ok(SuccessResponse { success: true })

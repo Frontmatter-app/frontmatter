@@ -40,16 +40,14 @@ export const reviewPillClass = "text-[9px] font-bold uppercase tracking-wider te
  */
 export const reviewCardClass = (active = false, accent = "border-black/10 dark:border-white/10") =>
   cn(
-    "p-3 rounded-lg border flex flex-col gap-2.5 cursor-pointer bg-[var(--editor-secondary-bg)]",
-    "transition-[transform,box-shadow,background-color,border-color] duration-200 ease-out motion-reduce:transition-none",
+    "p-3 rounded-lg border flex flex-col gap-2 cursor-pointer bg-[var(--editor-secondary-bg)]",
+    "transition-[background-color,border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none",
     active
       ? cn(
-          "relative z-10 -rotate-3 scale-[1.03] bg-[var(--editor-bg-color)]",
-          "shadow-[0_12px_28px_-8px_rgba(0,0,0,0.45),0_4px_10px_-4px_rgba(0,0,0,0.3)]",
-          "dark:shadow-[0_12px_28px_-8px_rgba(0,0,0,0.85),0_4px_10px_-4px_rgba(0,0,0,0.6)]",
+          "bg-[var(--editor-bg-color)] ring-1 ring-black/10 dark:ring-white/15 shadow-sm",
           accent,
         )
-      : cn(accent, "hover:bg-[var(--editor-bg-color)] hover:border-black/10 dark:hover:border-white/10"),
+      : cn(accent, "hover:bg-[var(--editor-bg-color)] hover:border-black/15 dark:hover:border-white/15"),
   );
 
 interface SuggestionCardProps {

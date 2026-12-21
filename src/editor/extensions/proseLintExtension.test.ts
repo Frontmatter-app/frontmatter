@@ -8,6 +8,7 @@ import {
   proseLintExtension,
   revealLintIssue,
   setActiveLintIssueEffect,
+  setLintFilterEffect,
   setLintIssuesEffect,
 } from "./proseLintExtension";
 import { analyzeDocument } from "../../review/lintPipeline";
@@ -20,13 +21,18 @@ afterEach(() => {
   while (views.length) views.pop()!.destroy();
 });
 
-function mount(doc: string) {
+function mount(doc: string, options: { allTiers?: boolean } = { allTiers: true }) {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
   const view = new EditorView({
     state: EditorState.create({ doc, extensions: [proseLintExtension()] }),
     parent,
   });
+  if (options.allTiers) {
+    view.dispatch({
+      effects: setLintFilterEffect.of({ tiers: ["correctness", "clarity", "style"], lens: true }),
+    });
+  }
   views.push(view);
   return view;
 }
@@ -189,7 +195,12 @@ describe("revealLintIssue", () => {
     views.push(view);
 
     const target = issue(23, 27, { id: "second-what" });
-    view.dispatch({ effects: setLintIssuesEffect.of([target]) });
+    view.dispatch({
+      effects: [
+        setLintFilterEffect.of({ tiers: ["correctness", "clarity", "style"], lens: true }),
+        setLintIssuesEffect.of([target]),
+      ],
+    });
     expect(doc.slice(23, 27)).toBe("what");
 
     revealLintIssue(view, target);
@@ -201,15 +212,22 @@ describe("revealLintIssue", () => {
 
 describe("end to end with the analyser", () => {
   it("highlights the words the analyser found, in the real document", () => {
-    const doc = "The report was written by Kim. She quickly agreed.";
+    const doc = "The cat sat on teh mat.";
+    const at = doc.indexOf("teh");
     const view = mount(doc);
-    const { issues } = analyzeDocument(doc, EMPTY_GRAMMAR_SCAN, EMPTY_IGNORE_STATE);
+    const { issues } = analyzeDocument(
+      doc,
+      {
+        text: doc,
+        lints: [{ start: at, end: at + 3, message: "Did you mean `the`?", kind: "spelling", severity: "error", suggestions: ["the"] }],
+      },
+      EMPTY_IGNORE_STATE,
+    );
     view.dispatch({ effects: setLintIssuesEffect.of(issues) });
 
     const ranges = decorationRanges(view);
     expect(ranges.length).toBe(issues.length);
-    expect(ranges.map((range) => doc.slice(range.from, range.to))).toContain("was written");
-    expect(ranges.map((range) => doc.slice(range.from, range.to))).toContain("quickly");
+    expect(ranges.map((range) => doc.slice(range.from, range.to))).toEqual(["teh"]);
   });
 });
 
@@ -255,5 +273,53 @@ describe("the styles actually reach the page", () => {
     expect(span).not.toBeNull();
     expect(span!.className).toContain("cm-prose-issue");
     expect(span!.textContent).toBe("teh");
+  });
+});
+
+describe("tier and lens filtering", () => {
+  it("draws only correctness issues by default", () => {
+    const view = mount("teh cat quickly runs.", { allTiers: false });
+    view.dispatch({
+      effects: setLintIssuesEffect.of([
+        issue(0, 3, { id: "err", category: "grammar", severity: "error" }),
+        issue(8, 15, { id: "adv", category: "adverb", severity: "suggestion" }),
+      ]),
+    });
+    expect(decorationRanges(view).map((r) => [r.from, r.to])).toEqual([[0, 3]]);
+  });
+
+  it("hides sentence tints until the readability lens is on or the sentence is active", () => {
+    const view = mount("A long sentence that goes on for a while.", { allTiers: false });
+    view.dispatch({
+      effects: [
+        setLintFilterEffect.of({ tiers: ["correctness", "clarity"], lens: false }),
+        setLintIssuesEffect.of([issue(0, 41, { id: "sent", category: "hard", severity: "warning" })]),
+      ],
+    });
+    expect(decorationRanges(view)).toEqual([]);
+
+    view.dispatch({ effects: setActiveLintIssueEffect.of("sent") });
+    expect(decorationRanges(view)).toHaveLength(1);
+
+    view.dispatch({
+      effects: [
+        setActiveLintIssueEffect.of(null),
+        setLintFilterEffect.of({ tiers: ["correctness", "clarity"], lens: true }),
+      ],
+    });
+    expect(decorationRanges(view)).toHaveLength(1);
+  });
+
+  it("maps held ranges when a filter effect arrives alongside an edit", () => {
+    const view = mount("teh cat quickly runs.", { allTiers: false });
+    view.dispatch({
+      effects: setLintIssuesEffect.of([issue(0, 3, { id: "err", category: "grammar", severity: "error" })]),
+    });
+    view.dispatch({
+      changes: { from: 0, insert: "Oh " },
+      effects: setLintFilterEffect.of({ tiers: ["correctness", "clarity"], lens: false }),
+    });
+    const [range] = decorationRanges(view);
+    expect(view.state.doc.sliceString(range.from, range.to)).toBe("teh");
   });
 });

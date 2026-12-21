@@ -11,11 +11,43 @@ import { generateDraftFromMarkdown } from "./draftUtils";
 import { saveToLocalDb, syncDraftNodesToDb, loadDocData, applyDocData, buildDocSavePayload } from "./documentSync";
 import { sweepLocalAssets } from "../images/assetGc";
 import { dirOf } from "../images/imageContext";
-import { assetsForCommit, documentAssetSource, drawingsForCommit } from "../images/assetsForCommit";
+import { assetsForCommit, documentAssetSource } from "../images/assetsForCommit";
 import type { FileChange } from "../forge/types";
 import { GitBackedDocument, type CommitOutcome, type GitDocumentTarget } from "./gitBackedDocument";
 import type { ForgePort } from "../forge/ports";
 import { automaticCommitMessage, shouldCommit } from "../forge/commitPolicy";
+import { showToast } from "../lib/toast";
+
+export type SaveStatus = "idle" | "saving" | "saved" | "error";
+
+interface SaveStatusStore {
+  statusByDoc: Record<string, SaveStatus>;
+  errorByDoc: Record<string, string>;
+  setStatus: (documentId: string, status: SaveStatus, error?: string) => void;
+  clear: (documentId: string) => void;
+}
+
+export const useSaveStatusStore = create<SaveStatusStore>((set) => ({
+  statusByDoc: {},
+  errorByDoc: {},
+  setStatus: (documentId, status, error) =>
+    set((state) => {
+      const nextStatus = { ...state.statusByDoc, [documentId]: status };
+      const nextError = { ...state.errorByDoc };
+      if (status === "error" && error) nextError[documentId] = error;
+      else delete nextError[documentId];
+      return { statusByDoc: nextStatus, errorByDoc: nextError };
+    }),
+  clear: (documentId) =>
+    set((state) => {
+      if (!(documentId in state.statusByDoc) && !(documentId in state.errorByDoc)) return state;
+      const nextStatus = { ...state.statusByDoc };
+      const nextError = { ...state.errorByDoc };
+      delete nextStatus[documentId];
+      delete nextError[documentId];
+      return { statusByDoc: nextStatus, errorByDoc: nextError };
+    }),
+}));
 
 interface DirtyDocsStore {
   dirtyDocs: Set<string>;
@@ -34,6 +66,10 @@ export const useDirtyDocsStore = create<DirtyDocsStore>((set) => ({
 }));
 
 const dmp = new diff_match_patch();
+
+/** How long a recently saved snapshot is remembered to suppress delayed watcher echoes. */
+const WATCHER_ECHO_WINDOW_MS = 10_000;
+const MAX_RECENT_SAVES = 10;
 
 /** Whether a binding still points at the same file on the same branch. */
 function sameTarget(a: GitDocumentTarget, b: GitDocumentTarget): boolean {
@@ -57,7 +93,12 @@ export class DocumentRegistry {
     { doc: Y.Doc; refs: number; interval?: any; isCloud: boolean; awareness: Awareness }
   >();
   private unlistenFileChanged: (() => void) | null = null;
-  private lastSavedContent = new Map<string, string>();
+  /** Recently saved markdown snapshots per doc, to suppress delayed watcher echoes. */
+  private recentSaves = new Map<string, Array<{ content: string; at: number }>>();
+  /** Monotonic counter incremented on every observable edit, so async saves never clear newer dirty edits. */
+  private editVersion = new Map<string, number>();
+  /** In-flight save promise per doc, serializing autosave and manual save writes. */
+  private saving = new Map<string, Promise<boolean>>();
   /** Releases that arrived while an acquire was still in flight. */
   private pendingReleases = new Map<string, number>();
   /** Documents bound to a file in a repository, by document id. */
@@ -109,6 +150,71 @@ export class DocumentRegistry {
     return this.docs.get(documentId)?.awareness ?? null;
   }
 
+  private recordSavedContent(documentId: string, content: string): void {
+    const now = Date.now();
+    const prev = this.recentSaves.get(documentId) ?? [];
+    const fresh = prev.filter(
+      (entry) => now - entry.at < WATCHER_ECHO_WINDOW_MS && entry.content !== content,
+    );
+    fresh.push({ content, at: now });
+    if (fresh.length > MAX_RECENT_SAVES) {
+      fresh.splice(0, fresh.length - MAX_RECENT_SAVES);
+    }
+    this.recentSaves.set(documentId, fresh);
+  }
+
+  private wasRecentlySaved(documentId: string, content: string): boolean {
+    const list = this.recentSaves.get(documentId);
+    if (!list || list.length === 0) return false;
+    const now = Date.now();
+    const fresh = list.filter((entry) => now - entry.at < WATCHER_ECHO_WINDOW_MS);
+    if (fresh.length !== list.length) {
+      this.recentSaves.set(documentId, fresh);
+    }
+    return fresh.some((entry) => entry.content === content);
+  }
+
+  private async persistDocument(
+    documentId: string,
+    doc: Y.Doc,
+    options: { notifyOnError?: boolean } = {},
+  ): Promise<boolean> {
+    const run = async (): Promise<boolean> => {
+      const versionAtStart = this.editVersion.get(documentId) ?? 0;
+      const text = doc.getText("markdown").toString();
+      useSaveStatusStore.getState().setStatus(documentId, "saving");
+      try {
+        await saveToLocalDb(doc, documentId);
+        await syncDraftNodesToDb(doc, documentId);
+        this.recordSavedContent(documentId, text);
+        if ((this.editVersion.get(documentId) ?? 0) === versionAtStart) {
+          useDirtyDocsStore.getState().setDirty(documentId, false);
+        }
+        useSaveStatusStore.getState().setStatus(documentId, "saved");
+        return true;
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        useSaveStatusStore.getState().setStatus(documentId, "error", message);
+        if (options.notifyOnError) {
+          showToast(`Save failed: ${message}`, 4000);
+        }
+        console.error("Failed to save document:", e);
+        return false;
+      }
+    };
+
+    const previous = this.saving.get(documentId);
+    const current = previous ? previous.then(run, run) : run();
+    this.saving.set(documentId, current);
+    try {
+      return await current;
+    } finally {
+      if (this.saving.get(documentId) === current) {
+        this.saving.delete(documentId);
+      }
+    }
+  }
+
   private async initWatcher() {
     try {
       this.unlistenFileChanged = await listen("file-changed", (event: any) => {
@@ -116,8 +222,7 @@ export class DocumentRegistry {
         const entry = this.docs.get(document_id);
         if (!entry) return;
 
-        const lastSaved = this.lastSavedContent.get(document_id);
-        if (lastSaved === content) return;
+        if (this.wasRecentlySaved(document_id, content)) return;
 
         const ytext = entry.doc.getText("markdown");
         const currentText = ytext.toString();
@@ -173,6 +278,7 @@ export class DocumentRegistry {
 
         const ytext = doc.getText("markdown");
         const draftText = doc.getText("draft");
+        this.recordSavedContent(documentId, ytext.toString());
 
         // Local documents only. The outline is deterministic content with
         // non-deterministic authorship, so two peers generating it each
@@ -185,6 +291,7 @@ export class DocumentRegistry {
 
         const handleUpdate = () => {
           this.lastChangeAt.set(documentId, Date.now());
+          this.editVersion.set(documentId, (this.editVersion.get(documentId) ?? 0) + 1);
           useDirtyDocsStore.getState().setDirty(documentId, true);
         };
         ytext.observe(handleUpdate);
@@ -217,14 +324,10 @@ export class DocumentRegistry {
         if (!isDirty) return;
 
         const { autoSave } = getSettings();
-        if (autoSave) {
-          this.lastSavedContent.set(documentId, text);
-          try {
-            await saveToLocalDb(doc, documentId);
-            await syncDraftNodesToDb(doc, documentId);
-          } catch (e) { console.error("Autosave failed:", e); }
-        }
-        useDirtyDocsStore.getState().setDirty(documentId, false);
+        if (!autoSave) return;
+
+        const saved = await this.persistDocument(documentId, doc);
+        if (!saved) return;
 
         // Autosave runs on this interval, but history does not need to. At one
         // snapshot per save the fifty-entry cap held only a few minutes of
@@ -286,6 +389,8 @@ export class DocumentRegistry {
     // would hand the reopened document the entry that is on its way out.
     const lastChangeAt = this.lastChangeAt.get(documentId) ?? 0;
     const git = this.gitDocs.get(documentId);
+    const shouldFlushLocal =
+      getSettings().autoSave && useDirtyDocsStore.getState().dirtyDocs.has(documentId);
 
     // Captured before anything is deleted. This is the closing document's last
     // chance to carry its images: the gatherer reads `file_path` from the entry
@@ -294,6 +399,8 @@ export class DocumentRegistry {
 
     this.docs.delete(documentId);
     this.lastChangeAt.delete(documentId);
+    this.editVersion.delete(documentId);
+    this.recentSaves.delete(documentId);
     this.gitDocs.delete(documentId);
     this.gitForges.delete(documentId);
 
@@ -303,11 +410,23 @@ export class DocumentRegistry {
     // The awareness outlives the provider but not the document: the editor
     // bound to it is going away with them.
     const dispose = () => {
+      useSaveStatusStore.getState().clear(documentId);
       entry.awareness.destroy();
       entry.doc.destroy();
     };
 
-    if (!git) { dispose(); return; }
+    const localFlush = shouldFlushLocal
+      ? this.persistDocument(documentId, entry.doc).catch(() => false)
+      : this.saving.get(documentId);
+
+    if (!git) {
+      if (localFlush) {
+        void localFlush.finally(dispose);
+      } else {
+        dispose();
+      }
+      return;
+    }
 
     // A commit is already writing this document's text — most likely one the
     // user asked for as they closed it. Flushing again behind it would commit
@@ -471,15 +590,9 @@ export class DocumentRegistry {
     const { repo, branch, path } = git.target;
 
     return async (finalText: string) => {
-      // Images and drawing sources are gathered together because they belong
-      // in the same commit: a rendered drawing without its `.excalidraw` is a
-      // picture nobody can edit again, and the source without the rendering is
-      // a document that does not display for anyone lacking Excalidraw.
-      const [images, drawings] = await Promise.all([
-        assetsForCommit({ forge, repo, branch, documentPath: path, markdown: finalText, source }),
-        drawingsForCommit({ forge, repo, branch, documentPath: path, documentDir: docDir }),
-      ]);
-      return [...images, ...drawings];
+      // Drawings are saved as rasterized images in `.assets/imgs/`, so
+      // `assetsForCommit` covers both pasted images and drawings.
+      return assetsForCommit({ forge, repo, branch, documentPath: path, markdown: finalText, source });
     };
   }
 
@@ -585,20 +698,13 @@ export class DocumentRegistry {
     }
   }
 
-  async saveDocument(documentId: string): Promise<void> {
+  async saveDocument(documentId: string): Promise<boolean> {
     const entry = this.docs.get(documentId);
-    if (!entry) return;
+    if (!entry) return false;
 
     const { doc } = entry;
-    const text = doc.getText("markdown").toString();
-    try {
-      this.lastSavedContent.set(documentId, text);
-      await saveToLocalDb(doc, documentId);
-      await syncDraftNodesToDb(doc, documentId);
-      useDirtyDocsStore.getState().setDirty(documentId, false);
-    } catch (e) {
-      console.error("Failed to manually save document:", e);
-    }
+    const saved = await this.persistDocument(documentId, doc, { notifyOnError: true });
+    if (!saved) return false;
 
     // On explicit save only, never on autosave: a sweep right after every
     // keystroke pause would keep racing edits in progress. Unreferenced files
@@ -615,6 +721,19 @@ export class DocumentRegistry {
           })
           .catch((e) => console.warn("[assets] Sweep failed:", e));
       }
+    }
+    return true;
+  }
+
+  /** Updates the in-memory `file_path` after Save As without leaving the doc falsely dirty. */
+  async updateDocumentPath(documentId: string, filePath: string): Promise<void> {
+    const entry = this.docs.get(documentId);
+    if (!entry) return;
+    const wasDirty = useDirtyDocsStore.getState().dirtyDocs.has(documentId);
+    const versionBefore = this.editVersion.get(documentId) ?? 0;
+    entry.doc.getMap("meta").set("file_path", filePath);
+    if (!wasDirty && (this.editVersion.get(documentId) ?? 0) === versionBefore + 1) {
+      await this.persistDocument(documentId, entry.doc);
     }
   }
 

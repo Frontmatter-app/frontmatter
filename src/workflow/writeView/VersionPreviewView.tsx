@@ -14,6 +14,8 @@ import { frontmatterTheme } from '../../editor/themes/themeConfig';
 import { diff_match_patch } from 'diff-match-patch';
 import { SnapshotMeta } from '../../types';
 import { showFileAtCommit } from '../../git/gitCommands';
+import { createCheckpoint } from '../../git/gitController';
+import { useGitStore } from '../../git/gitStore';
 import { showConfirmDialog } from '../../lib/tauriDialog';
 import { checkpointBeforeRestore, replaceTextMinimally } from '../../yjs/restoreText';
 import { X } from 'lucide-react';
@@ -36,49 +38,30 @@ interface VersionPreviewViewProps {
 }
 
 function buildLineDiff(latestText: string, pastText: string): DiffLine[] {
-  const pastLines = pastText.split('\n');
-  const latestLines = latestText.split('\n');
-
-  const lcs: number[][] = [];
-  for (let i = 0; i <= pastLines.length; i++) {
-    lcs[i] = [0];
-  }
-  for (let j = 0; j <= latestLines.length; j++) {
-    lcs[0][j] = 0;
-  }
-  for (let i = 1; i <= pastLines.length; i++) {
-    for (let j = 1; j <= latestLines.length; j++) {
-      if (pastLines[i - 1] === latestLines[j - 1]) {
-        lcs[i][j] = lcs[i - 1][j - 1] + 1;
-      } else {
-        lcs[i][j] = Math.max(lcs[i - 1][j], lcs[i][j - 1]);
-      }
-    }
-  }
+  const { chars1, chars2, lineArray } = dmp.diff_linesToChars_(
+    pastText.endsWith('\n') ? pastText : `${pastText}\n`,
+    latestText.endsWith('\n') ? latestText : `${latestText}\n`,
+  );
+  const diffs = dmp.diff_main(chars1, chars2, false);
+  dmp.diff_charsToLines_(diffs, lineArray);
 
   const result: DiffLine[] = [];
-  let i = pastLines.length;
-  let j = latestLines.length;
-  let lineNo = 0;
-
-  while (i > 0 || j > 0) {
-    if (i > 0 && j > 0 && pastLines[i - 1] === latestLines[j - 1]) {
-      result.unshift({ type: 'equal', text: pastLines[i - 1], lineNo: lineNo++ });
-      i--;
-      j--;
-    } else if (j > 0 && (i === 0 || lcs[i][j - 1] >= lcs[i - 1][j])) {
-      result.unshift({ type: 'insert', text: latestLines[j - 1], lineNo: -1 });
-      j--;
-    } else if (i > 0) {
-      result.unshift({ type: 'delete', text: pastLines[i - 1], lineNo: -1 });
-      i--;
-    }
-  }
-
   let counter = 0;
-  for (const line of result) {
-    if (line.type === 'equal') {
-      line.lineNo = counter++;
+
+  for (const [op, chunk] of diffs) {
+    const lines = chunk.split('\n');
+    // `diff_linesToChars_` appends a trailing newline to each line, so the
+    // final element after splitting is empty.
+    if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+
+    for (const line of lines) {
+      if (op === 0) {
+        result.push({ type: 'equal', text: line, lineNo: counter++ });
+      } else if (op === 1) {
+        result.push({ type: 'insert', text: line, lineNo: -1 });
+      } else {
+        result.push({ type: 'delete', text: line, lineNo: -1 });
+      }
     }
   }
 
@@ -186,6 +169,8 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
   const [versionLabel, setVersionLabel] = useState<string>('');
   const [versionWordCount, setVersionWordCount] = useState<number | null>(null);
 
+  const [isGitVersion, setIsGitVersion] = useState<boolean>(false);
+
   useEffect(() => {
     let active = true;
     const loadVersion = async () => {
@@ -196,30 +181,44 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
 
         let snapMeta = null;
         let pText = '';
-        try {
-          const snapshots: SnapshotMeta[] = await invoke('get_snapshots', { documentId });
-          snapMeta = snapshots.find((s: SnapshotMeta) => s.id === versionId);
-          if (snapMeta) {
-            const data: number[] = await invoke('get_snapshot_data', { id: versionId });
-            const tempDoc = new Y.Doc();
-            Y.applyUpdate(tempDoc, new Uint8Array(data));
-            pText = tempDoc.getText('markdown').toString();
-            if (active) {
-              const idx = snapshots.indexOf(snapMeta);
-              setVersionLabel(snapMeta.label || `Version ${snapshots.length - idx}`);
-              setVersionTime(new Date(snapMeta.created_at).toLocaleString());
-              setVersionWordCount(snapMeta.word_count ?? null);
+        const gitEntry = filePath ? useGitStore.getState().fileHistory[filePath] : undefined;
+        const checkpoint = gitEntry?.checkpoints.find((c) => c.hash === versionId);
+        const isKnownGitVersion =
+          versionId === 'HEAD' ||
+          !!checkpoint ||
+          !!gitEntry?.commits.some((c) => c.hash === versionId);
+
+        if (!isKnownGitVersion) {
+          try {
+            const snapshots: SnapshotMeta[] = await invoke('get_snapshots', { documentId });
+            snapMeta = snapshots.find((s: SnapshotMeta) => s.id === versionId);
+            if (snapMeta) {
+              const data: number[] = await invoke('get_snapshot_data', { id: versionId });
+              const tempDoc = new Y.Doc();
+              Y.applyUpdate(tempDoc, new Uint8Array(data));
+              pText = tempDoc.getText('markdown').toString();
+              if (active) {
+                setIsGitVersion(false);
+                const idx = snapshots.indexOf(snapMeta);
+                setVersionLabel(snapMeta.label || `Version ${snapshots.length - idx}`);
+                setVersionTime(new Date(snapMeta.created_at).toLocaleString());
+                setVersionWordCount(snapMeta.word_count ?? null);
+              }
             }
-          }
-        } catch {}
+          } catch {}
+        }
 
         if (!snapMeta && workspacePath && filePath) {
           const gitText = await showFileAtCommit(workspacePath, versionId, filePath);
           pText = gitText;
           if (active) {
+            setIsGitVersion(true);
             if (versionId === 'HEAD') {
               setVersionLabel('Uncommitted changes');
               setVersionTime('vs latest commit (HEAD)');
+            } else if (checkpoint) {
+              setVersionLabel(checkpoint.message || `Checkpoint: ${versionId.substring(0, 7)}`);
+              setVersionTime('Git Checkpoint');
             } else {
               setVersionLabel(`Commit: ${versionId.substring(0, 7)}`);
               setVersionTime('Git Commit');
@@ -410,7 +409,18 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
   const handleFullRestore = async () => {
     const confirmed = await showConfirmDialog('Restore Version', 'Replace current document with this full version? Your current version is saved as a checkpoint first.');
     if (!confirmed) return;
-    if (!(await checkpointBeforeRestore(ydoc, documentId, 'Before restoring a previous version'))) return;
+    if (isGitVersion && filePath) {
+      const saved = await createCheckpoint(filePath, `Before restoring ${versionId.slice(0, 7)}`);
+      if (!saved) {
+        const proceed = await showConfirmDialog(
+          'Restore Without a Checkpoint?',
+          'The current version could not be saved as a git checkpoint first, so this restore cannot be undone. Restore anyway?',
+        );
+        if (!proceed) return;
+      }
+    } else if (!(await checkpointBeforeRestore(ydoc, documentId, 'Before restoring a previous version'))) {
+      return;
+    }
     ydoc.transact(() => {
       replaceTextMinimally(ydoc.getText('markdown'), pastText);
     });

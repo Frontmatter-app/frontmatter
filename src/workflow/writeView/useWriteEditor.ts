@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import * as Y from 'yjs';
 import { createEditor, EditorHandle } from '../../editor/createEditor';
 import { EditorView } from '@codemirror/view';
-import { EditorState, Compartment } from '@codemirror/state';
+import { EditorState, Compartment, Transaction } from '@codemirror/state';
 import { applyThemeVariablesToDOM } from '../../editor/themes/themeConfig';
 import { useSettingsStore } from '../../settings/settingsStore';
 import { useWorkspacePermissions } from '../../permissions/useRepoPermissions';
@@ -15,12 +15,7 @@ import { getContextFromYdoc } from '../../images/imageContext';
 import { readOnlyReasonFor, type ReadOnlyReason } from '../../components/ReadOnlyNotice';
 import { SuggestionManager } from '../../yjs/suggestions';
 import { AnnotationManager } from '../../yjs/annotations';
-import {
-  setCurrentExcalidrawDocumentId,
-  setImageAnnotationManager,
-  setImageAuthorId,
-  setImageYdoc,
-} from '../../editor/extensions/inlinePreview/interactions';
+import { imageInteractionFacet } from '../../editor/extensions/inlinePreview/interactions';
 import { guardRepoPermission } from '../../permissions/permissionGuards';
 import { v4 as uuid } from 'uuid';
 import { refreshInlinePreviewEffect } from '../../editor/extensions/inlinePreview/settingsRefresh';
@@ -36,6 +31,8 @@ import { AnchorIndex } from '../../yjs/anchorIndex';
 import { suggestionsExtension, setSuggestionsEffect } from '../../editor/extensions/suggestionsExtension';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
 import { useAuthorId } from '../../lib/useAuthorId';
+import { wordAt } from '../../review/osSpell';
+import { useDrawingStore } from '../../drawing/drawingStore';
 
 function getActiveHeading(state: EditorState): string | null {
   const pos = state.selection.main.head;
@@ -62,6 +59,8 @@ export function useWriteEditor(
   const [readOnlyReason, setReadOnlyReason] = useState<ReadOnlyReason | null>(null);
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [hasSelection, setHasSelection] = useState(false);
+  const [spellHit, setSpellHit] = useState<{ word: string; from: number; to: number } | null>(null);
+  const spellHitRef = useRef<{ word: string; from: number; to: number } | null>(null);
   const [selToolbar, setSelToolbar] = useState<{ from: number; to: number } | null>(null);
   // State, not just the ref: image resolution has to re-run once the editor
   // exists, and a ref assignment does not re-render.
@@ -121,14 +120,6 @@ export function useWriteEditor(
     const annotationManager = documentId ? new AnnotationManager(ydoc, documentId) : null;
     setAnnManager(annotationManager);
 
-    // The image context menu reaches these through module state rather than
-    // through the view. Only Revise ever set them, so the menu had no document
-    // to act on here even once it was allowed to open.
-    setCurrentExcalidrawDocumentId(documentId ?? null);
-    setImageYdoc(ydoc);
-    setImageAuthorId(authorId);
-    setImageAnnotationManager(annotationManager);
-
     // Rebuilt when the list changes or the document does, not on every caret
     // move — see `AnchorIndex`.
     let sugIndex = new AnchorIndex(suggestionManager?.getSuggestions() ?? [], ydoc);
@@ -144,14 +135,7 @@ export function useWriteEditor(
         const pos = update.state.selection.main.head;
         setActiveSuggestionId(sugIndex.at(pos));
         if (update.state.selection.main.empty) {
-          const sel = update.state.selection.main;
-          const line = update.state.doc.lineAt(sel.head);
-          const atEmptyLineStart = line.length === 0 && sel.head === line.from;
-          if (atEmptyLineStart) {
-            setSelToolbar({ from: sel.head, to: sel.head });
-          } else {
-            setSelToolbar(null);
-          }
+          setSelToolbar(null);
         }
       }
     });
@@ -159,6 +143,12 @@ export function useWriteEditor(
     const handle = createEditor(containerRef.current, ydoc.getText('markdown'), awareness, [
       cursorListener,
       imageDropExtension(getImageContext),
+      imageInteractionFacet.of({
+        documentId: documentId ?? null,
+        ydoc,
+        authorId,
+        annotationManager,
+      }),
       suggestionsExtension(ydoc.getText('markdown'), suggestionManager ?? undefined),
       readOnlyCompartmentRef.current.of(EditorState.readOnly.of(false)),
       spellCheckCompartmentRef.current.of(EditorView.contentAttributes.of({ spellcheck: String(settings.spellCheck ?? true) })),
@@ -191,20 +181,28 @@ export function useWriteEditor(
       handle.view.focus();
     }
 
-    const onMouseUp = () => {
+    const onMouseUp = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (target?.closest?.('[data-selection-toolbar]')) return;
       const view = handle.view;
       const sel = view.state.selection.main;
       if (!sel.empty && view.hasFocus) {
-        setSelToolbar({ from: sel.from, to: sel.to });
+        setSelToolbar((prev) =>
+          prev && prev.from === sel.from && prev.to === sel.to ? prev : { from: sel.from, to: sel.to },
+        );
       }
     };
-    containerRef.current.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('mouseup', onMouseUp);
 
     const onContext = (e: MouseEvent) => {
       e.preventDefault();
       const { from, to } = handle.view.state.selection.main;
       savedSel.current = { from, to };
       setHasSelection(from !== to);
+      const click = handle.view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? from;
+      const hit = wordAt(handle.view.state.doc.toString(), click);
+      spellHitRef.current = hit;
+      setSpellHit(hit);
       setContextMenuPos({ x: e.clientX, y: e.clientY });
       setSelToolbar(null);
     };
@@ -220,14 +218,11 @@ export function useWriteEditor(
       // dispatching into a destroyed editor.
       handle.destroy();
       handleRef.current = null;
+      setEditorView(null);
       setAnnManager(null);
-      setCurrentExcalidrawDocumentId(null);
-      setImageYdoc(null);
-      setImageAuthorId('');
-      setImageAnnotationManager(null);
       setActiveHeading(null);
       setActiveSuggestionId(null);
-      containerRef.current?.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('mouseup', onMouseUp);
       containerRef.current?.removeEventListener('contextmenu', onContext);
       setSelToolbar(null);
     };
@@ -235,6 +230,15 @@ export function useWriteEditor(
 
   useEditorNavigation(handleRef);
   useEditorAppearance(handleRef.current, settings, spellCheckCompartmentRef.current);
+
+  const isDrawingOpen = useDrawingStore((s) => s.isOpen);
+
+  useEffect(() => {
+    if (isDrawingOpen) {
+      setSelToolbar(null);
+      setContextMenuPos(null);
+    }
+  }, [isDrawingOpen]);
 
   useEffect(() => {
     if (handleRef.current) {
@@ -268,6 +272,18 @@ export function useWriteEditor(
    * callback it was given threw the text away and closed the menu, so the note
    * looked accepted and never existed.
    */
+  const handleReplaceWord = useCallback((replacement: string) => {
+    const view = handleRef.current?.view;
+    const hit = spellHitRef.current;
+    if (!view || !hit || view.state.readOnly) return;
+    if (view.state.doc.sliceString(hit.from, hit.to) !== hit.word) return;
+    view.dispatch({
+      changes: { from: hit.from, to: hit.to, insert: replacement },
+      selection: { anchor: hit.from + replacement.length },
+      annotations: Transaction.userEvent.of('input.replace'),
+    });
+  }, []);
+
   const handleAddNote = useCallback(async (noteText: string) => {
     const view = handleRef.current?.view;
     const selection = savedSel.current;
@@ -289,9 +305,9 @@ export function useWriteEditor(
   }, [annManager, ydoc, documentId, authorId, perms]);
 
   return {
-    containerRef, handleRef, focusMode, isReadOnly, readOnlyReason, contextMenuPos, hasSelection,
+    containerRef, handleRef, editorView, focusMode, isReadOnly, readOnlyReason, contextMenuPos, hasSelection,
     savedSel, readOnlyCompartmentRef, spellCheckCompartmentRef, setEditorReadOnly,
     perms, settings, setContextMenuPos, setHasSelection, selToolbar, setSelToolbar,
-    handleAddNote,
+    handleAddNote, spellHit, handleReplaceWord,
   };
 }

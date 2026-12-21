@@ -59,6 +59,12 @@ describe("maskMarkdown", () => {
     expect(mask.blockStarts).toContain(source.indexOf("second"));
   });
 
+  it("marks the line after a heading as a block start", () => {
+    const source = "## Reference\nContains structured information.";
+    const mask = maskMarkdown(source);
+    expect(mask.blockStarts).toContain(source.indexOf("Contains"));
+  });
+
 });
 
 describe("LineIndex", () => {
