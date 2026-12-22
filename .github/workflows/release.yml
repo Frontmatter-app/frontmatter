@@ -104,7 +104,7 @@ jobs:
           merge-multiple: true
 
       - name: List release assets
-        run: ls -lh artifacts
+        run: find artifacts -type f -exec ls -lh {} +
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -115,8 +115,8 @@ jobs:
           prerelease: false
           fail_on_unmatched_files: true
           files: |
-            artifacts/*.dmg
-            artifacts/*.msi
-            artifacts/*.exe
-            artifacts/*.deb
-            artifacts/*.AppImage
+            artifacts/**/*.dmg
+            artifacts/**/*.msi
+            artifacts/**/*.exe
+            artifacts/**/*.deb
+            artifacts/**/*.AppImage
