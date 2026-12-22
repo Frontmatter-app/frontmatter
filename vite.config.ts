@@ -1,7 +1,50 @@
 /// <reference types="vitest" />
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
+import os from 'os';
 import path from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+const VIRTUAL_FMCODE_ID = 'virtual:frontmattercode-react';
+const RESOLVED_VIRTUAL_FMCODE_ID = '\0' + VIRTUAL_FMCODE_ID;
+
+/**
+ * Exposes `@frontmattercode/react` as an optional lazy-loaded virtual module.
+ * - Uses `node_modules/@frontmattercode/react` if installed.
+ * - Falls back to a local build at `~/Documents/codeframe/packages/react/dist`.
+ * - Exports `Codeframe: null` otherwise so builds and CI stay clean.
+ */
+function frontmatterCodeVirtualPlugin(): Plugin {
+  const localDist = path.join(os.homedir(), 'Documents/codeframe/packages/react/dist');
+  const localEntry = path.join(localDist, 'index.js');
+  const localStyles = path.join(localDist, 'styles.css');
+  const pkgEntry = path.resolve(__dirname, 'node_modules/@frontmattercode/react');
+
+  return {
+    name: 'frontmatter-code-optional',
+    resolveId(id) {
+      if (id === VIRTUAL_FMCODE_ID) return RESOLVED_VIRTUAL_FMCODE_ID;
+      return null;
+    },
+    load(id) {
+      if (id !== RESOLVED_VIRTUAL_FMCODE_ID) return null;
+
+      if (fs.existsSync(pkgEntry)) {
+        return `export { Codeframe as Playground } from '@frontmattercode/react';\nimport '@frontmattercode/react/styles.css';\n`;
+      }
+
+      if (fs.existsSync(localEntry)) {
+        const entryImport = JSON.stringify(localEntry);
+        const stylesImport = fs.existsSync(localStyles)
+          ? `import ${JSON.stringify(localStyles)};\n`
+          : '';
+        return `export { Codeframe as Playground } from ${entryImport};\n${stylesImport}`;
+      }
+
+      return `export const Playground = null;\n`;
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
@@ -19,7 +62,7 @@ export default defineConfig(() => {
     define: {
       "process.env.IS_PREACT": JSON.stringify("false"),
     },
-    plugins: [react()],
+    plugins: [react(), frontmatterCodeVirtualPlugin()],
     build: {
       rollupOptions: {
         output: {
@@ -51,6 +94,14 @@ export default defineConfig(() => {
     server: {
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      fs: {
+        allow: [
+          __dirname,
+          ...(fs.existsSync(path.join(os.homedir(), 'Documents/codeframe/packages/react/dist'))
+            ? [path.join(os.homedir(), 'Documents/codeframe/packages/react/dist')]
+            : []),
+        ],
+      },
     },
   };
 });

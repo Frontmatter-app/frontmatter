@@ -8,6 +8,7 @@ import { focusModeExtension } from '../editor/extensions/focusMode';
 import { annotationsExtension } from '../editor/extensions/annotationsExtension';
 import { provenanceExtension } from '../editor/extensions/provenanceExtension';
 import { referencesExtension } from '../editor/extensions/referencesExtension';
+import { frontmatterCodeExtension } from '../frontmattercode/frontmatterCodeExtension';
 import { getSettings } from '../settings/settingsStore';
 import type { AnnotationManager } from '../yjs/annotations';
 import type { FeatureContext, FeatureModule } from './types';
@@ -95,6 +96,20 @@ export const editorFeatures: EditorFeature[] = [
     selfTest: () => {
       if (typeof referencesExtension !== 'function') {
         throw new Error('references extension is not a factory');
+      }
+    },
+  },
+  {
+    id: 'frontmatter-code',
+    name: 'Frontmatter Code Playgrounds',
+    editor: (ctx) => [
+      frontmatterCodeExtension({
+        documentPath: ctx.documentPath ?? '',
+      }),
+    ],
+    selfTest: () => {
+      if (typeof frontmatterCodeExtension !== 'function') {
+        throw new Error('frontmatter code extension is not a factory');
       }
     },
   },

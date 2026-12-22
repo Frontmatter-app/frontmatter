@@ -323,6 +323,7 @@ export function handleTaskMarker(builder: Range<Decoration>[], atomicBuilder: Ra
 export function handleFencedCode(builder: Range<Decoration>[], node: any, doc: any, blocked: BlockedRangeIndex, lp: any) {
   if (!lp.fencedCode) return;
   const startLine = doc.lineAt(node.from);
+  if (/^(`{3,}|~{3,})\s*(?:sandbox|play)(?:\s|$)/i.test(startLine.text.trim())) return;
   const endLine = doc.lineAt(node.to);
   for (let lineNumber = startLine.number; lineNumber <= endLine.number; lineNumber++) {
     const line = doc.line(lineNumber);

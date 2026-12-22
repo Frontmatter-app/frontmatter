@@ -94,6 +94,8 @@ export interface Settings {
   grammarDialect: "american" | "british" | "canadian" | "australian" | "indian";
   /** Highlight externally pasted text until edited. */
   showProvenance: boolean;
+  /** Optional interactive playground blocks (```frontmattercode <folder>). */
+  frontmatterCodeEnabled: boolean;
   /** Revise-mode autocorrect: typos, sentence capitalization, stray spacing. */
   autoCorrect: boolean;
   /** Revise-mode curly quotes, em dashes and ellipses. */
@@ -182,6 +184,7 @@ export const DEFAULT_SETTINGS: Settings = {
   grammarCheck: true,
   grammarDialect: "american",
   showProvenance: true,
+  frontmatterCodeEnabled: true,
   autoCorrect: true,
   smartPunctuation: true,
   trackChanges: false,
