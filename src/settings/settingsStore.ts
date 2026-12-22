@@ -92,6 +92,8 @@ export interface Settings {
   grammarCheck: boolean;
   /** Harper dialect. Native spell check follows the OS language on its own. */
   grammarDialect: "american" | "british" | "canadian" | "australian" | "indian";
+  /** Highlight externally pasted text until edited. */
+  showProvenance: boolean;
   /** Revise-mode autocorrect: typos, sentence capitalization, stray spacing. */
   autoCorrect: boolean;
   /** Revise-mode curly quotes, em dashes and ellipses. */
@@ -179,6 +181,7 @@ export const DEFAULT_SETTINGS: Settings = {
   spellCheck: true,
   grammarCheck: true,
   grammarDialect: "american",
+  showProvenance: true,
   autoCorrect: true,
   smartPunctuation: true,
   trackChanges: false,

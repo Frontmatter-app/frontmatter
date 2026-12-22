@@ -6,7 +6,9 @@ import { inlinePreviewPlugin } from '../editor/extensions/inlinePreview';
 import { inlinePreviewTheme } from '../editor/themes/frontmatter';
 import { focusModeExtension } from '../editor/extensions/focusMode';
 import { annotationsExtension } from '../editor/extensions/annotationsExtension';
+import { provenanceExtension } from '../editor/extensions/provenanceExtension';
 import { referencesExtension } from '../editor/extensions/referencesExtension';
+import { getSettings } from '../settings/settingsStore';
 import type { AnnotationManager } from '../yjs/annotations';
 import type { FeatureContext, FeatureModule } from './types';
 
@@ -60,6 +62,20 @@ export const editorFeatures: EditorFeature[] = [
     selfTest: () => {
       if (typeof annotationsExtension !== 'function') {
         throw new Error('annotations extension is not a factory');
+      }
+    },
+  },
+  {
+    id: 'provenance',
+    name: 'Provenance',
+    editor: (ctx) => [
+      provenanceExtension(ctx.ytext, {
+        visible: getSettings().showProvenance,
+      }),
+    ],
+    selfTest: () => {
+      if (typeof provenanceExtension !== 'function') {
+        throw new Error('provenance extension is not a factory');
       }
     },
   },

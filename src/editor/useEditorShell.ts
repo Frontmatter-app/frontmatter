@@ -6,6 +6,7 @@ import { Compartment, EditorState } from '@codemirror/state';
 import { registry } from '../yjs/DocumentRegistry';
 import { createFontTheme } from './themes/themeConfig';
 import { refreshInlinePreviewEffect } from './extensions/inlinePreview/settingsRefresh';
+import { setProvenanceVisibleEffect } from './extensions/provenanceExtension';
 import type { EditorHandle } from './createEditor';
 
 /**
@@ -108,6 +109,7 @@ export interface EditorAppearanceSettings {
   fontSize: string;
   lineHeight?: string;
   spellCheck?: boolean;
+  showProvenance?: boolean;
   livePreview?: unknown;
 }
 
@@ -122,7 +124,7 @@ export function useEditorAppearance(
   settings: EditorAppearanceSettings,
   spellCheckCompartment: Compartment,
 ): void {
-  const { fontFamily, fontSize, lineHeight, spellCheck, livePreview } = settings;
+  const { fontFamily, fontSize, lineHeight, spellCheck, showProvenance, livePreview } = settings;
   const handle: EditorHandle | null =
     handleOrRef && 'current' in handleOrRef ? handleOrRef.current : (handleOrRef as EditorHandle | null);
 
@@ -148,6 +150,11 @@ export function useEditorAppearance(
     if (!handle) return;
     handle.view.dispatch({ effects: refreshInlinePreviewEffect.of() });
   }, [handle, livePreview]);
+
+  useEffect(() => {
+    if (!handle) return;
+    handle.view.dispatch({ effects: setProvenanceVisibleEffect.of(showProvenance ?? true) });
+  }, [handle, showProvenance]);
 }
 
 /** Mirrors focus mode onto the body, which is where the CSS hangs off it. */

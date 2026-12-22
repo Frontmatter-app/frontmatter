@@ -97,6 +97,12 @@ export function EditorSettings({ matches }: Props) {
         </SettingRow>
       )}
 
+      {matches('Provenance', 'Highlight externally pasted text', 'showProvenance') && (
+        <SettingRow settingKey="showProvenance" label="Editor: Provenance" description="Highlights externally pasted text. Edited words return to the default text color." modified={isModified('showProvenance')} onReset={() => resetSetting('showProvenance')}>
+          <Toggle settingKey="showProvenance" />
+        </SettingRow>
+      )}
+
       {matches('Auto Correct', 'Capitalization and spacing while revising', 'autoCorrect') && (
         <SettingRow settingKey="autoCorrect" label="Editor: Auto Correct" description="In Revise mode, capitalizes the start of a sentence, raises a lone i, and removes a stray double space." modified={isModified('autoCorrect')} onReset={() => resetSetting('autoCorrect')}>
           <Toggle settingKey="autoCorrect" />
