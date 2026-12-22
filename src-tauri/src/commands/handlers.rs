@@ -57,6 +57,7 @@ macro_rules! app_command_handlers {
             $crate::commands::file_ops::asset_remove_file,
             $crate::commands::file_ops::asset_rename,
             $crate::commands::file_ops::asset_read_dir,
+            $crate::commands::file_ops::record_sandbox_locally,
             $crate::commands::file_ops::reveal_in_folder,
             // -- Dialogs --------------------------------------------------
             $crate::commands::dialogs::open_external_file,

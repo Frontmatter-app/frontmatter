@@ -159,10 +159,8 @@ async function setupGitHubActionsRecording(spec: FrontmatterCodeBlockSpec): Prom
   }
 }
 
-async function showLocalRecordInstructions(
-  spec: FrontmatterCodeBlockSpec,
-  documentPath: string,
-): Promise<void> {
+async function runLocalRecording(options: SandboxContextMenuOptions): Promise<void> {
+  const { spec, documentPath, onReload } = options;
   if (!spec.folder) {
     await showAlertDialog(
       'Demo folder required',
@@ -171,18 +169,33 @@ async function showLocalRecordInstructions(
     return;
   }
 
-  const absDemo = await resolveDemoAbsPath(documentPath, spec.folder);
-  const browserNote = spec.browser
-    ? `Target browser: ${spec.browser}${spec.browserVersion ? ` (${spec.browserVersion})` : ''}`
-    : 'Target browser: chromium (default)';
-  const cmd = absDemo
-    ? `pnpm record --dir="${absDemo}"`
-    : `pnpm record --demo="${spec.folder}"`;
+  const browserLabel = spec.executable
+    ? spec.executable
+    : spec.browser
+      ? `${spec.browser}${spec.browserVersion ? ` (${spec.browserVersion})` : ''}`
+      : 'chromium (default)';
 
-  await showAlertDialog(
-    'Record locally with Playwright',
-    `${browserNote}\n\nRun in your @frontmattercode/react recorder repo:\n\n${cmd}`,
+  const proceed = await showConfirmDialog(
+    'Record locally with Playwright?',
+    `Folder: ${spec.folder}\nBrowser: ${browserLabel}\n\nThis will run scripts/record-demos.ts and save the recorded media in the demo folder.`,
   );
+  if (!proceed) return;
+
+  try {
+    const { invoke } = await import('../ipc/invoke');
+    const summary = await invoke('record_sandbox_locally', {
+      docDir: docDirFromPath(documentPath),
+      folder: spec.folder,
+      browser: spec.browser ?? null,
+      executable: spec.executable ?? null,
+      flags: spec.flags.length > 0 ? spec.flags : null,
+    });
+    onReload();
+    await showAlertDialog('Recording complete', summary);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await showAlertDialog('Local recording failed', message);
+  }
 }
 
 async function attachVideoFile(options: SandboxContextMenuOptions): Promise<void> {
@@ -463,7 +476,7 @@ export function showSandboxContextMenu(options: SandboxContextMenuOptions): void
             id: 'record_local',
             label: 'Record Locally (Playwright)',
             onSelect: () => {
-              void showLocalRecordInstructions(spec, documentPath);
+              void runLocalRecording(options);
             },
           },
           {

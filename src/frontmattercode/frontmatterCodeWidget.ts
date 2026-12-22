@@ -22,7 +22,61 @@ import type {
   FrontmatterCodeLoadedFolder,
   FrontmatterCodeMeta,
   FrontmatterCodeTheme,
+  FrontmatterCodeVideo,
 } from './types';
+
+function resolveLocalMediaUrl(
+  rawUrl: string | undefined,
+  documentPath: string,
+  folder: string | null,
+  workspaceRoot: string | null,
+  convertFileSrc: ((path: string) => string) | null,
+): string | undefined {
+  if (!rawUrl || !convertFileSrc) return rawUrl;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || /^(https?:|data:|blob:|asset:)/i.test(trimmed)) return rawUrl;
+
+  let base = workspaceRoot ?? '';
+  if (!base && documentPath && (documentPath.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(documentPath))) {
+    const idx = documentPath.replace(/\\/g, '/').lastIndexOf('/');
+    base = idx === -1 ? '' : documentPath.slice(0, idx);
+  }
+  if (!base) return rawUrl;
+
+  const cleanBase = base.replace(/\/+$/, '');
+  const absPath = trimmed.startsWith('/')
+    ? `${cleanBase}${trimmed}`
+    : folder
+      ? `${cleanBase}/${folder.replace(/^\/+/, '')}/${trimmed.replace(/^\.?\//, '')}`
+      : `${cleanBase}/${trimmed.replace(/^\.?\//, '')}`;
+
+  return convertFileSrc(absPath);
+}
+
+function resolveVideoForWebview(
+  video: string | FrontmatterCodeVideo | undefined,
+  documentPath: string,
+  folder: string | null,
+  workspaceRoot: string | null,
+  convertFileSrc: ((path: string) => string) | null,
+): string | FrontmatterCodeVideo | undefined {
+  if (!video) return undefined;
+  if (typeof video === 'string') {
+    return resolveLocalMediaUrl(video, documentPath, folder, workspaceRoot, convertFileSrc);
+  }
+  return {
+    ...video,
+    src: resolveLocalMediaUrl(video.src, documentPath, folder, workspaceRoot, convertFileSrc) ?? video.src,
+    fallbackSrc: resolveLocalMediaUrl(
+      video.fallbackSrc,
+      documentPath,
+      folder,
+      workspaceRoot,
+      convertFileSrc,
+    ),
+    poster: resolveLocalMediaUrl(video.poster, documentPath, folder, workspaceRoot, convertFileSrc),
+  };
+}
 
 const folderDataCache = new Map<string, FrontmatterCodeLoadedFolder>();
 
@@ -178,6 +232,8 @@ export class FrontmatterCodeWidget extends WidgetType {
     let loadedModule: FrontmatterCodeModule | null = cachedMod ?? null;
     let folderMissing = false;
     let loadError: string | null = null;
+    let workspaceRoot: string | null = null;
+    let convertFileSrcFn: ((path: string) => string) | null = null;
 
     const reloadDemo = () => {
       if (!this.spec.folder || this.disposed) return;
@@ -413,6 +469,13 @@ export class FrontmatterCodeWidget extends WidgetType {
 
       const requires =
         this.spec.requires.length > 0 ? this.spec.requires : currentMeta.requires;
+      const resolvedVideo = resolveVideoForWebview(
+        currentMeta.video,
+        this.documentPath,
+        this.spec.folder,
+        workspaceRoot,
+        convertFileSrcFn,
+      );
 
       this.root.render(
         createElement(loadedModule.Playground, {
@@ -424,7 +487,7 @@ export class FrontmatterCodeWidget extends WidgetType {
             autoRun: currentMeta.autoRun,
             requires,
             allow: currentMeta.allow,
-            video: currentMeta.video,
+            video: resolvedVideo,
           },
           layout: this.spec.layout ?? currentMeta.layout ?? 'split',
           theme: this.spec.theme ?? theme,
@@ -450,6 +513,20 @@ export class FrontmatterCodeWidget extends WidgetType {
     void (async () => {
       const [mod] = await Promise.all([
         cachedMod !== undefined ? Promise.resolve(cachedMod) : loadFrontmatterCodeModule(),
+        (async () => {
+          try {
+            const [{ convertFileSrc }, { invoke }] = await Promise.all([
+              import('@tauri-apps/api/core'),
+              import('../ipc/invoke'),
+            ]);
+            convertFileSrcFn = convertFileSrc;
+            workspaceRoot =
+              (await invoke('get_window_workspace', {})) ??
+              (await invoke('get_last_workspace', {}));
+          } catch {
+            // Non-Tauri environment (tests/web preview).
+          }
+        })(),
         (async () => {
           if (!this.spec.folder || cachedFolder) return;
           try {

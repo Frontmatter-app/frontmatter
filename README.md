@@ -24,6 +24,10 @@ Free and open source under the [AGPL-3.0](LICENSE).
 **No AI** — maybe not a feature for everyone, but it is for me. I want to write first without AI drama, so there's no AI in this app (not now, not ever). There is an optional local model for grammar and prose improvement (I'm not counting that as AI since it only polishes what you already wrote).
 - **Provenance:** tracks text you paste from outside the app, so if you do copy something from elsewhere you can still tell what's yours and what isn't.
 
+**Sandbox for writing code** — Writing and explaining code is a core part of my tutorials, so I needed a way to write and display code snippets in a sandbox environment.
+
+![Frontmatter code sandbox](docs/assets/code.png)
+
 **Focus Mode** — dims everything else on screen so it's just you and the line you're writing.
 
 ![Frontmatter focus mode](docs/assets/focus.png)

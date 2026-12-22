@@ -594,6 +594,171 @@ pub async fn asset_read_dir(
     Ok(out)
 }
 
+fn find_node_binary() -> Option<std::path::PathBuf> {
+    if let Ok(output) = std::process::Command::new("node").arg("-v").output() {
+        if output.status.success() {
+            return Some(std::path::PathBuf::from("node"));
+        }
+    }
+    #[cfg(unix)]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            let nvm_dir = std::path::Path::new(&home).join(".nvm/versions/node");
+            if let Ok(entries) = std::fs::read_dir(nvm_dir) {
+                let mut candidates: Vec<std::path::PathBuf> = entries
+                    .flatten()
+                    .map(|e| e.path().join("bin/node"))
+                    .filter(|p| p.is_file())
+                    .collect();
+                candidates.sort();
+                if let Some(latest) = candidates.pop() {
+                    return Some(latest);
+                }
+            }
+        }
+        for fallback in ["/opt/homebrew/bin/node", "/usr/local/bin/node"] {
+            let p = std::path::Path::new(fallback);
+            if p.is_file() {
+                return Some(p.to_path_buf());
+            }
+        }
+    }
+    None
+}
+
+fn find_recorder_script(workspace_root: &std::path::Path) -> Option<std::path::PathBuf> {
+    let local_ws = workspace_root.join("scripts/record-demos.ts");
+    if local_ws.is_file() {
+        return Some(local_ws);
+    }
+    if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
+        for candidate in [
+            "Documents/codeframe/scripts/record-demos.ts",
+            "Documents/frontmattercode/scripts/record-demos.ts",
+        ] {
+            let p = std::path::Path::new(&home).join(candidate);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+#[tauri::command]
+pub async fn record_sandbox_locally(
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+    doc_dir: String,
+    folder: String,
+    browser: Option<String>,
+    executable: Option<String>,
+    flags: Option<Vec<String>>,
+) -> Result<String, String> {
+    let ws_path = workspace_root_for_window(&window, &state).await?;
+    let ws_root = std::path::Path::new(&ws_path);
+    let demo_dir = resolve_sandbox_dir(ws_root, &doc_dir, &folder)?;
+    if !demo_dir.is_dir() {
+        return Err(format!("Demo folder does not exist: {}", folder));
+    }
+
+    let node = find_node_binary().ok_or_else(|| {
+        "Node.js was not found. Install Node.js 22+ to record demos locally.".to_string()
+    })?;
+    let script = find_recorder_script(ws_root).ok_or_else(|| {
+        "Recorder script (scripts/record-demos.ts) was not found. Clone Frontmatter-app/frontmattercode or use Record on GitHub Actions.".to_string()
+    })?;
+    let script_root = script
+        .parent()
+        .and_then(|p| p.parent())
+        .ok_or_else(|| "Invalid recorder script path".to_string())?
+        .to_path_buf();
+
+    let examples_parent = demo_dir.parent().unwrap_or(ws_root);
+    let examples_dir_name = examples_parent
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("examples");
+    let target_dir = examples_parent.parent().unwrap_or(ws_root).to_path_buf();
+    let demo_id = demo_dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(&folder)
+        .to_string();
+
+    // Ensure record-demos.ts knows where demos live when the folder isn't named `examples/`.
+    let cfg_path = target_dir.join("codeframe.config.json");
+    if examples_dir_name != "examples" && !cfg_path.exists() {
+        let cfg = serde_json::json!({
+            "examplesDir": examples_dir_name,
+            "recordingsDir": examples_dir_name,
+        });
+        std::fs::write(&cfg_path, format!("{}\n", cfg)).map_err(|e| e.to_string())?;
+    }
+
+    let mut args = vec![
+        "--experimental-strip-types".to_string(),
+        script.to_string_lossy().to_string(),
+        format!("--dir={}", target_dir.to_string_lossy()),
+        "--mode=videos".to_string(),
+        "--all".to_string(),
+    ];
+
+    if let Some(b) = browser.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        match b {
+            "chromium" | "firefox" | "webkit" => args.push(format!("--browser={}", b)),
+            "firefox-nightly" => args.push("--browser=firefox".to_string()),
+            other => args.push(format!("--channel={}", other)),
+        }
+    }
+    if let Some(exe) = executable
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        args.push(format!("--executable={}", exe));
+    }
+    if let Some(flag_list) = flags {
+        for flag in flag_list {
+            let trimmed = flag.trim();
+            if !trimmed.is_empty() {
+                args.push(format!("--flag={}", trimmed));
+            }
+        }
+    }
+    args.push(demo_id.clone());
+
+    let output = tokio::task::spawn_blocking(move || {
+        std::process::Command::new(node)
+            .current_dir(script_root)
+            .args(&args)
+            .output()
+    })
+    .await
+    .map_err(|e| format!("Failed to join recorder task: {}", e))?
+    .map_err(|e| format!("Failed to launch recorder: {}", e))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+
+    if !output.status.success() {
+        let details = if !stderr.is_empty() {
+            stderr
+        } else if !stdout.is_empty() {
+            stdout
+        } else {
+            format!("Recorder exited with status {}", output.status)
+        };
+        return Err(details);
+    }
+
+    if stdout.contains("No examples matched") {
+        return Err(stdout);
+    }
+
+    Ok(format!("Recorded {} successfully.", demo_id))
+}
+
 #[tauri::command]
 pub fn reveal_in_folder(path: String) -> Result<(), String> {
     let p = std::path::Path::new(&path);
