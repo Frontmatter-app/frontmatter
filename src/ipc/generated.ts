@@ -2,7 +2,7 @@
 // Produced by scripts/generate-ipc.mjs from the #[tauri::command] definitions
 // in src-tauri/src. Run `npm run ipc:gen` after changing a command.
 //
-// 118 commands registered in main.rs.
+// 119 commands registered in main.rs.
 //
 // `unknown` means the Rust type is not a serialisable struct this generator
 // could resolve; narrow it with a cast at the call site.
@@ -262,6 +262,7 @@ export interface IpcArgsMap {
   'create_directory_on_disk': { parentDir: string; name: string };
   'delete_file_or_dir_on_disk': { path: string };
   'move_or_rename_on_disk': { oldPath: string; newPath: string };
+  'write_asset': { docDir: string; fileName: string; bytes: number[] };
   'reveal_in_folder': { path: string };
   'open_external_file': Record<string, never>;
   'pick_save_path': { suggestedTitle: string };
@@ -384,6 +385,7 @@ export interface IpcResultMap {
   'create_directory_on_disk': string;
   'delete_file_or_dir_on_disk': null;
   'move_or_rename_on_disk': null;
+  'write_asset': string;
   'reveal_in_folder': null;
   'open_external_file': [string, string, string] | null;
   'pick_save_path': string | null;
@@ -510,6 +512,7 @@ export const IPC_COMMANDS = [
   'create_directory_on_disk',
   'delete_file_or_dir_on_disk',
   'move_or_rename_on_disk',
+  'write_asset',
   'reveal_in_folder',
   'open_external_file',
   'pick_save_path',

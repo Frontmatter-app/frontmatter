@@ -47,6 +47,7 @@ macro_rules! app_command_handlers {
             $crate::commands::file_ops::create_directory_on_disk,
             $crate::commands::file_ops::delete_file_or_dir_on_disk,
             $crate::commands::file_ops::move_or_rename_on_disk,
+            $crate::commands::file_ops::write_asset,
             $crate::commands::file_ops::reveal_in_folder,
             // -- Dialogs --------------------------------------------------
             $crate::commands::dialogs::open_external_file,

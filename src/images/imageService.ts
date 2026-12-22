@@ -46,14 +46,13 @@ function assetsDir(docDir: string): string {
   return base ? `${base}/${IMGS_DIR}` : IMGS_DIR;
 }
 
-async function writeFileLocal(path: string, data: Uint8Array): Promise<void> {
-  const { writeFile, mkdir } = await import('@tauri-apps/plugin-fs');
-  const normalized = path.replace(/\\/g, '/');
-  const lastSlash = normalized.lastIndexOf('/');
-  if (lastSlash > 0) {
-    await mkdir(normalized.substring(0, lastSlash), { recursive: true });
-  }
-  await writeFile(path, data);
+async function writeAssetLocal(
+  docDir: string,
+  fileName: string,
+  data: Uint8Array,
+): Promise<string> {
+  const { invoke } = await import('../filesystem/tauriCommands');
+  return invoke('write_asset', { docDir, fileName, bytes: Array.from(data) });
 }
 
 async function fileExists(path: string): Promise<boolean> {
@@ -160,7 +159,7 @@ export async function ingestImage(
     if (context.docDir) {
       localPath = `${assetsDir(context.docDir)}/${fileName}`;
       if (!(await fileExists(localPath))) {
-        await writeFileLocal(localPath, bytes);
+        localPath = await writeAssetLocal(context.docDir, fileName, bytes);
       }
       noteLocalAsset(reference, localPath);
     }

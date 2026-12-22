@@ -238,6 +238,83 @@ pub async fn move_or_rename_on_disk(
     Ok(())
 }
 
+fn validate_asset_file_name(file_name: &str) -> Result<(), String> {
+    if file_name.is_empty()
+        || file_name == "."
+        || file_name == ".."
+        || file_name.contains('/')
+        || file_name.contains('\\')
+    {
+        return Err("Invalid asset file name.".to_string());
+    }
+    let mut components = std::path::Path::new(file_name).components();
+    match (components.next(), components.next()) {
+        (Some(std::path::Component::Normal(_)), None) => Ok(()),
+        _ => Err("Invalid asset file name.".to_string()),
+    }
+}
+
+fn write_asset_in_workspace(
+    workspace_root: &std::path::Path,
+    doc_dir: &std::path::Path,
+    file_name: &str,
+    bytes: &[u8],
+) -> Result<std::path::PathBuf, String> {
+    validate_asset_file_name(file_name)?;
+
+    let canonical_ws = std::fs::canonicalize(workspace_root)
+        .map_err(|e| format!("Failed to resolve workspace directory: {e}"))?;
+    let canonical_doc = std::fs::canonicalize(doc_dir)
+        .map_err(|e| format!("Failed to resolve document directory: {e}"))?;
+
+    if !canonical_doc.starts_with(&canonical_ws) {
+        return Err("Asset destination is outside the open workspace.".to_string());
+    }
+
+    let assets_dir = canonical_doc.join(".assets").join("imgs");
+    std::fs::create_dir_all(&assets_dir)
+        .map_err(|e| format!("Failed to create assets directory: {e}"))?;
+
+    let canonical_assets = std::fs::canonicalize(&assets_dir)
+        .map_err(|e| format!("Failed to resolve assets directory: {e}"))?;
+    if !canonical_assets.starts_with(&canonical_ws) {
+        return Err("Assets directory resolves outside the open workspace.".to_string());
+    }
+
+    let target = canonical_assets.join(file_name);
+    if !target.exists() {
+        crate::atomic_fs::atomic_write(&target, bytes)
+            .map_err(|e| format!("Failed to write asset file: {e}"))?;
+    }
+
+    Ok(target)
+}
+
+#[tauri::command]
+pub async fn write_asset(
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+    doc_dir: String,
+    file_name: String,
+    bytes: Vec<u8>,
+) -> Result<String, String> {
+    let ws_path = {
+        let ws_guard = state.window_workspaces.lock().await;
+        ws_guard
+            .get(window.label())
+            .cloned()
+            .ok_or_else(|| "No workspace open".to_string())?
+    };
+
+    write_asset_in_workspace(
+        std::path::Path::new(&ws_path),
+        std::path::Path::new(&doc_dir),
+        &file_name,
+        &bytes,
+    )
+    .map(|path| path.to_string_lossy().to_string())
+}
+
 #[tauri::command]
 pub fn reveal_in_folder(path: String) -> Result<(), String> {
     let p = std::path::Path::new(&path);
@@ -272,7 +349,17 @@ pub fn reveal_in_folder(path: String) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::decode_text_file;
+    use super::{decode_text_file, write_asset_in_workspace};
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "frontmatter-file-ops-{}-{}",
+            name,
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
 
     #[test]
     fn decodes_valid_utf8_text() {
@@ -290,5 +377,49 @@ mod tests {
     fn rejects_invalid_utf8_sequences() {
         let err = decode_text_file(&[0xff, 0xfe, 0xfd]).unwrap_err();
         assert!(err.contains("encoding"));
+    }
+
+    #[test]
+    fn writes_asset_into_hidden_assets_dir_inside_workspace() {
+        let ws = temp_dir("asset-ok");
+        let doc_dir = ws.join("guide");
+        std::fs::create_dir_all(&doc_dir).unwrap();
+
+        let written = write_asset_in_workspace(&ws, &doc_dir, "diagram-abc123.webp", b"img")
+            .expect("should write asset");
+        assert!(written.ends_with(".assets/imgs/diagram-abc123.webp"));
+        assert_eq!(std::fs::read(&written).unwrap(), b"img");
+
+        // Content-addressed assets are immutable; second call keeps original bytes.
+        let second = write_asset_in_workspace(&ws, &doc_dir, "diagram-abc123.webp", b"other")
+            .expect("should succeed idempotently");
+        assert_eq!(second, written);
+        assert_eq!(std::fs::read(&written).unwrap(), b"img");
+
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn rejects_asset_outside_workspace() {
+        let ws = temp_dir("asset-ws");
+        let outside = temp_dir("asset-outside");
+
+        let err = write_asset_in_workspace(&ws, &outside, "img.webp", b"img").unwrap_err();
+        assert!(err.contains("outside"));
+
+        let _ = std::fs::remove_dir_all(&ws);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn rejects_path_traversal_in_asset_file_name() {
+        let ws = temp_dir("asset-traversal");
+
+        for bad in ["", ".", "..", "../escape.webp", "sub/img.webp", "sub\\img.webp"] {
+            let err = write_asset_in_workspace(&ws, &ws, bad, b"img").unwrap_err();
+            assert!(err.contains("Invalid"), "expected error for {bad:?}, got {err}");
+        }
+
+        let _ = std::fs::remove_dir_all(&ws);
     }
 }
