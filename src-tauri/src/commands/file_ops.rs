@@ -415,9 +415,19 @@ mod tests {
     fn rejects_path_traversal_in_asset_file_name() {
         let ws = temp_dir("asset-traversal");
 
-        for bad in ["", ".", "..", "../escape.webp", "sub/img.webp", "sub\\img.webp"] {
+        for bad in [
+            "",
+            ".",
+            "..",
+            "../escape.webp",
+            "sub/img.webp",
+            "sub\\img.webp",
+        ] {
             let err = write_asset_in_workspace(&ws, &ws, bad, b"img").unwrap_err();
-            assert!(err.contains("Invalid"), "expected error for {bad:?}, got {err}");
+            assert!(
+                err.contains("Invalid"),
+                "expected error for {bad:?}, got {err}"
+            );
         }
 
         let _ = std::fs::remove_dir_all(&ws);

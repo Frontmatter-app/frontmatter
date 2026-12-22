@@ -208,7 +208,10 @@ mod hunspell {
         // First line is the version banner. The next line is the result:
         // `*` correct, `& original count offset: sug, sug`, `# original offset`.
         let line = stdout.lines().nth(1).unwrap_or("").trim();
-        if line.is_empty() || line.starts_with('*') || line.starts_with('+') || line.starts_with('-')
+        if line.is_empty()
+            || line.starts_with('*')
+            || line.starts_with('+')
+            || line.starts_with('-')
         {
             return Some((false, Vec::new()));
         }
@@ -257,7 +260,10 @@ mod tests {
         assert!(result.available);
         assert!(result.misspelled);
         assert!(
-            result.suggestions.iter().any(|item| item.eq_ignore_ascii_case("the")),
+            result
+                .suggestions
+                .iter()
+                .any(|item| item.eq_ignore_ascii_case("the")),
             "expected 'the' among {:?}",
             result.suggestions
         );

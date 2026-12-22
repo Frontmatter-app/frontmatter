@@ -214,9 +214,10 @@ fn run(text: &str, dialect: Dialect) -> Result<Vec<GrammarLint>, String> {
             let mut suggestions = Vec::new();
             for suggestion in &lint.suggestions {
                 let cleaned = match suggestion {
-                    Suggestion::ReplaceWith(chars) => {
-                        Some(clean_suggestion(&original, chars.iter().collect::<String>()))
-                    }
+                    Suggestion::ReplaceWith(chars) => Some(clean_suggestion(
+                        &original,
+                        chars.iter().collect::<String>(),
+                    )),
                     // "Remove this text" is a replacement with nothing, which
                     // the editor applies the same way.
                     Suggestion::Remove => Some(String::new()),
@@ -248,7 +249,10 @@ fn run(text: &str, dialect: Dialect) -> Result<Vec<GrammarLint>, String> {
 }
 
 #[tauri::command]
-pub async fn check_grammar(text: String, dialect: Option<String>) -> Result<Vec<GrammarLint>, String> {
+pub async fn check_grammar(
+    text: String,
+    dialect: Option<String>,
+) -> Result<Vec<GrammarLint>, String> {
     let dialect = parse_dialect(dialect.as_deref());
     // Linting is CPU-bound and a long document is not instant. Off the async
     // runtime's worker threads, so a scan cannot stall unrelated commands.
@@ -313,7 +317,9 @@ mod tests {
     /// nothing fires. No offline rule-based checker will catch this class.
     #[test]
     fn does_not_catch_agreement_that_needs_a_grammar_model() {
-        assert!(run("The cat are sleeping.", Dialect::American).unwrap().is_empty());
+        assert!(run("The cat are sleeping.", Dialect::American)
+            .unwrap()
+            .is_empty());
     }
 
     /// The same ceiling, from a sentence that was reported as a miss.

@@ -12,7 +12,9 @@ mod window_ops;
 mod workspace_sync;
 
 use std::collections::HashMap;
-use tauri::{Manager, TitleBarStyle};
+use tauri::Manager;
+#[cfg(target_os = "macos")]
+use tauri::TitleBarStyle;
 use tokio::sync::Mutex;
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]

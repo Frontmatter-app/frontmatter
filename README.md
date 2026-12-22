@@ -83,4 +83,4 @@ Frontmatter is licensed under the **GNU Affero General Public License v3.0 or la
 
 You can use, modify, self-host, and redistribute it freely. If you run a modified version as a network service for others, you must share its source with those users. Third-party components are listed in [NOTICE](NOTICE).
 
-For a commercial license that lifts the AGPL's source-sharing requirement, contact [me](mailto:[EMAIL_ADDRESS]).
+For a commercial license that lifts the AGPL's source-sharing requirement, contact [me](mailto:spruceemmanuel@gmail.com).

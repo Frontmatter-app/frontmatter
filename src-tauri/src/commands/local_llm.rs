@@ -180,7 +180,10 @@ pub async fn list_local_models(app: AppHandle) -> Result<Vec<LocalModelInfo>, St
 }
 
 #[tauri::command]
-pub async fn download_local_model(app: AppHandle, model_id: String) -> Result<LocalModelInfo, String> {
+pub async fn download_local_model(
+    app: AppHandle,
+    model_id: String,
+) -> Result<LocalModelInfo, String> {
     let entry = find_entry(&model_id)?;
     let dir = models_dir(&app)?;
     tokio::fs::create_dir_all(&dir)
@@ -371,6 +374,7 @@ pub async fn check_grammar_local_llm(
     run_local_inference(path, text, style_hints, language).await
 }
 
+#[cfg(feature = "local-llm")]
 fn build_prompt(text: &str, style_hints: &[String], language: Option<&str>) -> String {
     let lang_instruction = match language.map(str::trim).filter(|s| !s.is_empty()) {
         None => "Detect the language and script of the text and keep the output in that exact same language and script. Never translate or romanize.".to_string(),
@@ -456,11 +460,12 @@ async fn run_local_inference(
             });
         }
 
-        let cached = cache_guard.as_ref().ok_or("Model cache unexpectedly empty")?;
+        let cached = cache_guard
+            .as_ref()
+            .ok_or("Model cache unexpectedly empty")?;
         let model = &cached.model;
 
-        let ctx_params = LlamaContextParams::default()
-            .with_n_ctx(NonZeroU32::new(CTX_SIZE));
+        let ctx_params = LlamaContextParams::default().with_n_ctx(NonZeroU32::new(CTX_SIZE));
         let mut ctx = model
             .new_context(&cached.backend, ctx_params)
             .map_err(|e| format!("Failed to create llama context: {}", e))?;
