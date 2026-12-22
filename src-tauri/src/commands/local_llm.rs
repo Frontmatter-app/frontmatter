@@ -557,6 +557,7 @@ mod tests {
         assert!(find_entry("llama-3.2-1b-instruct-q4_k_m").is_ok());
     }
 
+    #[cfg(feature = "local-llm")]
     #[test]
     fn build_prompt_handles_auto_and_explicit_languages() {
         let auto = build_prompt("Bonjour tout le monde.", &[], Some("auto"));
