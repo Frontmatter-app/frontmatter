@@ -14,6 +14,23 @@ async fn get_pool(
     Ok((pool, ws_path))
 }
 
+fn decode_text_file(bytes: &[u8]) -> Result<String, String> {
+    if bytes.contains(&0) {
+        return Err(
+            "This file appears to be binary and cannot be opened in the editor.".to_string(),
+        );
+    }
+    String::from_utf8(bytes.to_vec()).map_err(|_| {
+        "This file uses an unsupported text encoding and cannot be opened in the editor."
+            .to_string()
+    })
+}
+
+fn read_text_file(file_path: &str) -> Result<String, String> {
+    let bytes = std::fs::read(file_path).map_err(|e| format!("Failed to read file: {}", e))?;
+    decode_text_file(&bytes)
+}
+
 #[tauri::command]
 pub async fn open_or_import_file(
     window: tauri::Window,
@@ -80,8 +97,7 @@ pub async fn open_or_import_file(
         title
     };
 
-    let markdown_content =
-        std::fs::read_to_string(&file_path).map_err(|e| format!("Failed to read file: {}", e))?;
+    let markdown_content = read_text_file(&file_path)?;
     let id = uuid::Uuid::new_v4().simple().to_string();
     let stage = "write".to_string();
     let now = chrono::Utc::now().to_rfc3339();
@@ -252,4 +268,27 @@ pub fn reveal_in_folder(path: String) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_text_file;
+
+    #[test]
+    fn decodes_valid_utf8_text() {
+        let text = decode_text_file(b"# Hello\nworld").unwrap();
+        assert_eq!(text, "# Hello\nworld");
+    }
+
+    #[test]
+    fn rejects_binary_with_null_bytes() {
+        let err = decode_text_file(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR").unwrap_err();
+        assert!(err.contains("binary"));
+    }
+
+    #[test]
+    fn rejects_invalid_utf8_sequences() {
+        let err = decode_text_file(&[0xff, 0xfe, 0xfd]).unwrap_err();
+        assert!(err.contains("encoding"));
+    }
 }

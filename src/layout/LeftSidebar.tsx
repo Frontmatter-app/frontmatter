@@ -5,18 +5,18 @@ import { cn } from '../lib/utils';
 import { registry } from '../yjs/DocumentRegistry';
 import { useOutline } from '../hooks/useOutline';
 import { useSidebarContext } from './SidebarContext';
-import { invoke } from '../filesystem/tauriCommands';
-import { localNodeKey } from './leftSidebar/explorerModel';
+import { localNodeKey, type ExplorerNode } from './leftSidebar/explorerModel';
+import type { ExplorerSource } from './leftSidebar/explorerSource';
 import { localAncestorKeys, useExplorerExpansion } from './leftSidebar/explorerExpansion';
 import { useLocalExplorerSource } from './leftSidebar/sources/useLocalExplorerSource';
-import { ExplorerView, type InlineCreateFolderTarget } from './leftSidebar/ExplorerView';
+import { ExplorerView, type InlineCreateTarget } from './leftSidebar/ExplorerView';
 import { OutlineView } from './leftSidebar/OutlineView';
 import { ContextMenuActions, type ExplorerContextTarget } from './leftSidebar/ContextMenuActions';
 
 export function LeftSidebar({ className, style }: { className?: string; style?: React.CSSProperties }) {
   const {
-    documents, openTabs, currentDocumentId, workspacePath, directoryTree,
-    refreshDirectoryTree, openWorkspace, openDocument, closeDocument, refreshDocuments,
+    documents, currentDocumentId, workspacePath, directoryTree,
+    refreshDirectoryTree, openWorkspace,
     openFileFromPath, createFileInWorkspace, createFolderInWorkspace,
     deleteFileOrFolderFromWorkspace,
   } = useWorkspace();
@@ -25,6 +25,8 @@ export function LeftSidebar({ className, style }: { className?: string; style?: 
 
   const [ydoc, setYdoc] = useState<Y.Doc | null>(null);
   const [contextTarget, setContextTarget] = useState<ExplorerContextTarget | null>(null);
+  const [inlineCreateTarget, setInlineCreateTarget] = useState<InlineCreateTarget | null>(null);
+  const [inlineRenameKey, setInlineRenameKey] = useState<string | null>(null);
   const expandAll = useExplorerExpansion(state => state.expandAll);
   const resetExpansion = useExplorerExpansion(state => state.reset);
 
@@ -34,14 +36,6 @@ export function LeftSidebar({ className, style }: { className?: string; style?: 
     deleteFileOrFolderFromWorkspace, refreshDirectoryTree, openWorkspace,
   });
 
-  /**
-   * One source, since the cloud one went.
-   *
-   * `ExplorerView` still takes a list, and the context menu still asks for the
-   * *other* source when offering to move a node between panes. Both stay: a
-   * repository-backed second pane is the shape that replaces the Firestore one,
-   * and reducing the list to a single value now would have to be undone then.
-   */
   const sources = useMemo(() => [localSource], [localSource]);
 
   const currentDocument = useMemo(
@@ -49,27 +43,10 @@ export function LeftSidebar({ className, style }: { className?: string; style?: 
     [documents, currentDocumentId],
   );
 
-  // A document with no `file_path` has no row in the tree to highlight — the
-  // tree is a directory listing. It used to get a `cloud:doc:` key, which named
-  // a node in the pane that is gone.
-  const nodeKeyForDocument = useCallback((id: string) => {
-    const document = documents.find(d => d.id === id);
-    return document?.file_path ? localNodeKey(document.file_path) : null;
-  }, [documents]);
-
   const activeKey = useMemo(
-    () => (currentDocumentId ? nodeKeyForDocument(currentDocumentId) : null),
-    [currentDocumentId, nodeKeyForDocument],
+    () => (currentDocument?.file_path ? localNodeKey(currentDocument.file_path) : null),
+    [currentDocument],
   );
-
-  const openKeys = useMemo(() => {
-    const keys = new Set<string>();
-    for (const id of openTabs) {
-      const key = nodeKeyForDocument(id);
-      if (key) keys.add(key);
-    }
-    return keys;
-  }, [openTabs, nodeKeyForDocument]);
 
   // Reveal the active document by expanding its ancestors. Expansion is
   // additive, so this never collapses anything the user opened by hand.
@@ -100,33 +77,54 @@ export function LeftSidebar({ className, style }: { className?: string; style?: 
     };
   }, [currentDocumentId]);
 
-  const [inlineCreateTarget, setInlineCreateTarget] = useState<InlineCreateFolderTarget | null>(null);
+  const handleStartInlineCreate = useCallback(
+    (kind: 'file' | 'folder', parentNode: ExplorerNode | null, source: ExplorerSource) => {
+      setInlineRenameKey(null);
+      setInlineCreateTarget({
+        kind,
+        sourceId: source.id,
+        parentKey: parentNode ? parentNode.key : null,
+        parentNode,
+      });
+    },
+    [],
+  );
 
-  const handleStartInlineCreateFolder = useCallback((parentNode: ExplorerContextTarget['node'] | null, source: ExplorerContextTarget['source']) => {
-    setInlineCreateTarget({
-      sourceId: source.id,
-      parentKey: parentNode ? parentNode.key : null,
-      parentNode,
-    });
-  }, []);
-
-  const handleCommitInlineCreateFolder = useCallback(async (name: string) => {
+  const handleCommitInlineCreate = useCallback(async (name: string) => {
     if (!inlineCreateTarget) return;
     const source = sources.find(s => s.id === inlineCreateTarget.sourceId);
-    if (source) {
-      await source.createFolder(inlineCreateTarget.parentNode, name);
-    }
+    const { kind, parentNode } = inlineCreateTarget;
     setInlineCreateTarget(null);
+    if (!source) return;
+    if (kind === 'folder') {
+      await source.createFolder(parentNode, name);
+    } else {
+      await source.createFile(parentNode, name);
+    }
   }, [inlineCreateTarget, sources]);
 
-  const handleCancelInlineCreateFolder = useCallback(() => {
+  const handleCancelInlineCreate = useCallback(() => {
     setInlineCreateTarget(null);
+  }, []);
+
+  const handleStartRename = useCallback((node: ExplorerNode, _source: ExplorerSource) => {
+    setInlineCreateTarget(null);
+    setInlineRenameKey(node.key);
+  }, []);
+
+  const handleCommitRename = useCallback(async (node: ExplorerNode, source: ExplorerSource, newName: string) => {
+    setInlineRenameKey(null);
+    await source.rename(node, newName);
+  }, []);
+
+  const handleCancelRename = useCallback(() => {
+    setInlineRenameKey(null);
   }, []);
 
   const markdownOutline = useOutline(ydoc ? ydoc.getText('markdown') : null);
 
   const handleContextMenu = useCallback<
-    (x: number, y: number, node: ExplorerContextTarget['node'], source: ExplorerContextTarget['source']) => void
+    (x: number, y: number, node: ExplorerNode | null, source: ExplorerSource) => void
   >((x, y, node, source) => setContextTarget({ x, y, node, source }), []);
 
   return (
@@ -135,20 +133,25 @@ export function LeftSidebar({ className, style }: { className?: string; style?: 
         <ExplorerView
           sources={sources}
           activeKey={activeKey}
-          openKeys={openKeys}
           onContextMenu={handleContextMenu}
           inlineCreate={inlineCreateTarget}
-          onStartInlineCreateFolder={handleStartInlineCreateFolder}
-          onCommitInlineCreateFolder={handleCommitInlineCreateFolder}
-          onCancelInlineCreateFolder={handleCancelInlineCreateFolder}
+          onStartInlineCreate={handleStartInlineCreate}
+          onCommitInlineCreate={handleCommitInlineCreate}
+          onCancelInlineCreate={handleCancelInlineCreate}
+          inlineRenameKey={inlineRenameKey}
+          onStartRename={handleStartRename}
+          onCommitRename={handleCommitRename}
+          onCancelRename={handleCancelRename}
         />
         <OutlineView outline={markdownOutline} hasDocument={!!currentDocumentId} />
       </div>
 
       <ContextMenuActions
         target={contextTarget}
+        workspacePath={workspacePath}
         onClose={() => setContextTarget(null)}
-        onStartInlineCreateFolder={handleStartInlineCreateFolder}
+        onStartInlineCreate={handleStartInlineCreate}
+        onStartInlineRename={handleStartRename}
       />
     </div>
   );

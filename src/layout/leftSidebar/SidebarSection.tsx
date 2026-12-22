@@ -45,7 +45,7 @@ export function SidebarSection({
         </button>
         <div className="flex items-center gap-1 flex-shrink-0">
           {actions && (
-            <div className="flex items-center gap-1 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition">
+            <div className="flex items-center gap-1 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition">
               {actions}
             </div>
           )}

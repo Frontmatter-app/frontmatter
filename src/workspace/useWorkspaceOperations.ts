@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { invoke } from '../filesystem/tauriCommands';
+import { showAlertDialog } from '../lib/tauriDialog';
 import { registry } from '../yjs/DocumentRegistry';
 import { generateDraftFromMarkdown } from '../yjs/draftUtils';
 import type { DocumentMeta } from '../types';
@@ -98,7 +99,10 @@ export function useWorkspaceOperations(
           }, 'external-outline-only');
         }
       }
-    } catch (e) { console.error('Open file failed:', e); }
+    } catch (e) {
+      console.error('Open file failed:', e);
+      await showAlertDialog('Cannot Open File', String(e));
+    }
   }, [isRepoContext, user, perms, workspacePath, currentDocumentId, setters]);
 
   const handleCreateFileInWorkspace = useCallback(async (parentDir: string, name: string) => {
@@ -119,7 +123,7 @@ export function useWorkspaceOperations(
   const handleDeleteFileOrFolder = useCallback(async (filePath: string) => {
     try {
       await invoke('delete_file_or_dir_on_disk', { path: filePath });
-      for (const d of documents.filter(d => d.file_path && d.file_path.startsWith(filePath))) {
+      for (const d of documents.filter(d => d.file_path && isPathInside(filePath, d.file_path))) {
         setters.closeDocument(d.id);
         await invoke('delete_document', { id: d.id });
       }

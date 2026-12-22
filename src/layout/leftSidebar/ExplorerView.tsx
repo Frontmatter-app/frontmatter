@@ -1,16 +1,16 @@
-import React from 'react';
-import { FilePlus, FolderOpen, FolderPlus } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronsDownUp, FilePlus, FolderOpen, FolderPlus, Search, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { showPromptDialog } from '../../lib/tauriDialog';
 import type { ExplorerNode as Node } from './explorerModel';
-import { walkTree } from './explorerModel';
+import { filterTree, walkTree } from './explorerModel';
 import type { ExplorerSource } from './explorerSource';
 import { ExplorerNode, EXPLORER_DRAG_TYPE, type DragPayload } from './ExplorerNode';
 import { useExplorerExpansion } from './explorerExpansion';
-import { InlineFolderInput } from './InlineFolderInput';
+import { InlineNodeInput } from './InlineFolderInput';
 import { SidebarSection } from './SidebarSection';
 
-export interface InlineCreateFolderTarget {
+export interface InlineCreateTarget {
+  kind: 'file' | 'folder';
   sourceId: string;
   parentKey: string | null;
   parentNode: Node | null;
@@ -19,59 +19,67 @@ export interface InlineCreateFolderTarget {
 interface ExplorerViewProps {
   sources: ExplorerSource[];
   activeKey: string | null;
-  openKeys: Set<string>;
-  onContextMenu: (x: number, y: number, node: Node, source: ExplorerSource) => void;
-  inlineCreate?: InlineCreateFolderTarget | null;
-  onStartInlineCreateFolder?: (parentNode: Node | null, source: ExplorerSource) => void;
-  onCommitInlineCreateFolder?: (name: string) => Promise<void>;
-  onCancelInlineCreateFolder?: () => void;
+  onContextMenu: (x: number, y: number, node: Node | null, source: ExplorerSource) => void;
+  inlineCreate?: InlineCreateTarget | null;
+  onStartInlineCreate?: (kind: 'file' | 'folder', parentNode: Node | null, source: ExplorerSource) => void;
+  onCommitInlineCreate?: (name: string) => Promise<void>;
+  onCancelInlineCreate?: () => void;
+  inlineRenameKey?: string | null;
+  onStartRename?: (node: Node, source: ExplorerSource) => void;
+  onCommitRename?: (node: Node, source: ExplorerSource, newName: string) => Promise<void>;
+  onCancelRename?: () => void;
 }
 
 /**
  * Renders one collapsible section per source.
- *
- * Local files and cloud documents used to be spliced into a single tree, which
- * made a row's meaning depend on a path prefix and left cross-source drags
- * undefined. Keeping the sections apart means a drop within a section is a
- * move and a drop across sections is a conversion, and each section can state
- * its own empty case honestly.
  */
 export function ExplorerView({
   sources,
   activeKey,
-  openKeys,
   onContextMenu,
   inlineCreate,
-  onStartInlineCreateFolder,
-  onCommitInlineCreateFolder,
-  onCancelInlineCreateFolder,
+  onStartInlineCreate,
+  onCommitInlineCreate,
+  onCancelInlineCreate,
+  inlineRenameKey,
+  onStartRename,
+  onCommitRename,
+  onCancelRename,
 }: ExplorerViewProps) {
   const visible = sources.filter(source => source.tree || source.unavailableMessage);
 
-  // One index over both trees so a drop can resolve the dragged key back to a
-  // node without the payload having to carry the node itself.
-  const nodesByKey = React.useMemo(() => {
-    const index = new Map<string, { node: Node; source: ExplorerSource }>();
+  // One index over all trees so a drop can resolve both dragged and target
+  // nodes (including dropping onto a file, which routes to its parent folder).
+  const { nodesByKey, parentByKey } = useMemo(() => {
+    const nodes = new Map<string, { node: Node; source: ExplorerSource }>();
+    const parents = new Map<string, Node | null>();
     for (const source of sources) {
-      if (source.tree) walkTree(source.tree, node => index.set(node.key, { node, source }));
+      if (!source.tree) continue;
+      walkTree(source.tree, node => {
+        nodes.set(node.key, { node, source });
+        for (const child of node.children ?? []) {
+          parents.set(child.key, node === source.tree ? null : node);
+        }
+      });
     }
-    return index;
+    return { nodesByKey: nodes, parentByKey: parents };
   }, [sources]);
 
   const handleDropNode = React.useCallback(
-    (payload: DragPayload, targetFolder: Node | null, targetSource: ExplorerSource) => {
+    (payload: DragPayload, targetNode: Node | null, targetSource: ExplorerSource) => {
       const dragged = nodesByKey.get(payload.key);
       if (!dragged) return;
-      if (dragged.node.key === targetFolder?.key) return;
 
-      // Same-source only, now that there is one source. A cross-source drop
-      // was a conversion rather than a move — local to cloud published a copy,
-      // cloud to local pulled one down — and both ends of that went with the
-      // cloud source.
+      // Dropping onto a file routes the move to that file's parent folder.
+      const targetFolder = targetNode
+        ? (targetNode.isDir ? targetNode : (parentByKey.get(targetNode.key) ?? null))
+        : null;
+
+      if (dragged.node.key === targetFolder?.key) return;
       if (dragged.node.source !== targetSource.id) return;
       void targetSource.move(dragged.node, targetFolder);
     },
-    [nodesByKey],
+    [nodesByKey, parentByKey],
   );
 
   const handleOpen = React.useCallback((node: Node, source: ExplorerSource) => {
@@ -93,14 +101,17 @@ export function ExplorerView({
           key={source.id}
           source={source}
           activeKey={activeKey}
-          openKeys={openKeys}
           onContextMenu={onContextMenu}
           onDropNode={handleDropNode}
           onOpen={handleOpen}
           inlineCreate={inlineCreate}
-          onStartInlineCreateFolder={onStartInlineCreateFolder}
-          onCommitInlineCreateFolder={onCommitInlineCreateFolder}
-          onCancelInlineCreateFolder={onCancelInlineCreateFolder}
+          onStartInlineCreate={onStartInlineCreate}
+          onCommitInlineCreate={onCommitInlineCreate}
+          onCancelInlineCreate={onCancelInlineCreate}
+          inlineRenameKey={inlineRenameKey}
+          onStartRename={onStartRename}
+          onCommitRename={onCommitRename}
+          onCancelRename={onCancelRename}
         />
       ))}
     </>
@@ -110,35 +121,82 @@ export function ExplorerView({
 interface ExplorerSectionProps {
   source: ExplorerSource;
   activeKey: string | null;
-  openKeys: Set<string>;
   onOpen: (node: Node, source: ExplorerSource) => void;
-  onContextMenu: (x: number, y: number, node: Node, source: ExplorerSource) => void;
-  onDropNode: (payload: DragPayload, targetFolder: Node | null, targetSource: ExplorerSource) => void;
-  inlineCreate?: InlineCreateFolderTarget | null;
-  onStartInlineCreateFolder?: (parentNode: Node | null, source: ExplorerSource) => void;
-  onCommitInlineCreateFolder?: (name: string) => Promise<void>;
-  onCancelInlineCreateFolder?: () => void;
+  onContextMenu: (x: number, y: number, node: Node | null, source: ExplorerSource) => void;
+  onDropNode: (payload: DragPayload, targetNode: Node | null, targetSource: ExplorerSource) => void;
+  inlineCreate?: InlineCreateTarget | null;
+  onStartInlineCreate?: (kind: 'file' | 'folder', parentNode: Node | null, source: ExplorerSource) => void;
+  onCommitInlineCreate?: (name: string) => Promise<void>;
+  onCancelInlineCreate?: () => void;
+  inlineRenameKey?: string | null;
+  onStartRename?: (node: Node, source: ExplorerSource) => void;
+  onCommitRename?: (node: Node, source: ExplorerSource, newName: string) => Promise<void>;
+  onCancelRename?: () => void;
 }
 
 function ExplorerSection({
-  source, activeKey, openKeys, onOpen, onContextMenu, onDropNode,
-  inlineCreate, onStartInlineCreateFolder, onCommitInlineCreateFolder, onCancelInlineCreateFolder,
+  source,
+  activeKey,
+  onOpen,
+  onContextMenu,
+  onDropNode,
+  inlineCreate,
+  onStartInlineCreate,
+  onCommitInlineCreate,
+  onCancelInlineCreate,
+  inlineRenameKey,
+  onStartRename,
+  onCommitRename,
+  onCancelRename,
 }: ExplorerSectionProps) {
-  const [isDropTarget, setIsDropTarget] = React.useState(false);
+  const [isDropTarget, setIsDropTarget] = useState(false);
+  const [showFilter, setShowFilter] = useState(false);
+  const [filterQuery, setFilterQuery] = useState('');
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const filterInputRef = useRef<HTMLInputElement>(null);
   const expand = useExplorerExpansion(state => state.expand);
+  const collapseAll = useExplorerExpansion(state => state.collapseAll);
 
-  const rootChildren = source.tree?.children ?? [];
+  const isFiltering = filterQuery.trim().length > 0;
+  const displayedTree = useMemo(
+    () => (source.tree ? filterTree(source.tree, filterQuery) : null),
+    [source.tree, filterQuery],
+  );
+
+  const rootChildren = displayedTree?.children ?? [];
   const isEmpty = rootChildren.length === 0;
 
-  const promptCreateFile = async () => {
-    const name = await showPromptDialog(
-      'New File',
-      'Enter a name for the new file:',
-    );
-    if (!name?.trim()) return;
-    if (source.tree) expand(source.tree.key);
-    await source.createFile(null, name.trim());
-  };
+  // Compute all directory keys in this source for collapse-all.
+  const folderKeys = useMemo(() => {
+    const keys: string[] = [];
+    if (source.tree) {
+      walkTree(source.tree, node => {
+        if (node.isDir && node !== source.tree) keys.push(node.key);
+      });
+    }
+    return keys;
+  }, [source.tree]);
+
+  const hasExpandedFolder = useExplorerExpansion(state =>
+    folderKeys.some(key => state.expanded.has(key)),
+  );
+
+  useEffect(() => {
+    if (showFilter) filterInputRef.current?.focus();
+  }, [showFilter]);
+
+  // Keep roving tabindex valid: prefer explicit focus, then active file, then first visible row.
+  const effectiveFocusedKey = useMemo(() => {
+    const visibleKeys = new Set<string>();
+    if (displayedTree) {
+      for (const child of displayedTree.children ?? []) {
+        walkTree(child, n => visibleKeys.add(n.key));
+      }
+    }
+    if (focusedKey && visibleKeys.has(focusedKey)) return focusedKey;
+    if (activeKey && visibleKeys.has(activeKey)) return activeKey;
+    return rootChildren[0]?.key ?? null;
+  }, [displayedTree, focusedKey, activeKey, rootChildren]);
 
   const handleRootDragOver = (event: React.DragEvent) => {
     if (!event.dataTransfer.types.includes(EXPLORER_DRAG_TYPE)) return;
@@ -159,15 +217,59 @@ function ExplorerSection({
     }
   };
 
+  const handleRootContextMenu = (event: React.MouseEvent) => {
+    if (!source.tree) return;
+    event.preventDefault();
+    onContextMenu(event.clientX, event.clientY, null, source);
+  };
+
+  const clearFilter = () => {
+    setFilterQuery('');
+    setShowFilter(false);
+  };
+
+  const showRootInlineCreate =
+    inlineCreate?.sourceId === source.id &&
+    inlineCreate?.parentKey === null &&
+    onCommitInlineCreate &&
+    onCancelInlineCreate;
+
   return (
     <SidebarSection
       label={source.label}
       actions={
         <>
+          {source.tree && (
+            <button
+              onClick={() => {
+                if (showFilter) clearFilter();
+                else setShowFilter(true);
+              }}
+              title="Filter files"
+              aria-label="Filter files"
+              className={cn(
+                'theme-text-meta theme-hover-text p-1 theme-hover-bg-subtle rounded cursor-pointer',
+                showFilter && 'theme-text theme-bg-subtle',
+              )}
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {hasExpandedFolder && (
+            <button
+              onClick={() => collapseAll(folderKeys)}
+              title="Collapse folders"
+              aria-label="Collapse folders"
+              className="theme-text-meta theme-hover-text p-1 theme-hover-bg-subtle rounded cursor-pointer"
+            >
+              <ChevronsDownUp className="w-3.5 h-3.5" />
+            </button>
+          )}
           {source.headerAction && (
             <button
               onClick={source.headerAction.run}
               title={source.headerAction.label}
+              aria-label={source.headerAction.label}
               className="theme-text-meta theme-hover-text p-1 theme-hover-bg-subtle rounded cursor-pointer"
             >
               <FolderOpen className="w-3.5 h-3.5" />
@@ -175,8 +277,12 @@ function ExplorerSection({
           )}
           {source.capabilities.createFile && (
             <button
-              onClick={promptCreateFile}
+              onClick={() => {
+                if (source.tree) expand(source.tree.key);
+                onStartInlineCreate?.('file', null, source);
+              }}
               title={`New file in ${source.label}`}
+              aria-label={`New file in ${source.label}`}
               className="theme-text-meta theme-hover-text p-1 theme-hover-bg-subtle rounded cursor-pointer"
             >
               <FilePlus className="w-3.5 h-3.5" />
@@ -186,9 +292,10 @@ function ExplorerSection({
             <button
               onClick={() => {
                 if (source.tree) expand(source.tree.key);
-                onStartInlineCreateFolder?.(null, source);
+                onStartInlineCreate?.('folder', null, source);
               }}
               title={`New folder in ${source.label}`}
+              aria-label={`New folder in ${source.label}`}
               className="theme-text-meta theme-hover-text p-1 theme-hover-bg-subtle rounded cursor-pointer"
             >
               <FolderPlus className="w-3.5 h-3.5" />
@@ -200,8 +307,9 @@ function ExplorerSection({
         onDragOver: handleRootDragOver,
         onDragLeave: () => setIsDropTarget(false),
         onDrop: handleRootDrop,
+        onContextMenu: handleRootContextMenu,
         className: cn(
-          'flex flex-col gap-0.5 rounded-md transition',
+          'flex flex-col gap-0.5 rounded-md transition min-h-[2rem]',
           isDropTarget && 'ring-1 theme-ring-focus theme-bg-tint',
         ),
         role: 'tree',
@@ -210,11 +318,40 @@ function ExplorerSection({
     >
       {source.tree ? (
         <>
-          {inlineCreate?.sourceId === source.id && inlineCreate?.parentKey === null && onCommitInlineCreateFolder && onCancelInlineCreateFolder && (
-            <InlineFolderInput
+          {showFilter && (
+            <div className="flex items-center gap-1.5 px-2 py-1 mb-1 rounded-md theme-bg-subtle border theme-border-soft focus-within:ring-1 theme-ring-focus">
+              <Search className="w-3 h-3 theme-text-meta flex-shrink-0" />
+              <input
+                ref={filterInputRef}
+                type="text"
+                value={filterQuery}
+                onChange={(e) => setFilterQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    clearFilter();
+                  }
+                }}
+                placeholder="Filter..."
+                aria-label="Filter files"
+                className="flex-1 min-w-0 bg-transparent text-xs theme-text outline-none border-none p-0 m-0 theme-placeholder"
+              />
+              <button
+                type="button"
+                onClick={clearFilter}
+                aria-label="Clear filter"
+                className="theme-text-meta theme-hover-text cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+          {showRootInlineCreate && (
+            <InlineNodeInput
+              kind={inlineCreate.kind}
               level={1}
-              onCommit={onCommitInlineCreateFolder}
-              onCancel={onCancelInlineCreateFolder}
+              onCommit={onCommitInlineCreate}
+              onCancel={onCancelInlineCreate}
             />
           )}
           {rootChildren.map(child => (
@@ -224,17 +361,25 @@ function ExplorerSection({
               source={source}
               level={1}
               activeKey={activeKey}
-              openKeys={openKeys}
+              focusedKey={effectiveFocusedKey}
+              onFocusNode={setFocusedKey}
               onOpen={onOpen}
               onContextMenu={onContextMenu}
               onDropNode={onDropNode}
               inlineCreate={inlineCreate}
-              onCommitInlineCreate={onCommitInlineCreateFolder}
-              onCancelInlineCreate={onCancelInlineCreateFolder}
+              onCommitInlineCreate={onCommitInlineCreate}
+              onCancelInlineCreate={onCancelInlineCreate}
+              inlineRenameKey={inlineRenameKey}
+              onStartRename={onStartRename}
+              onCommitRename={onCommitRename}
+              onCancelRename={onCancelRename}
+              forceExpand={isFiltering}
             />
           ))}
-          {isEmpty && !(inlineCreate?.sourceId === source.id && inlineCreate?.parentKey === null) && (
-            <div className="text-xs italic theme-text-meta px-2 py-2">{source.emptyMessage}</div>
+          {isEmpty && !showRootInlineCreate && (
+            <div className="text-xs italic theme-text-meta px-2 py-2">
+              {isFiltering ? 'No matching files.' : source.emptyMessage}
+            </div>
           )}
         </>
       ) : (

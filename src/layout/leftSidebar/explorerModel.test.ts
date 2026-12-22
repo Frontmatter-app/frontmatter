@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildLocalTree,
-  isDescendantPath,
+  filterTree,
   walkTree,
   type ExplorerNode,
 } from './explorerModel';
@@ -54,5 +54,53 @@ describe('buildLocalTree', () => {
 
   it('returns null without a directory tree', () => {
     expect(buildLocalTree(null)).toBeNull();
+  });
+
+  it('sorts names naturally with numeric ordering', () => {
+    const numbered: FileNode = {
+      name: 'workspace',
+      path: '/w',
+      is_dir: true,
+      children: [
+        { name: 'chapter-10.md', path: '/w/chapter-10.md', is_dir: false },
+        { name: 'chapter-2.md', path: '/w/chapter-2.md', is_dir: false },
+        { name: 'chapter-1.md', path: '/w/chapter-1.md', is_dir: false },
+      ],
+    };
+    expect(names(buildLocalTree(numbered))).toEqual([
+      'chapter-1.md',
+      'chapter-2.md',
+      'chapter-10.md',
+    ]);
+  });
+});
+
+describe('filterTree', () => {
+  const tree = buildLocalTree({
+    name: 'workspace',
+    path: '/w',
+    is_dir: true,
+    children: [
+      { name: 'chapters', path: '/w/chapters', is_dir: true, children: [
+        { name: 'intro.md', path: '/w/chapters/intro.md', is_dir: false },
+        { name: 'ending.md', path: '/w/chapters/ending.md', is_dir: false },
+      ] },
+      { name: 'notes.md', path: '/w/notes.md', is_dir: false },
+      { name: 'empty', path: '/w/empty', is_dir: true, children: [] },
+    ],
+  })!;
+
+  it('keeps matching files and their ancestor folders', () => {
+    const filtered = filterTree(tree, 'intro');
+    expect(names(filtered)).toEqual(['chapters']);
+    expect(names(filtered!.children![0])).toEqual(['intro.md']);
+  });
+
+  it('returns all nodes for a blank query', () => {
+    expect(filterTree(tree, '   ')).toBe(tree);
+  });
+
+  it('returns null when nothing matches', () => {
+    expect(filterTree(tree, 'zzzz')).toBeNull();
   });
 });

@@ -12,6 +12,8 @@ import { showAlertDialog, showConfirmDialog } from '../../../lib/tauriDialog';
 import { guardRepoAuth, guardRepoPermission } from '../../../permissions/permissionGuards';
 import type { EffectiveRepoPermissions } from '../../../permissions/useRepoPermissions';
 import { buildLocalTree, isDescendantPath, type ExplorerNode } from '../explorerModel';
+import { classifyExplorerFile } from '../explorerFileKind';
+import { openImageLightbox } from '../../../editor/extensions/inlinePreview/imageLightbox';
 import type { ExplorerCapabilities, ExplorerSource } from '../explorerSource';
 import type { FileNode } from '../../../workspace/workspaceTypes';
 
@@ -62,7 +64,6 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
       deleteFolder: allowed,
       move: allowed,
       revealInFinder: true,
-      offlineToggle: false,
     };
   }, [isRepoContext, perms, workspacePath]);
 
@@ -87,6 +88,25 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
 
       open: async (node) => {
         if (node.isDir) return;
+        const kind = classifyExplorerFile(node.name);
+        if (kind === 'image') {
+          openImageLightbox(node.path, node.name);
+          return;
+        }
+        if (kind === 'unsupported') {
+          const reveal = await showConfirmDialog(
+            'Unsupported File',
+            `"${node.name}" cannot be opened in the editor. Reveal it in your file manager instead?`,
+          );
+          if (reveal) {
+            try {
+              await invoke('reveal_in_folder', { path: node.path });
+            } catch (e) {
+              await showAlertDialog('Error', `Failed to reveal file: ${e}`);
+            }
+          }
+          return;
+        }
         await openFileFromPath(node.path);
       },
 

@@ -18,6 +18,8 @@ interface ExplorerExpansionState {
   collapse: (key: string) => void;
   /** Reveals a node by expanding every ancestor key on the way to it. */
   expandAll: (keys: string[]) => void;
+  /** Collapses every folder with the given keys (or all if omitted). */
+  collapseAll: (keys?: string[]) => void;
   reset: () => void;
 }
 
@@ -47,6 +49,16 @@ export const useExplorerExpansion = create<ExplorerExpansionState>((set, get) =>
     const next = new Set(state.expanded);
     for (const key of keys) next.add(key);
     return { expanded: next };
+  }),
+  collapseAll: (keys) => set((state) => {
+    if (state.expanded.size === 0) return state;
+    if (!keys) return { expanded: new Set<string>() };
+    const next = new Set(state.expanded);
+    let changed = false;
+    for (const key of keys) {
+      if (next.delete(key)) changed = true;
+    }
+    return changed ? { expanded: next } : state;
   }),
   reset: () => set({ expanded: new Set<string>() }),
 }));

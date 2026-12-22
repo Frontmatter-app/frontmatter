@@ -39,10 +39,10 @@ export interface ExplorerNode {
 
 export const localNodeKey = (path: string) => `local:${path}`;
 
-/** Directories first, then case-insensitive name. Matches the Rust-side order. */
+/** Directories first, then case-insensitive natural name order. */
 function compareNodes(a: ExplorerNode, b: ExplorerNode): number {
   if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-  return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+  return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 }
 
 function sortTree(node: ExplorerNode): ExplorerNode {
@@ -78,4 +78,28 @@ export function isDescendantPath(ancestor: string, candidate: string): boolean {
 export function walkTree(node: ExplorerNode, visit: (node: ExplorerNode) => void): void {
   visit(node);
   for (const child of node.children ?? []) walkTree(child, visit);
+}
+
+/**
+ * Filters a tree by case-insensitive substring match against node names.
+ * Keeps any folder that matches directly or contains a matching descendant.
+ */
+export function filterTree(node: ExplorerNode, rawQuery: string): ExplorerNode | null {
+  const query = rawQuery.trim().toLowerCase();
+  if (!query) return node;
+
+  const matches = node.name.toLowerCase().includes(query);
+  if (!node.isDir) {
+    return matches ? node : null;
+  }
+
+  const filteredChildren = (node.children ?? [])
+    .map(child => filterTree(child, query))
+    .filter((child): child is ExplorerNode => child !== null);
+
+  if (matches || filteredChildren.length > 0) {
+    return { ...node, children: matches && filteredChildren.length === 0 ? node.children : filteredChildren };
+  }
+
+  return null;
 }

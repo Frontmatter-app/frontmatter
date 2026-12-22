@@ -1,5 +1,6 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import type { ExplorerNode } from './explorerModel';
+import { classifyExplorerFile, formatMarkdownImageLink } from './explorerFileKind';
 import type { ExplorerSource } from './explorerSource';
 import { useExplorerExpansion } from './explorerExpansion';
 import { showNativeContextMenu, type NativeContextMenuEntry } from '../../menu/nativeContextMenu';
@@ -9,20 +10,30 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(na
 export interface ExplorerContextTarget {
   x: number;
   y: number;
-  node: ExplorerNode;
+  /** `null` when right-clicking empty space inside a section root. */
+  node: ExplorerNode | null;
   source: ExplorerSource;
 }
 
 interface ContextMenuActionsProps {
   target: ExplorerContextTarget | null;
+  workspacePath?: string | null;
   onClose: () => void;
-  onStartInlineCreateFolder: (parentNode: ExplorerNode | null, source: ExplorerSource) => void;
+  onStartInlineCreate: (kind: 'file' | 'folder', parentNode: ExplorerNode | null, source: ExplorerSource) => void;
+  onStartInlineRename: (node: ExplorerNode, source: ExplorerSource) => void;
 }
 
 /**
- * Builds and displays a genuine OS-level popup menu for an explorer node.
+ * Builds and displays a genuine OS-level popup menu for an explorer node
+ * (or the section root when `target.node` is `null`).
  */
-export function ContextMenuActions({ target, onClose, onStartInlineCreateFolder }: ContextMenuActionsProps) {
+export function ContextMenuActions({
+  target,
+  workspacePath = null,
+  onClose,
+  onStartInlineCreate,
+  onStartInlineRename,
+}: ContextMenuActionsProps) {
   const expand = useExplorerExpansion(state => state.expand);
 
   useEffect(() => {
@@ -31,17 +42,42 @@ export function ContextMenuActions({ target, onClose, onStartInlineCreateFolder 
     const caps = source.capabilities;
     const entries: NativeContextMenuEntry[] = [];
 
+    if (!node) {
+      if (caps.createFile) {
+        entries.push({
+          id: 'cm_explorer_root_new_file',
+          label: 'New File',
+          onSelect: () => {
+            if (source.tree) expand(source.tree.key);
+            onStartInlineCreate('file', null, source);
+          },
+        });
+      }
+      if (caps.createFolder) {
+        entries.push({
+          id: 'cm_explorer_root_new_folder',
+          label: 'New Folder',
+          onSelect: () => {
+            if (source.tree) expand(source.tree.key);
+            onStartInlineCreate('folder', null, source);
+          },
+        });
+      }
+      if (entries.length > 0) {
+        void showNativeContextMenu(entries, { x, y });
+      }
+      onClose();
+      return;
+    }
+
     if (node.isDir) {
       if (caps.createFile) {
         entries.push({
           id: 'cm_explorer_new_file',
           label: 'New File',
-          onSelect: async () => {
-            const { showPromptDialog } = await import('../../lib/tauriDialog');
-            const name = await showPromptDialog('New File', 'Enter file name (e.g. notes.md):');
-            if (!name?.trim()) return;
+          onSelect: () => {
             expand(node.key);
-            await source.createFile(node, name.trim());
+            onStartInlineCreate('file', node, source);
           },
         });
       }
@@ -51,18 +87,38 @@ export function ContextMenuActions({ target, onClose, onStartInlineCreateFolder 
           label: 'New Folder',
           onSelect: () => {
             expand(node.key);
-            onStartInlineCreateFolder(node, source);
+            onStartInlineCreate('folder', node, source);
           },
         });
       }
     } else {
-      entries.push({
-        id: 'cm_explorer_open',
-        label: 'Open',
-        onSelect: () => {
-          void source.open(node);
-        },
-      });
+      const kind = classifyExplorerFile(node.name);
+      if (kind === 'image') {
+        entries.push({
+          id: 'cm_explorer_preview_image',
+          label: 'Preview Image',
+          onSelect: () => {
+            void source.open(node);
+          },
+        });
+        if (node.path) {
+          entries.push({
+            id: 'cm_explorer_copy_md_image',
+            label: 'Copy Markdown Link',
+            onSelect: () => {
+              void navigator.clipboard?.writeText(formatMarkdownImageLink(node.path, workspacePath));
+            },
+          });
+        }
+      } else if (kind !== 'unsupported') {
+        entries.push({
+          id: 'cm_explorer_open',
+          label: 'Open',
+          onSelect: () => {
+            void source.open(node);
+          },
+        });
+      }
     }
 
     const canRename = node.isDir ? caps.renameFolder : caps.renameFile;
@@ -70,11 +126,18 @@ export function ContextMenuActions({ target, onClose, onStartInlineCreateFolder 
       entries.push({
         id: 'cm_explorer_rename',
         label: 'Rename',
-        onSelect: async () => {
-          const { showPromptDialog } = await import('../../lib/tauriDialog');
-          const newName = await showPromptDialog('Rename', 'Enter new name:', node.name);
-          if (!newName?.trim() || newName.trim() === node.name) return;
-          await source.rename(node, newName.trim());
+        onSelect: () => {
+          onStartInlineRename(node, source);
+        },
+      });
+    }
+
+    if (node.path) {
+      entries.push({
+        id: 'cm_explorer_copy_path',
+        label: 'Copy Path',
+        onSelect: () => {
+          void navigator.clipboard?.writeText(node.path);
         },
       });
     }
@@ -104,7 +167,7 @@ export function ContextMenuActions({ target, onClose, onStartInlineCreateFolder 
 
     void showNativeContextMenu(entries, { x, y });
     onClose();
-  }, [target, onClose, expand, onStartInlineCreateFolder]);
+  }, [target, workspacePath, onClose, expand, onStartInlineCreate, onStartInlineRename]);
 
   return null;
 }

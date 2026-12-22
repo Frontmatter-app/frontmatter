@@ -56,6 +56,15 @@ describe('expansion state', () => {
     const { expanded } = useExplorerExpansion.getState();
     expect([...expanded].sort()).toEqual(['a', 'b', 'c']);
   });
+
+  it('collapses only the requested keys or all keys', () => {
+    const state = useExplorerExpansion.getState();
+    state.expandAll(['a', 'b', 'c']);
+    state.collapseAll(['a', 'c']);
+    expect([...useExplorerExpansion.getState().expanded]).toEqual(['b']);
+    state.collapseAll();
+    expect(useExplorerExpansion.getState().expanded.size).toBe(0);
+  });
 });
 
 describe('ancestor keys', () => {
