@@ -10,11 +10,6 @@ function dirName(filePath: string): string {
   return idx === -1 ? '' : normalized.slice(0, idx);
 }
 
-function joinPath(base: string, rel: string): string {
-  if (!base) return rel;
-  return `${base.replace(/\/+$/, '')}/${rel.replace(/^\/+/, '')}`;
-}
-
 export function folderTitleFromPath(folder: string): string {
   const seg = folder.split('/').filter(Boolean).pop() ?? 'Demo';
   return seg
@@ -100,78 +95,32 @@ function parseMetaJson(raw: string | undefined): FrontmatterCodeMeta {
   }
 }
 
-function isAbsolutePath(filePath: string): boolean {
-  return filePath.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(filePath);
-}
-
-async function resolveBaseDir(documentPath: string): Promise<string> {
-  const relDir = dirName(documentPath);
-  if (documentPath && isAbsolutePath(documentPath)) {
-    return relDir;
-  }
-
-  try {
-    const { invoke } = await import('../ipc/invoke');
-    const workspace =
-      (await invoke('get_window_workspace', {})) ??
-      (await invoke('get_last_workspace', {}));
-    if (workspace) {
-      return relDir ? joinPath(workspace, relDir) : workspace;
-    }
-  } catch {
-    // Non-Tauri environment (tests/web preview).
-  }
-
-  return relDir;
-}
-
-const textDecoder = new TextDecoder();
-const textEncoder = new TextEncoder();
-
 /**
- * Real filesystem adapter backed by `@tauri-apps/plugin-fs` using the binary
- * `readFile`/`writeFile` APIs permitted by `src-tauri/capabilities`.
+ * Real filesystem adapter backed by dedicated workspace-scoped Rust IPC
+ * commands (`sandbox_folder_exists`, `sandbox_read_folder`, `sandbox_write_file`).
+ * Works across macOS, Windows, and Linux regardless of drive or path, without
+ * relying on `plugin-fs` glob scopes.
  */
 export function createTauriFolderPort(documentPath: string): FrontmatterCodeFolderPort {
-  let baseDirPromise: Promise<string> | null = null;
-  const getBaseDir = () => {
-    if (!baseDirPromise) {
-      baseDirPromise = resolveBaseDir(documentPath);
-    }
-    return baseDirPromise;
-  };
-
-  const resolveAbs = async (folder: string) => {
-    const baseDir = await getBaseDir();
-    return baseDir ? joinPath(baseDir, folder) : '';
-  };
+  const docDir = dirName(documentPath);
 
   return {
     async exists(folder) {
-      const target = await resolveAbs(folder);
-      if (!target) return false;
-      const fs = await import('@tauri-apps/plugin-fs');
-      return fs.exists(target);
+      const { invoke } = await import('../ipc/invoke');
+      return invoke('sandbox_folder_exists', { docDir, folder });
     },
 
     async readFolder(folder) {
-      const target = await resolveAbs(folder);
-      if (!target) {
-        throw new Error(`Cannot resolve workspace path for ${folder}`);
-      }
-      const fs = await import('@tauri-apps/plugin-fs');
-      const entries = await fs.readDir(target);
+      const { invoke } = await import('../ipc/invoke');
+      const entries = await invoke('sandbox_read_folder', { docDir, folder });
       const files: Record<string, string> = {};
       let rawMeta: string | undefined;
 
-      for (const entry of entries) {
-        if (!entry.isFile || !entry.name) continue;
-        const bytes = await fs.readFile(joinPath(target, entry.name));
-        const content = textDecoder.decode(bytes);
-        if (entry.name === 'meta.json') {
+      for (const [name, content] of Object.entries(entries)) {
+        if (name === 'meta.json') {
           rawMeta = content;
         } else {
-          files[entry.name] = content;
+          files[name] = content;
         }
       }
 
@@ -179,28 +128,27 @@ export function createTauriFolderPort(documentPath: string): FrontmatterCodeFold
     },
 
     async writeFile(folder, fileName, content) {
-      const target = await resolveAbs(folder);
-      if (!target) return;
-      const fs = await import('@tauri-apps/plugin-fs');
-      await fs.mkdir(target, { recursive: true });
-      await fs.writeFile(joinPath(target, fileName), textEncoder.encode(content));
+      const { invoke } = await import('../ipc/invoke');
+      await invoke('sandbox_write_file', { docDir, folder, fileName, content });
     },
 
     async scaffoldDemo(folder, title) {
-      const target = await resolveAbs(folder);
-      if (!target) {
-        throw new Error(`Cannot resolve workspace path for ${folder}`);
-      }
-      const fs = await import('@tauri-apps/plugin-fs');
+      const { invoke } = await import('../ipc/invoke');
       const starter = createStarterDemoFiles(title ?? folderTitleFromPath(folder));
 
-      await fs.mkdir(target, { recursive: true });
-      await fs.writeFile(
-        joinPath(target, 'meta.json'),
-        textEncoder.encode(JSON.stringify(starter.meta, null, 2) + '\n'),
-      );
+      await invoke('sandbox_write_file', {
+        docDir,
+        folder,
+        fileName: 'meta.json',
+        content: JSON.stringify(starter.meta, null, 2) + '\n',
+      });
       for (const [name, content] of Object.entries(starter.files)) {
-        await fs.writeFile(joinPath(target, name), textEncoder.encode(content));
+        await invoke('sandbox_write_file', {
+          docDir,
+          folder,
+          fileName: name,
+          content,
+        });
       }
 
       return starter;

@@ -8,10 +8,6 @@ import {
   isHiddenBackgroundFile,
 } from './parseBlock';
 import {
-  CALLER_WORKFLOW_PATH,
-  generateCallerWorkflowYaml,
-} from './recordWorkflow';
-import {
   getLoadedFrontmatterCodeModule,
   loadFrontmatterCodeModule,
   type FrontmatterCodeModule,
@@ -352,7 +348,9 @@ export class FrontmatterCodeWidget extends WidgetType {
     // Only surface recording workflow setup when the block declares a browser
     // or capability requirement and has no recorded video yet — and only if
     // the open folder is a git repo.
+    let recordBarAttached = false;
     const maybeAttachRecordAction = async () => {
+      if (recordBarAttached) return;
       if (!this.spec.folder) return;
       if (!this.spec.browser && this.spec.requires.length === 0) return;
       if (currentMeta.video) return;
@@ -364,21 +362,17 @@ export class FrontmatterCodeWidget extends WidgetType {
           (await invoke('get_last_workspace', {}));
         if (!workspace) return;
         const isRepo = await invoke('git_is_repo', { path: workspace });
-        if (!isRepo || this.disposed) return;
+        if (!isRepo || this.disposed || recordBarAttached) return;
+        recordBarAttached = true;
 
         const bar = document.createElement('div');
         bar.className = 'cm-fmcode-record-bar';
         const btn = createActionButton('Setup recording', () => {
           void (async () => {
             try {
-              const fs = await import('@tauri-apps/plugin-fs');
-              const workflowDir = `${workspace.replace(/\/+$/, '')}/.github/workflows`;
-              const workflowFile = `${workspace.replace(/\/+$/, '')}/${CALLER_WORKFLOW_PATH}`;
-              await fs.mkdir(workflowDir, { recursive: true });
-              await fs.writeFile(
-                workflowFile,
-                new TextEncoder().encode(generateCallerWorkflowYaml()),
-              );
+              await invoke('setup_sandbox_record_workflow', {
+                workspacePath: workspace,
+              });
               btn.textContent = 'Workflow ready — push to record';
             } catch (err) {
               console.warn('[frontmattercode] failed to write record workflow', err);
@@ -395,6 +389,7 @@ export class FrontmatterCodeWidget extends WidgetType {
 
     if (cachedMod !== undefined && (!this.spec.folder || cachedFolder)) {
       renderBody();
+      void maybeAttachRecordAction();
       return wrap;
     }
 

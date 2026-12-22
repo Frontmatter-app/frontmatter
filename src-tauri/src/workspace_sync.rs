@@ -201,6 +201,88 @@ pub async fn delete_documents(pool: &SqlitePool, ids: &[String]) -> usize {
     removed
 }
 
+/// Updates rows whose backing file on disk is newer than `documents.updated_at`.
+///
+/// Runs only when opening a workspace (via `reconcile_workspace`), where there
+/// is no in-flight editor save to race. Preserves `draft` and never overwrites
+/// rows whose DB timestamp is newer than the file on disk.
+async fn refresh_stale_documents(pool: &SqlitePool) -> usize {
+    let Ok(rows) = sqlx::query(
+        "SELECT id, file_path, content, updated_at FROM documents WHERE file_path IS NOT NULL AND file_path != ''",
+    )
+    .fetch_all(pool)
+    .await
+    else {
+        return 0;
+    };
+
+    let mut updated = 0usize;
+    for row in rows {
+        let id: String = row.get("id");
+        let file_path: String = row.get("file_path");
+        let content_raw: String = row.get("content");
+        let updated_at_str: String = row.get("updated_at");
+
+        let Ok(meta) = fs::metadata(&file_path) else {
+            continue;
+        };
+        let Ok(modified) = meta.modified() else {
+            continue;
+        };
+        let file_mtime = chrono::DateTime::<chrono::Utc>::from(modified);
+
+        let db_updated = chrono::DateTime::parse_from_rfc3339(&updated_at_str)
+            .map(|dt| dt.with_timezone(&chrono::Utc))
+            .ok();
+        if let Some(db_ts) = db_updated {
+            if file_mtime <= db_ts {
+                continue;
+            }
+        }
+
+        let Ok(disk_raw) = fs::read_to_string(&file_path) else {
+            continue;
+        };
+        let disk_markdown = strip_frontmatter(&disk_raw);
+
+        let mut parsed: serde_json::Value = serde_json::from_str(&content_raw)
+            .unwrap_or_else(|_| serde_json::json!({ "markdown": "", "draft": "" }));
+        let current_markdown = parsed
+            .get("markdown")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if current_markdown == disk_markdown {
+            continue;
+        }
+
+        if let Some(obj) = parsed.as_object_mut() {
+            obj.insert("markdown".to_string(), serde_json::json!(disk_markdown));
+            // Drop cached Yjs binary state so `applyDocData` seeds from the
+            // refreshed `markdown` instead of restoring the stale pre-edit copy.
+            obj.remove("yjs_state");
+        }
+        let next_content = parsed.to_string();
+        let next_updated = file_mtime.to_rfc3339();
+        let word_count = disk_markdown.split_whitespace().count() as i64;
+
+        let result = sqlx::query(
+            "UPDATE documents SET content = ?, word_count = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(&next_content)
+        .bind(word_count)
+        .bind(&next_updated)
+        .bind(&id)
+        .execute(pool)
+        .await;
+
+        if result.is_ok() {
+            updated += 1;
+        }
+    }
+
+    updated
+}
+
 /// Scans and applies deletions in one pass.
 ///
 /// Used when opening a workspace, where there is no in-flight save to race and
@@ -208,6 +290,7 @@ pub async fn delete_documents(pool: &SqlitePool, ids: &[String]) -> usize {
 pub async fn reconcile_workspace(workspace_path: &Path, pool: &SqlitePool) -> Result<(), String> {
     let report = scan_workspace(workspace_path, pool).await?;
     delete_documents(pool, &report.missing).await;
+    refresh_stale_documents(pool).await;
     Ok(())
 }
 

@@ -315,6 +315,125 @@ pub async fn write_asset(
     .map(|path| path.to_string_lossy().to_string())
 }
 
+fn resolve_sandbox_dir(
+    workspace_root: &std::path::Path,
+    doc_dir: &str,
+    folder: &str,
+) -> Result<std::path::PathBuf, String> {
+    let base = if doc_dir.trim().is_empty() {
+        workspace_root.to_path_buf()
+    } else {
+        let candidate = std::path::Path::new(doc_dir);
+        if candidate.is_absolute() {
+            candidate.to_path_buf()
+        } else {
+            workspace_root.join(candidate)
+        }
+    };
+
+    let rel = std::path::Path::new(folder);
+    if rel.is_absolute()
+        || rel.components().any(|c| {
+            matches!(
+                c,
+                std::path::Component::ParentDir
+                    | std::path::Component::Prefix(_)
+                    | std::path::Component::RootDir
+            )
+        })
+    {
+        return Err("Invalid sandbox folder path".to_string());
+    }
+
+    let ws_canon = std::fs::canonicalize(workspace_root).map_err(|e| e.to_string())?;
+    let base_canon = std::fs::canonicalize(&base).map_err(|e| e.to_string())?;
+    if !base_canon.starts_with(&ws_canon) {
+        return Err("Sandbox base directory is outside the open workspace".to_string());
+    }
+
+    Ok(base_canon.join(rel))
+}
+
+fn validate_sandbox_filename(file_name: &str) -> Result<&str, String> {
+    let rel = std::path::Path::new(file_name);
+    if file_name.trim().is_empty()
+        || rel.is_absolute()
+        || rel.components().count() != 1
+        || !matches!(
+            rel.components().next(),
+            Some(std::path::Component::Normal(_))
+        )
+    {
+        return Err("Invalid sandbox file name".to_string());
+    }
+    Ok(file_name)
+}
+
+async fn workspace_root_for_window(
+    window: &tauri::Window,
+    state: &tauri::State<'_, crate::AppState>,
+) -> Result<String, String> {
+    let ws_guard = state.window_workspaces.lock().await;
+    ws_guard
+        .get(window.label())
+        .cloned()
+        .ok_or_else(|| "No workspace open".to_string())
+}
+
+#[tauri::command]
+pub async fn sandbox_folder_exists(
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+    doc_dir: String,
+    folder: String,
+) -> Result<bool, String> {
+    let ws_path = workspace_root_for_window(&window, &state).await?;
+    let target = resolve_sandbox_dir(std::path::Path::new(&ws_path), &doc_dir, &folder)?;
+    Ok(target.is_dir())
+}
+
+#[tauri::command]
+pub async fn sandbox_read_folder(
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+    doc_dir: String,
+    folder: String,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let ws_path = workspace_root_for_window(&window, &state).await?;
+    let target = resolve_sandbox_dir(std::path::Path::new(&ws_path), &doc_dir, &folder)?;
+    let mut files = std::collections::BTreeMap::new();
+    let entries = std::fs::read_dir(&target).map_err(|e| e.to_string())?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if let Ok(content) = std::fs::read_to_string(&path) {
+            files.insert(name.to_string(), content);
+        }
+    }
+    Ok(files)
+}
+
+#[tauri::command]
+pub async fn sandbox_write_file(
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+    doc_dir: String,
+    folder: String,
+    file_name: String,
+    content: String,
+) -> Result<(), String> {
+    let ws_path = workspace_root_for_window(&window, &state).await?;
+    let target = resolve_sandbox_dir(std::path::Path::new(&ws_path), &doc_dir, &folder)?;
+    let safe_name = validate_sandbox_filename(&file_name)?;
+    std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+    std::fs::write(target.join(safe_name), content).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn reveal_in_folder(path: String) -> Result<(), String> {
     let p = std::path::Path::new(&path);

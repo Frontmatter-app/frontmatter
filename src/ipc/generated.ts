@@ -2,7 +2,7 @@
 // Produced by scripts/generate-ipc.mjs from the #[tauri::command] definitions
 // in src-tauri/src. Run `npm run ipc:gen` after changing a command.
 //
-// 119 commands registered in main.rs.
+// 123 commands registered in main.rs.
 //
 // `unknown` means the Rust type is not a serialisable struct this generator
 // could resolve; narrow it with a cast at the call site.
@@ -263,6 +263,9 @@ export interface IpcArgsMap {
   'delete_file_or_dir_on_disk': { path: string };
   'move_or_rename_on_disk': { oldPath: string; newPath: string };
   'write_asset': { docDir: string; fileName: string; bytes: number[] };
+  'sandbox_folder_exists': { docDir: string; folder: string };
+  'sandbox_read_folder': { docDir: string; folder: string };
+  'sandbox_write_file': { docDir: string; folder: string; fileName: string; content: string };
   'reveal_in_folder': { path: string };
   'open_external_file': Record<string, never>;
   'pick_save_path': { suggestedTitle: string };
@@ -310,6 +313,7 @@ export interface IpcArgsMap {
   'export_file_markdown': { markdown: string };
   'git_is_available': Record<string, never>;
   'git_is_repo': { path: string };
+  'setup_sandbox_record_workflow': { workspacePath: string };
   'git_init': { path: string };
   'git_status': { path: string };
   'git_add': { path: string; files: string[] };
@@ -386,6 +390,9 @@ export interface IpcResultMap {
   'delete_file_or_dir_on_disk': null;
   'move_or_rename_on_disk': null;
   'write_asset': string;
+  'sandbox_folder_exists': boolean;
+  'sandbox_read_folder': unknown;
+  'sandbox_write_file': null;
   'reveal_in_folder': null;
   'open_external_file': [string, string, string] | null;
   'pick_save_path': string | null;
@@ -433,6 +440,7 @@ export interface IpcResultMap {
   'export_file_markdown': ExportResult;
   'git_is_available': boolean;
   'git_is_repo': boolean;
+  'setup_sandbox_record_workflow': string;
   'git_init': null;
   'git_status': GitStatus;
   'git_add': null;
@@ -513,6 +521,9 @@ export const IPC_COMMANDS = [
   'delete_file_or_dir_on_disk',
   'move_or_rename_on_disk',
   'write_asset',
+  'sandbox_folder_exists',
+  'sandbox_read_folder',
+  'sandbox_write_file',
   'reveal_in_folder',
   'open_external_file',
   'pick_save_path',
@@ -560,6 +571,7 @@ export const IPC_COMMANDS = [
   'export_file_markdown',
   'git_is_available',
   'git_is_repo',
+  'setup_sandbox_record_workflow',
   'git_init',
   'git_status',
   'git_add',

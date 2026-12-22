@@ -159,6 +159,47 @@ pub async fn git_is_repo(path: String) -> Result<bool, String> {
         .unwrap_or(false))
 }
 
+const SANDBOX_RECORD_WORKFLOW_YAML: &str = r#"name: Record Sandboxes
+
+on:
+  workflow_dispatch:
+    inputs:
+      demo:
+        description: Optional demo folder name to record
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    uses: Frontmatter-app/frontmattercode/.github/workflows/record-sandbox.yml@main
+    with:
+      demo: ${{ inputs.demo }}
+"#;
+
+/// Writes `.github/workflows/record-sandbox.yml` inside a verified git
+/// repository, avoiding broad `.github/**` write permissions in the webview
+/// capability scope and working across macOS, Windows, and Linux paths.
+#[tauri::command]
+pub async fn setup_sandbox_record_workflow(workspace_path: String) -> Result<String, String> {
+    let root = Path::new(&workspace_path);
+    if !root.is_dir() {
+        return Err("Workspace path is not a directory".to_string());
+    }
+    if !git_is_repo(workspace_path.clone()).await? {
+        return Err("Workspace is not a git repository".to_string());
+    }
+
+    let workflow_dir = root.join(".github").join("workflows");
+    std::fs::create_dir_all(&workflow_dir).map_err(|e| e.to_string())?;
+    let workflow_file = workflow_dir.join("record-sandbox.yml");
+    std::fs::write(&workflow_file, SANDBOX_RECORD_WORKFLOW_YAML).map_err(|e| e.to_string())?;
+    Ok(workflow_file.to_string_lossy().to_string())
+}
+
 /// Makes sure the workspace's own storage is never committed.
 ///
 /// `.app` holds the workspace SQLite database and its write-ahead log. Only

@@ -48,6 +48,9 @@ macro_rules! app_command_handlers {
             $crate::commands::file_ops::delete_file_or_dir_on_disk,
             $crate::commands::file_ops::move_or_rename_on_disk,
             $crate::commands::file_ops::write_asset,
+            $crate::commands::file_ops::sandbox_folder_exists,
+            $crate::commands::file_ops::sandbox_read_folder,
+            $crate::commands::file_ops::sandbox_write_file,
             $crate::commands::file_ops::reveal_in_folder,
             // -- Dialogs --------------------------------------------------
             $crate::commands::dialogs::open_external_file,
@@ -103,6 +106,7 @@ macro_rules! app_command_handlers {
             // -- Git ------------------------------------------------------
             $crate::commands::git::git_is_available,
             $crate::commands::git::git_is_repo,
+            $crate::commands::git::setup_sandbox_record_workflow,
             $crate::commands::git::git_init,
             $crate::commands::git::git_status,
             $crate::commands::git::git_add,
