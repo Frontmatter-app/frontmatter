@@ -70,6 +70,8 @@ const dmp = new diff_match_patch();
 /** How long a recently saved snapshot is remembered to suppress delayed watcher echoes. */
 const WATCHER_ECHO_WINDOW_MS = 10_000;
 const MAX_RECENT_SAVES = 10;
+/** Transaction origins that hydrate or mirror existing state rather than representing user edits. */
+const NON_DIRTY_ORIGINS = new Set(["load-annotations", "external-watcher"]);
 
 /** Whether a binding still points at the same file on the same branch. */
 function sameTarget(a: GitDocumentTarget, b: GitDocumentTarget): boolean {
@@ -289,7 +291,10 @@ export class DocumentRegistry {
           if (generatedDraft) draftText.insert(0, generatedDraft);
         }
 
-        const handleUpdate = () => {
+        const handleUpdate = (_event: unknown, transaction: Y.Transaction) => {
+          if (typeof transaction.origin === "string" && NON_DIRTY_ORIGINS.has(transaction.origin)) {
+            return;
+          }
           this.lastChangeAt.set(documentId, Date.now());
           this.editVersion.set(documentId, (this.editVersion.get(documentId) ?? 0) + 1);
           useDirtyDocsStore.getState().setDirty(documentId, true);

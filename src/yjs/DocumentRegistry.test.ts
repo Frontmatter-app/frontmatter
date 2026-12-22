@@ -137,4 +137,38 @@ describe('DocumentRegistry saving lifecycle', () => {
 
     reg.release('doc-1');
   });
+
+  it('does not mark document dirty or autosave for load-annotations transactions', async () => {
+    const reg = new DocumentRegistry();
+    const doc = await reg.acquire('doc-1');
+
+    doc.transact(() => {
+      doc.getMap('annotations').set('ann-1', { id: 'ann-1', note: 'hydrated' });
+    }, 'load-annotations');
+
+    expect(useDirtyDocsStore.getState().dirtyDocs.has('doc-1')).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(6000);
+
+    expect(mocks.saveToLocalDb).not.toHaveBeenCalled();
+
+    reg.release('doc-1');
+  });
+
+  it('does not mark document dirty or autosave for external-watcher updates', async () => {
+    const reg = new DocumentRegistry();
+    await Promise.resolve();
+    const doc = await reg.acquire('doc-1');
+
+    mocks.fileChangedHandler?.({ payload: { document_id: 'doc-1', content: 'from disk' } });
+
+    expect(doc.getText('markdown').toString()).toBe('from disk');
+    expect(useDirtyDocsStore.getState().dirtyDocs.has('doc-1')).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(6000);
+
+    expect(mocks.saveToLocalDb).not.toHaveBeenCalled();
+
+    reg.release('doc-1');
+  });
 });

@@ -2,47 +2,37 @@
 
 **Writing app built for developer writers.**
 
-Frontmatter is a desktop writing environment for people who write seriously in
-markdown — documentation, books, blogs, knowledge bases. It has a real editor, a
-draft → write → revise workflow, prose linting, and git-backed history.
+[add the intro image here from my desktop]
 
-What makes it different is where your writing lives. There is no proprietary
-vault, no export-only copy, no database you cannot read. **Your documents are
-plain markdown files in a folder on your machine**, and that folder can be a
-git repository.
+I write a lot as a devloper, tutorials, documentions or just random notes and all the time in markdown, but i always found that most writing apps aren't built for developers. I tried a lot of other apps, they weren't specifically built for developer writers, either they were too bloated with features i didnt need or simply lacked the most basic ones i needed.
+
+So i decided to build Frontmatter(name does not have anything to do with actual frontmatter syntax, i just liked the name).
+
+So if you're a developer who writes a lot you should try frontmatter, it's simple enough for it to still be powerful and yet flexible enough for you to customize it to your needs.
+
 
 Free and open source under the [AGPL-3.0](LICENSE).
-
-> **Status:** v1 is a local-first, git-native writing app. Real-time
-> collaboration and static-site publishing are planned as later releases. See
-> [Roadmap](#roadmap).
-
----
-
-## Why
-
-| | Frontmatter |
-|---|---|
-| **vs. Obsidian** | Sync is your own git repository rather than a paid proprietary service |
-| **vs. Notion / Google Docs** | Plain markdown in a repo you own, with real version control — not an export button |
-| **vs. HackMD / Outline** | They keep the source of truth on their servers. Here the files on disk are |
-| **vs. VS Code** | That is a code tool. This has writing stages, prose linting, annotations, and suggestions |
 
 ---
 
 ## Features
 
-**Editor** — CodeMirror 6 with inline live preview, KaTeX math, Mermaid
-diagrams, syntax-highlighted code fences, callout blocks, and `@`-referenceable
-blocks you can transclude across documents.
+**Work flow** — I split the editor into three views
+- Draft: used for drafting and outlining your thoughts, basically just a fancy note pad but better, all my ideas go here before i begin writing anything at all.
+- Write: used for writing and editing the actual content, after planning in draft mode, it does nothing special onpurpose to avoid distrations 
+- Revise: used for editing and revising your content, the idea here is to read your content as if someone else wrote it and apply changes in a non-destructive way.
 
-**Workflow** — three stages with different affordances. *Draft* for structure,
-*Write* for prose, *Revise* for editing passes with annotations and tracked
-suggestions.
+**No AI** — I know for most this is not a feature but to me it is, i want to write first without any AI drama, so there's no AI on this app(not now, not ever). although there's an option to download a local model for grammer and prose improvement (i'm not counting this as ai because it's not generating content, just improving your existing content).
+- Provenance: I even added a feature to track all the content you pasted from external sources, just incase i copy content from external ai, so i see what is mine and whats not.
 
-**Prose linting** — readability scoring, offline grammar checking via
-[Harper](https://github.com/automattic/harper), and inclusive-language checks.
-No text leaves your machine.
+**Focus Mode** — I added a focus mode to help you focus on your writing, it hides all other UI elements and leaves you with just the editor.
+
+[add the focus mode screenshot here]
+
+**Anotate Images** — I added a feature to anotate images in app, you also get a whiteboard incase you want to get creative and draw things or plan out your content.
+
+[add the banana image here]
+
 
 **Git** — open a folder, initialise a repository, commit, branch, and push to
 GitHub. Connect a GitHub account to clone a repository and to commit the open
@@ -50,6 +40,10 @@ document through the provider API, with conflict reconciliation.
 
 **Local-first** — a SQLite index per workspace, a file watcher that reconciles
 changes made outside the app, full-text search, and version snapshots.
+
+**Export** — Export your work to markdown or html.
+
+**Customizable** — Customize the app to your needs, you can change the Theme, Fonts, keybindings, Color mode and much more.
 
 ---
 
@@ -87,61 +81,6 @@ Rust tests. A failing test or a stale IPC contract fails that command.
 
 ---
 
-## Architecture
-
-```
-┌─────────────────────────────────────────────────┐
-│  Desktop app (Tauri 2)                          │
-│                                                 │
-│  React 19 + CodeMirror 6      ←→   Rust core    │
-│  Yjs documents                     SQLite index │
-│                                    File watcher │
-│                                    git          │
-└─────────────────────────────────────────────────┘
-```
-
-| Path | What lives there |
-|---|---|
-| `src/editor/` | CodeMirror setup and extensions |
-| `src/workflow/` | Draft / Write / Revise stage views |
-| `src/yjs/` | Documents, annotations, suggestions, anchors |
-| `src/review/` | Readability, grammar, inclusive-language linting |
-| `src/data/` | Ports-and-adapters data boundary |
-| `src/features/` | Feature registry — the only wiring point for optional features |
-| `src/ipc/` | Generated Rust↔TypeScript command contract |
-| `src/forge/` | GitHub adapter, device flow, document commit |
-| `src-tauri/src/` | Rust core: SQLite, watcher, indexer, git, grammar, export |
-
-Two conventions are load-bearing and enforced by tests:
-
-**Ports and adapters.** Every data port in [`src/data/ports.ts`](src/data/ports.ts)
-has at least two implementations — a real one and an in-memory fake — so UI
-components render without a network. Components never import a backend SDK
-directly.
-
-**The feature registry.** Nothing outside `src/features/` may import a feature
-module by path. A feature can be deleted by removing its directory and its line
-from the manifest, and the app still boots. Each feature carries a `selfTest()`
-that the build gate runs.
-
-The IPC contract in `src/ipc/generated.ts` is generated from the Rust commands.
-Never edit it by hand; run `npm run ipc:gen` after changing a command.
-
----
-
-## Roadmap
-
-v1 is the local writing app.
-
-- [x] Local workspaces, SQLite index, full-text search, snapshots
-- [x] Editor, workflow stages, prose linting
-- [x] Git: init, commit, branch, push, pull, GitHub device flow
-- [x] Commit the open document to its repository, with conflict reconciliation
-- [ ] Signed builds, notarization, and an in-app updater
-- [ ] Real-time collaboration
-- [ ] Static-site publishing
-
----
 
 ## Contributing
 
@@ -161,4 +100,4 @@ offer those users its source. Third-party components ship under their own
 licenses, listed in [NOTICE](NOTICE).
 
 For a commercial license that lifts the AGPL's source-sharing requirement,
-contact [licensing@frontmatter.app](mailto:licensing@frontmatter.app).
+contact [me](mailto:[EMAIL_ADDRESS]).
