@@ -308,7 +308,7 @@ export function HistoryPanel({
         }}
         className="px-3 py-2 text-xs border-b last:border-b-0 cursor-pointer select-none text-right flex items-start justify-end gap-2 transition"
         style={{
-          borderColor: "var(--editor-fenced-code-border, #d0d7de)",
+          borderColor: "var(--editor-fenced-code-border)",
           backgroundColor: isActive || isHighlighted ? "var(--editor-secondary-bg)" : "transparent",
           color: isActive ? "var(--editor-caret-color)" : "var(--editor-text-color)",
         }}
@@ -334,8 +334,8 @@ export function HistoryPanel({
               <span
                 className="text-[9px] font-mono font-medium px-1 py-0.5 rounded"
                 style={{
-                  background: "rgba(5,150,105,0.1)",
-                  color: "#059669",
+                  background: "var(--editor-success-bg)",
+                  color: "var(--editor-success)",
                 }}
               >
                 cp {entry.shortHash}
@@ -345,8 +345,8 @@ export function HistoryPanel({
               <span
                 className="text-[9px] font-mono font-medium px-1 py-0.5 rounded"
                 style={{
-                  background: "rgba(124,58,237,0.08)",
-                  color: "#7c3aed",
+                  background: "var(--editor-accent-bg)",
+                  color: "var(--editor-accent)",
                 }}
               >
                 {entry.shortHash}
@@ -356,7 +356,7 @@ export function HistoryPanel({
               <span
                 className="text-[9px] font-medium px-1 py-0.5 rounded"
                 title="Not pushed to a remote yet"
-                style={{ background: "rgba(217,119,6,0.12)", color: "#b45309" }}
+                style={{ background: "var(--editor-warning-bg)", color: "var(--editor-warning)" }}
               >
                 unpushed
               </span>
@@ -368,9 +368,9 @@ export function HistoryPanel({
         </div>
         <div className="flex-shrink-0 mt-0.5">
           {entry.type === "checkpoint" ? (
-            <Bookmark className="w-3 h-3 text-emerald-600" />
+            <Bookmark className="w-3 h-3" style={{ color: "var(--editor-success)" }} />
           ) : entry.type === "git" ? (
-            <GitBranch className="w-3 h-3" style={{ color: "#7c3aed" }} />
+            <GitBranch className="w-3 h-3" style={{ color: "var(--editor-accent)" }} />
           ) : (
             <FileText className="w-3 h-3" style={{ color: "var(--editor-caret-color)" }} />
           )}
@@ -397,15 +397,15 @@ export function HistoryPanel({
                   ? `Sync repository (${gitBehind} behind, ${gitAhead || unpushedCount} ahead)`
                   : "Fetch / sync with remote"
               }
-              className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-violet-50 text-violet-700 hover:bg-violet-100 transition cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium theme-bg-accent-soft theme-text-accent theme-hover-bg-accent-soft transition cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={cn("w-2.5 h-2.5", isSyncing && "animate-spin")} />
               {!hasSyncActivity && <span>Sync</span>}
               {gitBehind > 0 && (
-                <span className="flex items-center text-blue-600"><ArrowDown className="w-2.5 h-2.5 mr-0.5" />{gitBehind}</span>
+                <span className="flex items-center theme-text-primary"><ArrowDown className="w-2.5 h-2.5 mr-0.5" />{gitBehind}</span>
               )}
               {(gitAhead > 0 || unpushedCount > 0) && (
-                <span className="flex items-center text-violet-600"><ArrowUp className="w-2.5 h-2.5 mr-0.5" />{gitAhead || unpushedCount}</span>
+                <span className="flex items-center theme-text-accent"><ArrowUp className="w-2.5 h-2.5 mr-0.5" />{gitAhead || unpushedCount}</span>
               )}
             </button>
           )}
@@ -434,7 +434,7 @@ export function HistoryPanel({
       >
         {gitUncommitted && (
           <span
-            className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-amber-500"
+            className="w-1.5 h-1.5 rounded-full flex-shrink-0 theme-bg-warning"
             title="Uncommitted changes"
           />
         )}
@@ -460,7 +460,7 @@ export function HistoryPanel({
           className="absolute top-full left-0 right-0 mt-1 rounded-xl shadow-xl z-20 max-h-80 flex flex-col border overflow-hidden"
           style={{
             backgroundColor: "var(--editor-bg-color)",
-            borderColor: "var(--editor-fenced-code-border, #d0d7de)",
+            borderColor: "var(--editor-fenced-code-border)",
             color: "var(--editor-text-color)",
           }}
           onKeyDown={handleKeyDown}
@@ -468,7 +468,7 @@ export function HistoryPanel({
           {/* Search & Checkpoint creation */}
           <div
             className="px-2 py-1.5 border-b flex items-center gap-1.5"
-            style={{ borderColor: "var(--editor-fenced-code-border, #d0d7de)" }}
+            style={{ borderColor: "var(--editor-fenced-code-border)" }}
           >
             <Search className="w-3 h-3 flex-shrink-0" style={{ color: "var(--editor-deleted-text-color)" }} />
             <input
@@ -539,7 +539,7 @@ export function HistoryPanel({
               data-history-item
               className="px-3 py-2 text-xs border-b cursor-pointer font-semibold text-right transition"
               style={{
-                borderColor: "var(--editor-fenced-code-border, #d0d7de)",
+                borderColor: "var(--editor-fenced-code-border)",
                 backgroundColor: activeVersionId === null ? "var(--editor-secondary-bg)" : "transparent",
                 color: activeVersionId === null ? "var(--editor-caret-color)" : "var(--editor-text-color)",
               }}
@@ -556,7 +556,7 @@ export function HistoryPanel({
                 onClick={() => { onSetActiveVersion("HEAD"); setShowHistory(false); }}
                 className="px-3 py-2 text-xs border-b flex items-center justify-between gap-2 text-right cursor-pointer transition select-none"
                 style={{
-                  borderColor: "var(--editor-fenced-code-border, #d0d7de)",
+                  borderColor: "var(--editor-fenced-code-border)",
                   backgroundColor: activeVersionId === "HEAD" ? "var(--editor-secondary-bg)" : "transparent",
                 }}
               >
@@ -567,7 +567,7 @@ export function HistoryPanel({
                       onClick={(e) => { e.stopPropagation(); setShowHistory(false); onCommitFile(); }}
                       title="Commit this document only"
                       className="px-2 py-1 rounded text-[10px] font-semibold transition cursor-pointer hover:opacity-85"
-                      style={{ background: "rgba(124,58,237,0.1)", color: "#7c3aed" }}
+                      style={{ background: "var(--editor-accent-bg)", color: "var(--editor-accent)" }}
                     >
                       Commit
                     </button>
@@ -578,7 +578,7 @@ export function HistoryPanel({
                       onClick={(e) => { e.stopPropagation(); setShowHistory(false); onCommitAndPushFile(); }}
                       title="Commit this document and push to remote"
                       className="px-2 py-1 rounded text-[10px] font-semibold transition cursor-pointer hover:opacity-85"
-                      style={{ background: "rgba(5,150,105,0.1)", color: "#059669" }}
+                      style={{ background: "var(--editor-success-bg)", color: "var(--editor-success)" }}
                     >
                       Push
                     </button>
@@ -586,7 +586,10 @@ export function HistoryPanel({
                 </div>
                 <div className="min-w-0">
                   <div className="font-medium truncate flex items-center justify-end gap-1.5">
-                    <span className="text-[9px] font-medium px-1 py-0.2 rounded bg-amber-100 text-amber-700">Diff vs HEAD</span>
+                    <span
+                      className="text-[9px] font-medium px-1 py-0.2 rounded"
+                      style={{ background: "var(--editor-warning-bg)", color: "var(--editor-warning)" }}
+                    >Diff vs HEAD</span>
                     <span>Uncommitted changes</span>
                   </div>
                   <div className="text-[10px] mt-0.5" style={{ color: "var(--editor-deleted-text-color)" }}>
@@ -604,9 +607,9 @@ export function HistoryPanel({
                 <div
                   className="px-3 py-1 text-[9px] font-bold uppercase tracking-wider border-b flex items-center justify-end gap-1"
                   style={{
-                    borderColor: "var(--editor-fenced-code-border, #d0d7de)",
+                    borderColor: "var(--editor-fenced-code-border)",
                     backgroundColor: "var(--editor-secondary-bg)",
-                    color: "#059669",
+                    color: "var(--editor-success)",
                   }}
                 >
                   <Bookmark className="w-2.5 h-2.5" />
@@ -622,7 +625,7 @@ export function HistoryPanel({
                 <div
                   className="px-3 py-1 text-[9px] font-bold uppercase tracking-wider border-b flex items-center justify-end gap-1.5"
                   style={{
-                    borderColor: "var(--editor-fenced-code-border, #d0d7de)",
+                    borderColor: "var(--editor-fenced-code-border)",
                     backgroundColor: "var(--editor-secondary-bg)",
                     color: "var(--editor-caret-color)",
                   }}
@@ -646,7 +649,7 @@ export function HistoryPanel({
                 {gitError && (
                   <div
                     className="px-3 py-1.5 text-[10px] text-right border-b"
-                    style={{ color: "var(--editor-deleted-strike-color)", borderColor: "var(--editor-fenced-code-border, #d0d7de)" }}
+                    style={{ color: "var(--editor-deleted-strike-color)", borderColor: "var(--editor-fenced-code-border)" }}
                   >
                     Couldn't read git history: {gitError}
                   </div>
@@ -658,7 +661,7 @@ export function HistoryPanel({
                     onClick={onLoadMoreGit}
                     disabled={gitLoading}
                     className="w-full px-3 py-1.5 text-[10px] font-medium border-b transition disabled:opacity-50 cursor-pointer"
-                    style={{ color: "var(--editor-caret-color)", borderColor: "var(--editor-fenced-code-border, #d0d7de)" }}
+                    style={{ color: "var(--editor-caret-color)", borderColor: "var(--editor-fenced-code-border)" }}
                   >
                     {gitLoading ? "Loading…" : "Load older commits"}
                   </button>
@@ -672,7 +675,7 @@ export function HistoryPanel({
                 <div
                   className="px-3 py-1 text-[9px] font-bold uppercase tracking-wider border-b flex items-center justify-end gap-1"
                   style={{
-                    borderColor: "var(--editor-fenced-code-border, #d0d7de)",
+                    borderColor: "var(--editor-fenced-code-border)",
                     backgroundColor: "var(--editor-secondary-bg)",
                     color: "var(--editor-caret-color)",
                   }}

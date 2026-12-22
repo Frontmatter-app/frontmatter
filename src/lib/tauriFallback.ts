@@ -8,6 +8,7 @@
  */
 if (typeof window !== 'undefined' && !(window as any).__TAURI_INTERNALS__) {
   (window as any).__TAURI_INTERNALS__ = {
+    __isFallbackShim: true,
     transformCallback: () => 0,
     invoke: async (cmd: string) => {
       switch (cmd) {

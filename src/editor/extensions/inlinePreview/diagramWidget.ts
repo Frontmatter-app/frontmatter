@@ -41,9 +41,7 @@ export class DiagramWidget extends WidgetType {
   eq(other: DiagramWidget) {
     return (
       other.source === this.source &&
-      other.diagramType === this.diagramType &&
-      other.from === this.from &&
-      other.to === this.to
+      other.diagramType === this.diagramType
     );
   }
 
@@ -58,9 +56,8 @@ export class DiagramWidget extends WidgetType {
   toDOM(view: EditorView) {
     const wrap = document.createElement('div');
     wrap.className = 'cm-block-preview cm-diagram-preview';
-    if (this.from !== undefined) wrap.dataset.sourceFrom = String(this.from);
-    if (this.to !== undefined) wrap.dataset.sourceTo = String(this.to);
     wrap.dataset.isBlockPreview = 'true';
+    wrap.dataset.blockPreviewKind = 'diagram';
 
     const body = document.createElement('div');
     body.className = 'cm-diagram-preview-body';

@@ -1,3 +1,4 @@
+import { Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
 /**
@@ -122,17 +123,41 @@ export function markerIdFor(wsObj: any): string {
   return wsObj?.object_type?.ref_id || wsObj?.ref_id || wsObj?.uuid || '';
 }
 
-export function buildRefContent(wsObj: any): string {
+/**
+ * Strips `ref` / `rid` declarations from transcluded content so the inserted
+ * copy never registers a duplicate reference target in the workspace index.
+ */
+export function stripRefAttributesFromContent(content: string): string {
+  return content
+    // Remove standalone `{ref="..."}` / `{rid='...'}` / `{ref=foo}` / `{ref: "foo"}` lines
+    .replace(/^\s*\{\s*(?:ref|rid)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^}\s]+)\s*\}\s*$/gm, '')
+    // Remove trailing `{ref=...}` attribute suffixes at the end of a line
+    .replace(/\s*\{\s*(?:ref|rid)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^}\s]+)\s*\}\s*$/gm, '')
+    // Remove `ref=...` / `rid=...` from opening ```mermaid fences
+    .replace(/^(```mermaid\b[^\n]*?)\s+(?:ref|rid)\s*[:=]\s*(?:"[^"]*"|'[^']*'|\S+)/im, '$1')
+    .trim();
+}
+
+/**
+ * Builds a `<!-- ref: id --> ... <!-- /ref -->` block without outer blank-line
+ * padding, suitable for in-place `Sync` replacement without accumulating extra
+ * newlines on repeated syncs.
+ */
+export function buildRefBlock(wsObj: any): string {
   const content = wsObj.content || '';
   const id = markerIdFor(wsObj);
   if (isCodeBlockObject(wsObj.object_type)) {
     const typeObj = wsObj.object_type;
     const lang = typeObj.language || 'text';
     const attrs = buildCodeBlockAttrs(typeObj);
-    return `\n<!-- ref: ${id} -->\n\`\`\`${lang}${attrs}\n${content}\n\`\`\`\n<!-- /ref -->\n`;
+    return `<!-- ref: ${id} -->\n\`\`\`${lang}${attrs}\n${content}\n\`\`\`\n<!-- /ref -->`;
   }
-  const sanitizedContent = content.replace(/\s*\{(?:ref|rid)=["'][^"']*["']\}\s*$/m, '');
-  return `\n<!-- ref: ${id} -->\n${sanitizedContent}\n<!-- /ref -->\n`;
+  const sanitizedContent = stripRefAttributesFromContent(content);
+  return `<!-- ref: ${id} -->\n${sanitizedContent}\n<!-- /ref -->`;
+}
+
+export function buildRefContent(wsObj: any): string {
+  return `\n${buildRefBlock(wsObj)}\n`;
 }
 
 /**
@@ -148,27 +173,56 @@ export function buildExecContent(id: string, body: string): string {
 }
 
 /**
- * Replaces one transclusion block in place.
+ * Replaces transclusion block(s) in place.
  *
- * The end marker used to be matched with a non-global regex whose `lastIndex`
- * was set but ignored, so `exec` always returned the *first* `<!-- /ref -->` in
- * the document. For any transclusion after the first, that made `to` precede
- * `from`, CodeMirror rejected the range, and the throw was swallowed upstream —
- * Sync appeared to do nothing at all. Pairing now comes from `scanMarkers`.
+ * When `targetStartPos` is provided, updates that specific block; otherwise
+ * updates all blocks matching `(type, id)` so duplicate transclusions of the
+ * same reference stay consistent when marked synced.
  */
 export function replaceTransclusionBlock(
   view: EditorView,
   type: TransclusionType,
   id: string,
   newContent: string,
+  targetStartPos?: number,
 ): boolean {
   const { ranges } = scanMarkers(view.state.doc.toString());
-  const target = ranges.find((range) => range.id === id && range.type === type);
+  const matches = ranges.filter((range) => {
+    if (range.id !== id || range.type !== type) return false;
+    if (targetStartPos !== undefined) {
+      return range.startPos === targetStartPos || (targetStartPos >= range.startPos && targetStartPos <= range.endPos);
+    }
+    return true;
+  });
 
-  if (!target) return false;
+  if (matches.length === 0) return false;
 
   view.dispatch({
-    changes: { from: target.startPos, to: target.endPos, insert: newContent },
+    changes: matches.map((m) => ({ from: m.startPos, to: m.endPos, insert: newContent })),
+    annotations: Transaction.userEvent.of('input'),
+  });
+  return true;
+}
+
+/**
+ * Removes the `<!-- ref: id -->` and `<!-- /ref -->` wrapper markers around a
+ * transclusion while keeping its inner markdown content as ordinary prose.
+ */
+export function unlinkTransclusionBlock(view: EditorView, pos: number): boolean {
+  if (view.state.readOnly) return false;
+  const text = view.state.doc.toString();
+  const { ranges } = scanMarkers(text);
+  const target = ranges.find((r) => pos >= r.startPos && pos <= r.endPos);
+  if (!target) return false;
+
+  const rawSlice = text.slice(target.startPos, target.endPos);
+  const inner = rawSlice
+    .replace(/^<!--\s*(?:ref|exec)\s*:\s*[A-Za-z0-9_.\-]+\s*-->\r?\n?/, '')
+    .replace(/\r?\n?<!--\s*\/(?:ref|exec)\s*-->$/, '');
+
+  view.dispatch({
+    changes: { from: target.startPos, to: target.endPos, insert: inner },
+    annotations: Transaction.userEvent.of('input'),
   });
   return true;
 }

@@ -369,17 +369,17 @@ export const referencePickerTheme = EditorView.theme({
     color: 'var(--ds-primary-contrast)',
   },
   '.ds-menu__item[data-active="true"] .cm-reference-picker__icon-box': {
-    background: 'rgba(255, 255, 255, 0.2)',
+    background: 'color-mix(in srgb, var(--ds-primary-contrast) 20%, transparent)',
     color: 'var(--ds-primary-contrast)',
   },
   '.ds-menu__item[data-active="true"] .cm-reference-picker__sub': {
-    color: 'rgba(255, 255, 255, 0.75)',
+    color: 'color-mix(in srgb, var(--ds-primary-contrast) 75%, transparent)',
   },
   '.ds-menu__item[data-active="true"] .cm-reference-picker__meta': {
     color: 'var(--ds-primary-contrast)',
   },
   '.ds-menu__item[data-active="true"] .cm-reference-picker__badge': {
-    background: 'rgba(255, 255, 255, 0.2)',
+    background: 'color-mix(in srgb, var(--ds-primary-contrast) 20%, transparent)',
     color: 'var(--ds-primary-contrast)',
   },
 

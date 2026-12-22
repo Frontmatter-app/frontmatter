@@ -154,7 +154,8 @@
   /* A 5% black whisper is invisible on charcoal; the same shape, deepened. */
   --ds-shadow-raised: 0 4px 24px rgba(0, 0, 0, 0.38);
   --ds-shadow-raised-sm: 0 2px 12px rgba(0, 0, 0, 0.3);
-  --ds-ring-focus: 0 0 0 2px #6f9ecb;
+  --ds-focus: #6f9ecb;
+  --ds-ring-focus: 0 0 0 2px var(--ds-focus);
 }
 
 /* Follow the OS when the app has made no explicit choice. */
@@ -183,7 +184,8 @@
     --ds-border-soft: #3a3936;
     --ds-shadow-raised: 0 4px 24px rgba(0, 0, 0, 0.38);
     --ds-shadow-raised-sm: 0 2px 12px rgba(0, 0, 0, 0.3);
-    --ds-ring-focus: 0 0 0 2px #6f9ecb;
+    --ds-focus: #6f9ecb;
+    --ds-ring-focus: 0 0 0 2px var(--ds-focus);
   }
 }
 

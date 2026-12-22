@@ -1,22 +1,17 @@
-import React, { useMemo } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useCallback, useMemo } from 'react';
 import * as Y from 'yjs';
-import { EditorContextMenu } from '../../components/EditorContextMenu';
+import { openEditorContextMenu } from '../../components/EditorContextMenu';
 import { ReadOnlyNotice } from '../../components/ReadOnlyNotice';
 import { SelectionToolbar } from '../../components/SelectionToolbar';
-import { linkCommand } from '../../editor/formatting/commands';
 import { useWriteEditor } from './useWriteEditor';
 import { getContextFromYdoc } from '../../images/imageContext';
-import { ingestImage } from '../../images/imageService';
-import { showToast } from '../../lib/toast';
 
 const WIDTH_MAP: Record<string, string> = { narrow: '560px', medium: '720px', wide: '900px', full: '100%' };
 
 export function WriteView({ ydoc, documentId }: { ydoc: Y.Doc; documentId?: string }) {
   const {
-    containerRef, handleRef, editorView, focusMode, readOnlyReason, contextMenuPos, hasSelection,
-    settings, setContextMenuPos, selToolbar, setSelToolbar, handleAddNote,
-    spellHit, handleReplaceWord,
+    containerRef, handleRef, editorView, focusMode, readOnlyReason,
+    settings, selToolbar, setSelToolbar, handleAddNote,
   } = useWriteEditor(ydoc, documentId);
 
   const imageContext = useMemo(() => {
@@ -26,8 +21,25 @@ export function WriteView({ ydoc, documentId }: { ydoc: Y.Doc; documentId?: stri
 
   const maxWidth = WIDTH_MAP[settings.editorWidth] || '720px';
 
+  const onContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      const view = handleRef.current?.view;
+      if (!view) return;
+      void openEditorContextMenu(view, e, {
+        imageContext,
+        allowReferenceInsert: true,
+        onAddNote: (note, range) => handleAddNote(note, range),
+        onBeforeOpen: () => setSelToolbar(null),
+      });
+    },
+    [handleRef, imageContext, handleAddNote, setSelToolbar],
+  );
+
   return (
-    <div className={`w-full min-h-full pb-32 frontmatter-editor-container relative ${focusMode ? 'focus-mode-active' : ''}`}>
+    <div
+      onContextMenu={onContextMenu}
+      className={`w-full min-h-full pb-32 frontmatter-editor-container relative ${focusMode ? 'focus-mode-active' : ''}`}
+    >
       <ReadOnlyNotice reason={readOnlyReason} />
       {/* `data-stage` is how the inline-preview interaction layer knows which
           stage it is in. Without it, `getStage()` returned null here and every
@@ -35,79 +47,6 @@ export function WriteView({ ydoc, documentId }: { ydoc: Y.Doc; documentId?: stri
       <div className="w-full min-h-[300px]" data-stage="write">
         <div ref={containerRef} dir="auto" className="w-full min-h-[300px] mx-auto" style={{ maxWidth }} />
       </div>
-      {createPortal(
-        <EditorContextMenu
-          position={contextMenuPos}
-          hasSelection={hasSelection}
-          onClose={() => setContextMenuPos(null)}
-          onCopy={() => {
-            if (!handleRef.current) return;
-            const { from, to } = handleRef.current.view.state.selection.main;
-            void navigator.clipboard.writeText(handleRef.current.view.state.sliceDoc(from, to)).catch(() => {
-              showToast('Could not copy to the clipboard.');
-            });
-            setContextMenuPos(null);
-          }}
-          onCut={() => {
-            if (!handleRef.current) return;
-            const { from, to } = handleRef.current.view.state.selection.main;
-            void navigator.clipboard.writeText(handleRef.current.view.state.sliceDoc(from, to)).catch(() => {
-              showToast('Could not cut to the clipboard.');
-            });
-            handleRef.current.view.dispatch(handleRef.current.view.state.replaceSelection(''));
-            handleRef.current.view.focus();
-            setContextMenuPos(null);
-          }}
-          onPaste={async () => {
-            const view = handleRef.current?.view;
-            if (!view) return;
-            try {
-              if (navigator.clipboard?.read) {
-                const items = await navigator.clipboard.read();
-                for (const item of items) {
-                  const imgType = item.types.find((t) => t.startsWith('image/'));
-                  if (imgType && imageContext) {
-                    const blob = await item.getType(imgType);
-                    const ext = imgType.split('/')[1] || 'png';
-                    const result = await ingestImage(blob, imageContext, `pasted.${ext}`);
-                    const md = `![image](${result.url})`;
-                    view.dispatch(view.state.replaceSelection(md));
-                    view.focus();
-                    setContextMenuPos(null);
-                    return;
-                  }
-                }
-              }
-              const text = await navigator.clipboard.readText();
-              view.dispatch(view.state.replaceSelection(text));
-              view.focus();
-            } catch {
-              showToast('Could not read the clipboard.');
-            }
-            setContextMenuPos(null);
-          }}
-          onDelete={() => {
-            if (!handleRef.current) return;
-            const { from, to } = handleRef.current.view.state.selection.main;
-            handleRef.current.view.dispatch({ changes: { from, to } });
-            handleRef.current.view.focus();
-            setContextMenuPos(null);
-          }}
-          onAddNote={(note) => {
-            void handleAddNote(note);
-            setContextMenuPos(null);
-          }}
-          onInsertLink={() => {
-            if (handleRef.current) {
-              linkCommand.apply(handleRef.current.view);
-            }
-            setContextMenuPos(null);
-          }}
-          spellWord={spellHit?.word}
-          onReplaceWord={handleReplaceWord}
-        />,
-        document.body
-      )}
       {selToolbar && editorView && (
         <SelectionToolbar
           view={editorView}

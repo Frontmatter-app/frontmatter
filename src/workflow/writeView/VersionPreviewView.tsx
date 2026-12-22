@@ -10,6 +10,8 @@ import { languages } from '@codemirror/language-data';
 import { syntaxHighlighting } from '@codemirror/language';
 import { frontmatterHighlightStyle } from '../../editor/themes/highlightStyle';
 import { inlinePreviewPlugin } from '../../editor/extensions/inlinePreview';
+import { openEditorContextMenu } from '../../components/EditorContextMenu';
+import { showToast } from '../../lib/toast';
 import { frontmatterTheme } from '../../editor/themes/themeConfig';
 import { diff_match_patch } from 'diff-match-patch';
 import { SnapshotMeta } from '../../types';
@@ -85,8 +87,8 @@ class DiffGutterMarker extends GutterMarker {
     el.style.width = '18px';
     el.style.textAlign = 'center';
     el.style.color = this.diffType === 'delete'
-      ? 'var(--editor-deleted-strike-color, #f43f5e)'
-      : 'var(--editor-added-text-color, #10b981)';
+      ? 'var(--editor-deleted-strike-color)'
+      : 'var(--editor-added-text-color)';
     return el;
   }
 }
@@ -434,7 +436,7 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
         className="flex items-center justify-between px-4 py-2 text-sm border-b select-none sticky top-0 z-10"
         style={{
           backgroundColor: 'var(--editor-secondary-bg)',
-          borderColor: 'var(--editor-fenced-code-border, #d0d7de)',
+          borderColor: 'var(--editor-fenced-code-border)',
           color: 'var(--editor-text-color)',
         }}
       >
@@ -460,7 +462,7 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
               {wordCountDelta !== null && wordCountDelta !== 0 && (
                 <span style={{
                   color: wordCountDelta > 0
-                    ? 'var(--editor-added-text-color, #1a7f37)'
+                    ? 'var(--editor-added-text-color)'
                     : 'var(--editor-deleted-strike-color)',
                   fontWeight: 600,
                 }}>
@@ -473,15 +475,15 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
           <span className="flex items-center gap-1" style={{ color: 'var(--editor-deleted-strike-color)' }}>
             <Minus className="w-3 h-3" /> {diffLines.filter(d => d.type === 'delete').length}
           </span>
-          <span className="flex items-center gap-1" style={{ color: 'var(--editor-added-text-color, #1a7f37)' }}>
+          <span className="flex items-center gap-1" style={{ color: 'var(--editor-added-text-color)' }}>
             <Plus className="w-3 h-3" /> {diffLines.filter(d => d.type === 'insert').length}
           </span>
           <button
             onClick={handleFullRestore}
             className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition-opacity hover:opacity-80 cursor-pointer"
             style={{
-              backgroundColor: 'var(--editor-caret-color)',
-              color: 'white',
+              backgroundColor: 'var(--ds-primary)',
+              color: 'var(--ds-primary-contrast)',
             }}
             title="Replace current document with this version"
           >
@@ -492,7 +494,54 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
       </div>
 
       {/* Diff view content */}
-      <div className="max-w-4xl mx-auto py-4 px-2">
+      <div
+        className="max-w-4xl mx-auto py-4 px-2"
+        onContextMenu={(e) => {
+          const view = editorRef.current;
+          if (!view) return;
+          void openEditorContextMenu(view, e, {
+            hideFormatting: true,
+            onBeforeOpen: () => setActiveWidget(null),
+            extraTopEntries: (hit) => {
+              const line = view.state.doc.lineAt(hit.pos);
+              const dlIdx = line.number - 1;
+              const dl = diffLines[dlIdx];
+              const diffItems =
+                dl && (dl.type === 'delete' || dl.type === 'insert')
+                  ? [
+                      {
+                        id: 'cm_diff_revert_line',
+                        label: dl.type === 'delete' ? 'Restore Deleted Line' : 'Revert Added Line',
+                        onSelect: () => handleRevertLine(dlIdx),
+                      },
+                      {
+                        id: 'cm_diff_copy_line',
+                        label: 'Copy Line',
+                        onSelect: () => {
+                          void navigator.clipboard
+                            .writeText(dl.text)
+                            .catch(() => showToast('Could not copy line.'));
+                        },
+                      },
+                    ]
+                  : [];
+              return [
+                ...diffItems,
+                {
+                  id: 'cm_diff_restore_full',
+                  label: 'Restore This Full Version…',
+                  onSelect: () => void handleFullRestore(),
+                },
+                {
+                  id: 'cm_diff_exit',
+                  label: 'Exit Version Preview',
+                  onSelect: () => onExit(),
+                },
+              ];
+            },
+          });
+        }}
+      >
         <div ref={containerRef} className="w-full min-h-[300px]"
           style={{
             fontFamily: 'var(--editor-font-family)',
@@ -513,8 +562,8 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
           <div
             className="flex items-center gap-2 px-3 py-1.5 rounded text-xs font-medium animate-in fade-in slide-in-from-bottom-2 duration-200 mt-2"
             style={{
-              backgroundColor: 'var(--editor-added-bg-color, #dafbe1)',
-              color: 'var(--editor-added-text-color, #1a7f37)',
+              backgroundColor: 'var(--editor-added-bg-color)',
+              color: 'var(--editor-added-text-color)',
             }}
           >
             <RotateCcw className="w-3 h-3" />
@@ -528,10 +577,13 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
         <>
           <div className="fixed inset-0 z-40" onClick={() => setActiveWidget(null)} />
           <div
-            className="fixed z-50 flex items-center gap-1.5 p-1 bg-white border border-gray-200 rounded-lg shadow-xl text-xs font-sans animate-in zoom-in-95 duration-100"
+            className="fixed z-50 flex items-center gap-1.5 p-1 rounded-lg shadow-xl text-xs font-sans"
             style={{
               top: `${activeWidget.y + 10}px`,
               left: `${Math.min(activeWidget.x, window.innerWidth - 180)}px`,
+              background: 'var(--ds-surface)',
+              border: '1px solid var(--ds-border)',
+              boxShadow: 'var(--ds-shadow-raised)',
             }}
           >
             <button
@@ -539,7 +591,11 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
                 handleRevertLine(activeWidget.lineIndex);
                 setActiveWidget(null);
               }}
-              className="px-2.5 py-1 bg-gray-900 hover:bg-gray-800 text-white rounded font-medium cursor-pointer"
+              className="px-2.5 py-1 rounded font-medium cursor-pointer"
+              style={{
+                background: 'var(--ds-primary)',
+                color: 'var(--ds-primary-contrast)',
+              }}
             >
               Revert
             </button>
@@ -549,13 +605,19 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
                 await navigator.clipboard.writeText(text);
                 setActiveWidget(null);
               }}
-              className="px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200 rounded font-medium cursor-pointer"
+              className="px-2.5 py-1 rounded font-medium cursor-pointer"
+              style={{
+                background: 'var(--ds-surface-warm)',
+                color: 'var(--ds-fg)',
+                border: '1px solid var(--ds-border)',
+              }}
             >
               Copy
             </button>
             <button
               onClick={() => setActiveWidget(null)}
-              className="p-1 text-gray-400 hover:text-gray-600 rounded cursor-pointer"
+              className="p-1 rounded cursor-pointer"
+              style={{ color: 'var(--ds-fg-meta)' }}
             >
               <X className="w-3.5 h-3.5" />
             </button>

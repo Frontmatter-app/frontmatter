@@ -19,15 +19,15 @@ export function OutlineView({ outline, hasDocument }: OutlineViewProps) {
       label="Outline"
       badge={
         outline.length > 0
-          ? <span className="text-[10px] font-medium text-gray-400 tabular-nums">{outline.length}</span>
+          ? <span className="text-[10px] font-medium theme-text-meta tabular-nums">{outline.length}</span>
           : null
       }
     >
       <div className="flex flex-col gap-0.5">
         {!hasDocument ? (
-          <p className="text-xs text-gray-400 italic px-2 py-1">Open a document to see its outline.</p>
+          <p className="text-xs theme-text-meta italic px-2 py-1">Open a document to see its outline.</p>
         ) : outline.length === 0 ? (
-          <p className="text-xs text-gray-400 italic px-2 py-1">No headings yet.</p>
+          <p className="text-xs theme-text-meta italic px-2 py-1">No headings yet.</p>
         ) : (
           outline.map(section => {
             const lineIndex = parseInt(section.id.replace('sec-', ''), 10);
@@ -37,7 +37,7 @@ export function OutlineView({ outline, hasDocument }: OutlineViewProps) {
                 onClick={() => window.dispatchEvent(
                   new CustomEvent('editor-scroll-to-line', { detail: { lineIndex } }),
                 )}
-                className="w-full text-left text-xs font-medium text-gray-600 hover:text-blue-600 py-1 px-2 hover:bg-black/5 rounded truncate cursor-pointer transition"
+                className="w-full text-left text-xs font-medium theme-text-muted theme-hover-text-primary py-1 px-2 theme-hover-bg-subtle rounded truncate cursor-pointer transition"
                 style={{ paddingLeft: `${(section.level - 1) * 10 + 6}px` }}
               >
                 {section.title}

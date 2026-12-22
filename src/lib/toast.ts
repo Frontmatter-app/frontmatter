@@ -17,11 +17,11 @@ export function showToast(message: string, durationMs = 2400): void {
     'z-index:10000',
     'padding:8px 14px',
     'border-radius:8px',
-    'background:var(--ds-bg-elevated, var(--editor-secondary-bg, #222))',
-    'color:var(--ds-fg, var(--editor-text-color, #fff))',
-    'border:1px solid var(--ds-border, rgba(127,127,127,0.3))',
+    'background:var(--ds-surface)',
+    'color:var(--ds-fg)',
+    'border:1px solid var(--ds-border)',
     'font-size:12px',
-    'box-shadow:0 4px 16px rgba(0,0,0,0.18)',
+    'box-shadow:var(--ds-shadow-raised-sm)',
   ].join(';');
   document.body.appendChild(el);
   window.setTimeout(() => el.remove(), durationMs);

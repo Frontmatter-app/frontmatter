@@ -21,7 +21,6 @@
   justify-content: center;
   padding: var(--ds-space-6);
   background: color-mix(in srgb, var(--ds-backdrop) 70%, transparent);
-  backdrop-filter: blur(2px);
 }
 
 .repo-picker {

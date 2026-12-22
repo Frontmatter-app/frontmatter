@@ -21,9 +21,7 @@ export function openImageLightbox(imageUrl: string, altText?: string): void {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    background: rgba(10, 12, 16, 0.88);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: color-mix(in srgb, var(--ds-bg) 94%, transparent);
     opacity: 0;
     transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     user-select: none;
@@ -51,8 +49,7 @@ export function openImageLightbox(imageUrl: string, altText?: string): void {
   titleEl.style.cssText = `
     font-size: 13.5px;
     font-weight: 500;
-    color: #e2e8f0;
-    text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+    color: var(--ds-fg);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -75,14 +72,14 @@ export function openImageLightbox(imageUrl: string, altText?: string): void {
       width: 34px;
       height: 34px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      background: rgba(255, 255, 255, 0.08);
-      color: #e2e8f0;
+      border: 1px solid var(--ds-border);
+      background: var(--ds-surface);
+      color: var(--ds-fg);
       cursor: pointer;
       transition: background 0.12s, transform 0.1s;
     `;
-    btn.addEventListener('mouseenter', () => { btn.style.background = 'rgba(255, 255, 255, 0.18)'; });
-    btn.addEventListener('mouseleave', () => { btn.style.background = 'rgba(255, 255, 255, 0.08)'; });
+    btn.addEventListener('mouseenter', () => { btn.style.background = 'var(--ds-surface-warm)'; });
+    btn.addEventListener('mouseleave', () => { btn.style.background = 'var(--ds-surface)'; });
     btn.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
     return btn;
   };
@@ -136,7 +133,7 @@ export function openImageLightbox(imageUrl: string, altText?: string): void {
     max-height: 85vh;
     object-fit: contain;
     border-radius: 8px;
-    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+    box-shadow: var(--ds-shadow-raised);
     transition: transform 0.15s ease-out;
     transform-origin: center center;
     pointer-events: auto;

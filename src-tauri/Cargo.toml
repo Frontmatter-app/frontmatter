@@ -1,7 +1,7 @@
 [package]
 name = "frontmatter"
 version = "1.0.0"
-description = "A markdown writing app where your documents are files in your own git repository."
+description = "Writing app built for developer writers."
 authors = ["Frontmatter contributors"]
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/frontmatter-app/frontmatter"

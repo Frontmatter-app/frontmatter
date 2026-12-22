@@ -1,5 +1,5 @@
 import { EditorView, WidgetType } from '@codemirror/view';
-import { handleTransclusionAction } from './transclusionActions';
+import { handleTransclusionAction, navigateToReferenceSource } from './transclusionActions';
 import type { ResolvedObject } from './transclusionTypes';
 import type { TransclusionType } from './shared/transclusionUtils';
 
@@ -23,7 +23,8 @@ class StatusWidget extends WidgetType {
     private name: string,
     private status: TransclusionStatus,
     private executing: boolean = false,
-    private object?: ResolvedObject,
+    private object?: ResolvedObject | null,
+    private markerStartPos?: number,
   ) {
     super();
   }
@@ -33,7 +34,9 @@ class StatusWidget extends WidgetType {
       other.id === this.id &&
       other.status === this.status &&
       other.type === this.type &&
-      other.name === this.name
+      other.name === this.name &&
+      other.object?.source_path === this.object?.source_path &&
+      other.object?.start_line === this.object?.start_line
     );
   }
 
@@ -112,14 +115,52 @@ class StatusWidget extends WidgetType {
     bar.appendChild(textEl);
 
     if (this.status !== 'not-found' && this.status !== 'unclosed') {
-      bar.appendChild(this.buildActionButton(view, tone));
+      const actions = document.createElement('span');
+      actions.style.cssText = 'display: inline-flex; align-items: center; gap: 6px; flex: none;';
+      if (this.object?.source_path) {
+        actions.appendChild(this.buildSourceButton(this.object.source_path, this.object.start_line));
+      }
+      if (!view.state.readOnly) {
+        actions.appendChild(this.buildActionButton(view, tone));
+      }
+      if (actions.childNodes.length > 0) {
+        bar.appendChild(actions);
+      }
     }
 
     return bar;
   }
 
+  private buildSourceButton(sourcePath: string, startLine: number): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.style.cssText = `
+      padding: 2px var(--ds-space-2);
+      border-radius: var(--ds-radius-sm);
+      border: 1px solid var(--ds-border);
+      font-family: var(--ds-font);
+      font-size: var(--ds-text-xs);
+      font-weight: 500;
+      flex: none;
+      background: var(--ds-surface);
+      color: var(--ds-fg-secondary);
+      cursor: pointer;
+    `;
+    const fileName = sourcePath.split('/').pop() || sourcePath;
+    button.textContent = 'Source';
+    button.title = `Go to ${fileName}:${startLine}`;
+    button.setAttribute('aria-label', `Go to source of ${this.name} in ${fileName}`);
+    button.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      navigateToReferenceSource(sourcePath, startLine);
+    });
+    return button;
+  }
+
   private buildActionButton(view: EditorView, tone: string): HTMLButtonElement {
     const button = document.createElement('button');
+    button.type = 'button';
     const isOutOfSync = this.status === 'out-of-sync';
 
     button.style.cssText = `
@@ -140,7 +181,8 @@ class StatusWidget extends WidgetType {
     button.setAttribute('aria-label', `Sync reference ${this.name}`);
     button.addEventListener('click', (e) => {
       e.preventDefault();
-      handleTransclusionAction(view, this.type, this.id);
+      e.stopPropagation();
+      void handleTransclusionAction(view, this.type, this.id, this.markerStartPos);
     });
 
     return button;

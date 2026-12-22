@@ -17,7 +17,7 @@ export function JsonSettingsEditor({
 }: JsonSettingsEditorProps) {
   return (
     <div className="h-full flex flex-col gap-4">
-      <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-3">
+      <div className="flex items-center justify-between border-b theme-border pb-3">
         <div>
           <h3 className="text-base font-bold flex items-center gap-2">
             <Code className="w-5 h-5 text-[var(--editor-link-color)]" />
@@ -32,7 +32,7 @@ export function JsonSettingsEditor({
             const confirmed = await showConfirmDialog('Reset Settings', 'Reset ALL settings to default values? This cannot be undone.');
             if (confirmed) onResetAll(DEFAULT_SETTINGS);
           }}
-          className="py-1 px-3 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-500 hover:text-red-600 rounded-xl font-bold text-xs select-none cursor-pointer"
+          className="py-1 px-3 theme-bg-danger-soft theme-hover-bg-danger-soft border theme-border-danger-soft theme-text-danger theme-hover-text-danger rounded-xl font-bold text-xs select-none cursor-pointer"
         >
           Reset All Defaults
         </button>
@@ -52,7 +52,7 @@ export function JsonSettingsEditor({
         />
 
         {jsonError && (
-          <div className="mt-3 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 font-mono text-[11px] leading-relaxed select-none">
+          <div className="mt-3 p-4 rounded-xl theme-bg-danger-soft border theme-border-danger-soft theme-text-danger font-mono text-[11px] leading-relaxed select-none">
             <strong>Syntax Error:</strong> {jsonError}
           </div>
         )}

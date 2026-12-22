@@ -31,7 +31,6 @@ import { AnchorIndex } from '../../yjs/anchorIndex';
 import { suggestionsExtension, setSuggestionsEffect } from '../../editor/extensions/suggestionsExtension';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
 import { useAuthorId } from '../../lib/useAuthorId';
-import { wordAt } from '../../review/osSpell';
 import { useDrawingStore } from '../../drawing/drawingStore';
 
 function getActiveHeading(state: EditorState): string | null {
@@ -134,8 +133,17 @@ export function useWriteEditor(
         setActiveHeading(getActiveHeading(update.state));
         const pos = update.state.selection.main.head;
         setActiveSuggestionId(sugIndex.at(pos));
-        if (update.state.selection.main.empty) {
+        const sel = update.state.selection.main;
+        if (sel.empty || update.state.readOnly) {
           setSelToolbar(null);
+        } else if (update.selectionSet) {
+          setSelToolbar((prev) =>
+            prev
+              ? prev.from === sel.from && prev.to === sel.to
+                ? prev
+                : { from: sel.from, to: sel.to }
+              : null,
+          );
         }
       }
     });
@@ -186,27 +194,24 @@ export function useWriteEditor(
       if (target?.closest?.('[data-selection-toolbar]')) return;
       const view = handle.view;
       const sel = view.state.selection.main;
-      if (!sel.empty && view.hasFocus) {
+      if (!sel.empty && view.hasFocus && !view.state.readOnly) {
+        setSelToolbar((prev) =>
+          prev && prev.from === sel.from && prev.to === sel.to ? prev : { from: sel.from, to: sel.to },
+        );
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key !== 'Shift') return;
+      const view = handle.view;
+      const sel = view.state.selection.main;
+      if (!sel.empty && view.hasFocus && !view.state.readOnly) {
         setSelToolbar((prev) =>
           prev && prev.from === sel.from && prev.to === sel.to ? prev : { from: sel.from, to: sel.to },
         );
       }
     };
     window.addEventListener('mouseup', onMouseUp);
-
-    const onContext = (e: MouseEvent) => {
-      e.preventDefault();
-      const { from, to } = handle.view.state.selection.main;
-      savedSel.current = { from, to };
-      setHasSelection(from !== to);
-      const click = handle.view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? from;
-      const hit = wordAt(handle.view.state.doc.toString(), click);
-      spellHitRef.current = hit;
-      setSpellHit(hit);
-      setContextMenuPos({ x: e.clientX, y: e.clientY });
-      setSelToolbar(null);
-    };
-    containerRef.current.addEventListener('contextmenu', onContext);
+    window.addEventListener('keyup', onKeyUp);
 
     return () => {
       ydoc.getMap('meta').unobserve(observer);
@@ -223,7 +228,7 @@ export function useWriteEditor(
       setActiveHeading(null);
       setActiveSuggestionId(null);
       window.removeEventListener('mouseup', onMouseUp);
-      containerRef.current?.removeEventListener('contextmenu', onContext);
+      window.removeEventListener('keyup', onKeyUp);
       setSelToolbar(null);
     };
   }, [ydoc, awareness, setActiveHeading, setActiveSuggestionId, documentId, documentPath]);
@@ -284,9 +289,9 @@ export function useWriteEditor(
     });
   }, []);
 
-  const handleAddNote = useCallback(async (noteText: string) => {
+  const handleAddNote = useCallback(async (noteText: string, explicitRange?: { from: number; to: number }) => {
     const view = handleRef.current?.view;
-    const selection = savedSel.current;
+    const selection = explicitRange ?? savedSel.current;
     if (!annManager || !view || !selection || !documentId) return;
     if (!(await guardRepoPermission(perms.canWriteFile(), 'add notes'))) return;
 

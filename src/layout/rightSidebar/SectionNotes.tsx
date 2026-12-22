@@ -28,11 +28,23 @@ export function SectionNotes({ activeHeading, outline }: SectionNotesProps) {
 
   return (
     <div className="flex flex-col gap-2 animate-in fade-in duration-200">
-      <div className="p-3 bg-[color-mix(in_srgb,var(--editor-secondary-bg,#f8f8f8)_80%,#f59e0b_20%)] rounded-lg border border-amber-200/40 dark:border-amber-700/30 shadow-sm flex flex-col gap-2">
-        <div className="text-xs font-semibold text-[var(--editor-text-color)]">
+      <div
+        className="p-3 rounded-lg shadow-sm flex flex-col gap-2"
+        style={{
+          backgroundColor: 'var(--editor-warning-bg)',
+          border: '1px solid color-mix(in srgb, var(--editor-warning) 30%, transparent)',
+        }}
+      >
+        <div className="text-xs font-semibold" style={{ color: 'var(--editor-text-color)' }}>
           {matchedSection.title}
         </div>
-        <div className="text-[11px] text-[var(--editor-text-color)] opacity-75 whitespace-pre-wrap leading-relaxed border-t border-amber-200/30 dark:border-amber-700/20 pt-2">
+        <div
+          className="text-[11px] opacity-75 whitespace-pre-wrap leading-relaxed pt-2"
+          style={{
+            color: 'var(--editor-text-color)',
+            borderTop: '1px solid color-mix(in srgb, var(--editor-warning) 20%, transparent)',
+          }}
+        >
           {matchedNotes}
         </div>
       </div>

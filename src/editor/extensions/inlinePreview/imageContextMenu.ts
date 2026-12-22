@@ -21,6 +21,9 @@ export function showImageContextMenu(
   from?: number,
   to?: number,
 ) {
+  const canAnnotate = Boolean(context.documentId);
+  const canAddNote = Boolean(context.documentId && context.annotationManager && context.ydoc);
+
   void showNativeContextMenu([
     {
       id: 'image_view_full',
@@ -37,49 +40,53 @@ export function showImageContextMenu(
       label: 'Download Image',
       onSelect: () => void downloadImage(imageUrl, imageAlt),
     },
-    { divider: true },
-    {
-      id: 'image_annotate',
-      label: 'Annotate Image',
-      onSelect: () => {
-        if (context.documentId) {
-          useDrawingStore.getState().open({
-            mode: 'annotate-image',
-            imageUrl,
-            imageAlt,
-            documentId: context.documentId,
-            ydoc: context.ydoc,
-            sourceFrom: from,
-            sourceTo: to,
-          });
+    (canAnnotate || canAddNote) ? { divider: true } : null,
+    canAnnotate
+      ? {
+          id: 'image_annotate',
+          label: 'Annotate Image',
+          onSelect: () => {
+            if (context.documentId) {
+              useDrawingStore.getState().open({
+                mode: 'annotate-image',
+                imageUrl,
+                imageAlt,
+                documentId: context.documentId,
+                ydoc: context.ydoc,
+                sourceFrom: from,
+                sourceTo: to,
+              });
+            }
+          },
         }
-      },
-    },
-    {
-      id: 'image_add_note',
-      label: 'Add Note...',
-      onSelect: async () => {
-        const { showPromptDialog } = await import('../../../lib/tauriDialog');
-        const noteText = await showPromptDialog('Add Note', 'Write your note:');
-        if (!noteText?.trim() || !context.annotationManager || !context.ydoc || !context.documentId) return;
-        try {
-          const ytext = context.ydoc.getText('markdown');
-          const startPos = Y.createRelativePositionFromTypeIndex(ytext, from ?? 0, -1);
-          const endPos = Y.createRelativePositionFromTypeIndex(ytext, to ?? 0, -1);
-          context.annotationManager.addAnnotation(
-            uuid(),
-            context.documentId,
-            context.authorId,
-            startPos,
-            endPos,
-            `![${imageAlt || ''}](${imageUrl})`,
-            noteText.trim(),
-          );
-        } catch (e) {
-          console.error('Failed to add note to image:', e);
+      : null,
+    canAddNote
+      ? {
+          id: 'image_add_note',
+          label: 'Add Note…',
+          onSelect: async () => {
+            const { showPromptDialog } = await import('../../../lib/tauriDialog');
+            const noteText = await showPromptDialog('Add Note', 'Write your note:');
+            if (!noteText?.trim() || !context.annotationManager || !context.ydoc || !context.documentId) return;
+            try {
+              const ytext = context.ydoc.getText('markdown');
+              const startPos = Y.createRelativePositionFromTypeIndex(ytext, from ?? 0, -1);
+              const endPos = Y.createRelativePositionFromTypeIndex(ytext, to ?? 0, -1);
+              context.annotationManager.addAnnotation(
+                uuid(),
+                context.documentId,
+                context.authorId,
+                startPos,
+                endPos,
+                `![${imageAlt || ''}](${imageUrl})`,
+                noteText.trim(),
+              );
+            } catch (e) {
+              console.error('Failed to add note to image:', e);
+            }
+          },
         }
-      },
-    },
+      : null,
   ], { x: clientX, y: clientY });
 }
 

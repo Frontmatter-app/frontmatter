@@ -132,28 +132,28 @@ function WindowControls({
     <div className="flex items-center" style={{ marginLeft: '4px' }}>
       <button
         onClick={onMinimize}
-        className="w-11 h-8 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+        className="w-11 h-8 flex items-center justify-center theme-hover-bg-subtle transition cursor-pointer"
         aria-label="Minimize"
       >
-        <Minimize className="w-4 h-4 text-gray-600 dark:text-gray-300" />
+        <Minimize className="w-4 h-4 theme-text-muted" />
       </button>
       <button
         onClick={onMaximize}
-        className="w-11 h-8 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+        className="w-11 h-8 flex items-center justify-center theme-hover-bg-subtle transition cursor-pointer"
         aria-label={isMaximized ? 'Restore' : 'Maximize'}
       >
         {isMaximized ? (
-          <Square className="w-3.5 h-3.5 text-gray-600 dark:text-gray-300" />
+          <Square className="w-3.5 h-3.5 theme-text-muted" />
         ) : (
-          <Maximize className="w-4 h-4 text-gray-600 dark:text-gray-300" />
+          <Maximize className="w-4 h-4 theme-text-muted" />
         )}
       </button>
       <button
         onClick={onClose}
-        className="w-11 h-8 flex items-center justify-center hover:bg-red-500 hover:text-white transition cursor-pointer group"
+        className="w-11 h-8 flex items-center justify-center theme-hover-bg-danger theme-hover-text-contrast transition cursor-pointer group"
         aria-label="Close"
       >
-        <X className="w-4 h-4 text-gray-600 dark:text-gray-300 group-hover:text-white" />
+        <X className="w-4 h-4 theme-text-muted theme-group-hover-contrast" />
       </button>
     </div>
   );
@@ -244,7 +244,7 @@ export function TitleBar() {
   return (
     <div
       role="banner"
-      className="h-10 flex items-center justify-between select-none border-b border-black/5 dark:border-white/5 flex-shrink-0 bg-[var(--editor-secondary-bg)]"
+      className="h-10 flex items-center justify-between select-none border-b theme-border-soft flex-shrink-0 bg-[var(--editor-secondary-bg)]"
       style={{
         transition: 'background-color 0.3s ease',
         paddingLeft: isMac ? '80px' : '12px',
@@ -267,7 +267,7 @@ export function TitleBar() {
         </span>
         {currentDocumentId && saveStatus === 'error' && (
           <span
-            className="text-[11px] font-medium text-red-500 whitespace-nowrap"
+            className="text-[11px] font-medium theme-text-danger whitespace-nowrap"
             title={saveError || 'Failed to save to disk'}
           >
             Save failed

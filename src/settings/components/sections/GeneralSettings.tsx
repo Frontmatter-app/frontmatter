@@ -15,15 +15,15 @@ export function GeneralSettings({ matches }: Props) {
   const Toggle = ({ settingKey, label }: { settingKey: keyof Settings; label: string }) => (
     <button
       onClick={() => updateSettings({ [settingKey]: !settings[settingKey] } as any)}
-      className="cursor-pointer py-1.5 px-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl font-medium text-xs flex items-center gap-2 select-none hover:bg-black/10 hover:border-black/20 dark:hover:bg-white/10"
+      className="cursor-pointer py-1.5 px-3 theme-bg-subtle border theme-border rounded-xl font-medium text-xs flex items-center gap-2 select-none theme-hover-bg-warm theme-hover-border"
     >
-      <span className={`w-2 h-2 rounded-full ${settings[settingKey] ? 'bg-emerald-500 animate-pulse' : 'bg-gray-400'}`} />
+      <span className={`w-2 h-2 rounded-full ${settings[settingKey] ? 'theme-bg-success animate-pulse' : 'theme-bg-meta'}`} />
       {settings[settingKey] ? 'Enabled' : 'Disabled'}
     </button>
   );
 
   const Segmented = ({ settingKey, options }: { settingKey: keyof Settings; options: readonly string[] }) => (
-    <div className="flex gap-1 border border-black/10 dark:border-white/10 rounded-xl p-0.5 bg-black/5 dark:bg-white/5">
+    <div className="flex gap-1 border theme-border rounded-xl p-0.5 theme-bg-subtle">
       {options.map((opt) => (
         <button
           key={opt}
@@ -58,7 +58,7 @@ export function GeneralSettings({ matches }: Props) {
           <select
             value={settings.themeType}
             onChange={(e) => updateSettings({ themeType: e.target.value as GitHubThemeId })}
-            className="p-2 text-xs font-semibold rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 outline-none text-[var(--editor-text-color)] max-w-full cursor-pointer hover:bg-black/10 dark:hover:bg-white/10"
+            className="p-2 text-xs font-semibold rounded-xl theme-bg-subtle border theme-border outline-none text-[var(--editor-text-color)] max-w-full cursor-pointer theme-hover-bg-warm"
           >
             <option value="github_light_default">GitHub Light Default</option>
             <option value="github_light_high_contrast">GitHub Light High Contrast</option>

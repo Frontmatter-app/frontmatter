@@ -54,8 +54,8 @@ export function FocusModeToggle({ focusMode, focusSessionWords, wordCount, onTog
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: focusMode ? 'var(--ds-success, #4a6b3a)' : 'var(--ds-surface-warm, rgba(127,127,127,0.12))',
-            border: '1px solid var(--ds-border, rgba(127,127,127,0.25))',
+            backgroundColor: focusMode ? 'var(--ds-success)' : 'var(--ds-surface-warm)',
+            border: '1px solid var(--ds-border)',
             transition: 'background-color 0.2s ease, border-color 0.2s ease',
           }}
         >
@@ -63,7 +63,7 @@ export function FocusModeToggle({ focusMode, focusSessionWords, wordCount, onTog
             style={{
               width: 12,
               height: 12,
-              color: focusMode ? '#ffffff' : 'var(--ds-fg-meta, currentColor)',
+              color: focusMode ? 'var(--ds-primary-contrast)' : 'var(--ds-fg-meta)',
               opacity: focusMode ? 1 : 0.75,
               transition: 'color 0.2s ease, opacity 0.2s ease',
             }}

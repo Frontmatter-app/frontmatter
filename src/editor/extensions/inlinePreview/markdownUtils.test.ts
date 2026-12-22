@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { isMarkdownTableRow, isMarkdownTableSeparator, parseFenceInfo, stripInlineAttrs } from './markdownUtils';
+import {
+  isMarkdownTableRow,
+  isMarkdownTableSeparator,
+  isValidMarkdownTableHeader,
+  mapRenderedOffsetToMarkdown,
+  parseFenceInfo,
+  parseMarkdownTableRowCells,
+  stripInlineAttrs,
+} from './markdownUtils';
 
 describe('isMarkdownTableSeparator', () => {
   it('accepts the usual shapes', () => {
@@ -61,5 +69,60 @@ describe('stripInlineAttrs', () => {
   it('drops a trailing attribute block', () => {
     expect(stripInlineAttrs('content {.class}')).toBe('content');
     expect(stripInlineAttrs('content')).toBe('content');
+  });
+});
+
+describe('parseMarkdownTableRowCells', () => {
+  it('parses standard pipe-bounded cells with exact offsets', () => {
+    const line = '| Alice | Eng | Active |';
+    const cells = parseMarkdownTableRowCells(line, 100);
+    expect(cells).toHaveLength(3);
+    expect(line.slice(cells[0].trimFrom - 100, cells[0].trimTo - 100)).toBe('Alice');
+    expect(line.slice(cells[1].trimFrom - 100, cells[1].trimTo - 100)).toBe('Eng');
+    expect(line.slice(cells[2].trimFrom - 100, cells[2].trimTo - 100)).toBe('Active');
+  });
+
+  it('supports rows without outer pipes and escaped inner pipes', () => {
+    const line = 'Alice \\| Bob | Design';
+    const cells = parseMarkdownTableRowCells(line, 0);
+    expect(cells).toHaveLength(2);
+    expect(line.slice(cells[0].trimFrom, cells[0].trimTo)).toBe('Alice \\| Bob');
+    expect(line.slice(cells[1].trimFrom, cells[1].trimTo)).toBe('Design');
+  });
+
+  it('places empty cell offsets comfortably between pipes', () => {
+    const line = '| Carol |   ||';
+    const cells = parseMarkdownTableRowCells(line, 0);
+    expect(cells).toHaveLength(3);
+    expect(cells[1].trimFrom).toBe(10); // one space after `|`
+    expect(cells[1].trimTo).toBe(10);
+    expect(cells[2].trimFrom).toBe(13); // between `||`
+  });
+});
+
+describe('isValidMarkdownTableHeader', () => {
+  it('requires header and separator column counts to match', () => {
+    expect(isValidMarkdownTableHeader('| a | b |', '| --- | --- |')).toBe(true);
+    expect(isValidMarkdownTableHeader('a | b', '---|---')).toBe(true);
+    expect(isValidMarkdownTableHeader('| a | b | c |', '| --- | --- |')).toBe(false);
+    expect(isValidMarkdownTableHeader('| a | b |', '| --- || --- |')).toBe(false);
+  });
+});
+
+describe('mapRenderedOffsetToMarkdown', () => {
+  it('maps offsets through bold, links, and escaped pipes', () => {
+    const raw = '**Bob** and [Docs](https://example.com) here';
+    const rendered = 'Bob and Docs here';
+    // Right before `Docs` (`renderedOffset = 8`)
+    const beforeDocs = mapRenderedOffsetToMarkdown(raw, rendered, 8);
+    expect(raw.slice(beforeDocs)).toBe('Docs](https://example.com) here');
+
+    // Right before `here` (`renderedOffset = 13`)
+    const beforeHere = mapRenderedOffsetToMarkdown(raw, rendered, 13);
+    expect(raw.slice(beforeHere)).toBe('here');
+
+    const escapedRaw = 'A \\| B';
+    const escapedRendered = 'A | B';
+    expect(mapRenderedOffsetToMarkdown(escapedRaw, escapedRendered, 4)).toBe(5);
   });
 });

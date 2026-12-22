@@ -1,5 +1,4 @@
 /// <reference types="vitest" />
-import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig } from 'vite';
@@ -20,7 +19,7 @@ export default defineConfig(() => {
     define: {
       "process.env.IS_PREACT": JSON.stringify("false"),
     },
-    plugins: [react(), tailwindcss()],
+    plugins: [react()],
     build: {
       rollupOptions: {
         output: {

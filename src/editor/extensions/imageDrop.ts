@@ -23,7 +23,7 @@ class UploadPlaceholderWidget extends WidgetType {
     const el = document.createElement('div');
     el.className = 'cm-block-preview cm-image-upload-placeholder';
     el.style.cssText =
-      'padding:10px 14px;border-radius:8px;border:1px dashed var(--editor-border, rgba(128,128,128,0.35));font-size:13px;opacity:0.75;margin:6px 0;';
+      'padding:10px 14px;border-radius:8px;border:1px dashed var(--editor-border);font-size:13px;opacity:0.75;margin:6px 0;';
     el.textContent = this.label;
     return el;
   }

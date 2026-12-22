@@ -117,6 +117,58 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     refreshDocuments: fetchDocs, refreshDirectoryTree,
   });
 
+  useEffect(() => {
+    const onNavigateSource = (e: Event) => {
+      const detail = (e as CustomEvent).detail as { documentPath?: string; startLine?: number } | undefined;
+      const targetPath = detail?.documentPath?.trim();
+      if (!targetPath) return;
+      const lineIdx = Math.max(0, (detail?.startLine ?? 1) - 1);
+
+      const norm = (p: string) => p.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+      const targetNorm = norm(targetPath);
+
+      // Virtual cloud doc format `__cloud__/<docId>.md`
+      const cloudMatch = targetNorm.match(/^__cloud__\/(.+)\.md$/);
+      if (cloudMatch) {
+        const targetId = cloudMatch[1];
+        if (targetId === currentDocumentId) {
+          window.dispatchEvent(new CustomEvent('editor-scroll-to-line', { detail: { lineIndex: lineIdx } }));
+        } else {
+          (window as any).__pendingScrollLine = lineIdx;
+          openDocument(targetId);
+        }
+        return;
+      }
+
+      const matchedDoc = documents.find((d: any) => {
+        const fp = d?.file_path ? norm(String(d.file_path)) : '';
+        if (!fp) return false;
+        return fp === targetNorm || fp.endsWith(`/${targetNorm}`) || targetNorm.endsWith(`/${fp}`);
+      });
+
+      if (matchedDoc && matchedDoc.id === currentDocumentId) {
+        window.dispatchEvent(new CustomEvent('editor-scroll-to-line', { detail: { lineIndex: lineIdx } }));
+        return;
+      }
+
+      (window as any).__pendingScrollLine = lineIdx;
+      if (matchedDoc) {
+        openDocument(matchedDoc.id);
+        return;
+      }
+
+      if (workspacePath && opsRef.current?.handleOpenFileFromPath) {
+        const absPath = targetPath.startsWith('/')
+          ? targetPath
+          : `${workspacePath.replace(/\/+$/, '')}/${targetPath.replace(/^\/+/, '')}`;
+        void opsRef.current.handleOpenFileFromPath(absPath);
+      }
+    };
+
+    window.addEventListener('workspace-navigate-to-source', onNavigateSource);
+    return () => window.removeEventListener('workspace-navigate-to-source', onNavigateSource);
+  }, [currentDocumentId, documents, workspacePath, openDocument]);
+
   useWorkspacePersistence({ workspacePath, openTabs, currentDocumentId });
 
   useFileChangeListener(workspacePath);

@@ -740,6 +740,20 @@ export class DocumentRegistry {
   getActive(): string[] {
     return Array.from(this.docs.keys());
   }
+
+  /**
+   * Snapshot of currently open documents' live markdown buffers so reference
+   * search and transclusion sync see unsaved edits immediately.
+   */
+  getOpenDocuments(): Array<{ documentId: string; filePath?: string; markdown: string }> {
+    const out: Array<{ documentId: string; filePath?: string; markdown: string }> = [];
+    for (const [documentId, entry] of this.docs.entries()) {
+      const filePath = entry.doc.getMap("meta").get("file_path") as string | undefined;
+      const markdown = entry.doc.getText("markdown").toString();
+      out.push({ documentId, filePath, markdown });
+    }
+    return out;
+  }
 }
 
 export const registry = new DocumentRegistry();

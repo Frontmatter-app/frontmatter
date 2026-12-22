@@ -17,7 +17,7 @@ import { linkCommand } from "../../editor/formatting/commands";
 import { formattingKeymap } from "../../editor/formatting/keymap";
 import { imageDropExtension } from "../../editor/extensions/imageDrop";
 import type { ImageContext } from "../../images/imageTypes";
-import { osSpellAvailable, wordAt } from "../../review/osSpell";
+import { osSpellAvailable } from "../../review/osSpell";
 import {
   getLintIssues,
   getVisibleLintIssues,
@@ -92,7 +92,7 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
   const [osSpell, setOsSpell] = useState(false);
   const saved = useRef<{ from: number; to: number } | null>(null);
   const [editorView, setEditorView] = useState<EditorView | null>(null);
-  const { setActiveHeading, setActiveAnnotationId, setActiveSuggestionId } = useWorkspace();
+  const { setActiveHeading, setActiveAnnotationId, setActiveSuggestionId, documents, workspacePath } = useWorkspace();
   const { settings } = useSettingsStore();
   const grammarScan = useProseScanStore((s) => s.grammar);
   const localLlmIssues = useProseScanStore((s) => s.localLlmIssues);
@@ -124,6 +124,14 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
 
   const awareness = useAwareness(ydoc, documentId);
   useFocusModeAttribute(focusMode);
+
+  const documentPath = React.useMemo(() => {
+    if (!documentId) return '';
+    const absPath = documents.find((d: any) => d.id === documentId)?.file_path ?? '';
+    return workspacePath && absPath.startsWith(workspacePath)
+      ? absPath.slice(workspacePath.length).replace(/^\/+/, '')
+      : absPath;
+  }, [documentId, documents, workspacePath]);
 
   // This view renders the same inline image previews as the write view, so it
   // needs the same resolution. Without it, relative references resolved against
@@ -240,7 +248,7 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
       }),
       // Revise renders existing references but does not insert new ones, so
       // `@` stays inert here.
-    ], aMgr, { mode: 'revise' });
+    ], aMgr, { documentPath, mode: 'revise' });
     handleRef.current = handle;
     setEditorView(handle.view);
     const initial = useSettingsStore.getState().settings;
@@ -257,27 +265,11 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
     const sugCb = () => { if (handle.view.dom.isConnected) handle.view.dispatch({ effects: setSuggestionsEffect.of(sMgr.getSuggestions()) }); };
     sMgr.observe(sugCb);
 
-    const cm = (e: MouseEvent) => {
-      e.preventDefault();
-      const v = handleRef.current?.view;
-      if (!v) return;
-      const { from, to } = v.state.selection.main;
-      saved.current = { from, to };
-      setHasSelection(from !== to);
-      const click = v.posAtCoords({ x: e.clientX, y: e.clientY }) ?? from;
-      const hit = wordAt(v.state.doc.toString(), click);
-      spellHitRef.current = hit;
-      setSpellHit(hit);
-      setContextMenuPos({ x: e.clientX, y: e.clientY });
-    };
-    containerRef.current.addEventListener("contextmenu", cm);
-
     return () => {
       ydoc.getMap("meta").unobserve(obs);
       sMgr.unobserve(sugCb);
       aMgr.unobserve(reindexAnnotations);
       sMgr.unobserve(reindexSuggestions);
-      containerRef.current?.removeEventListener("contextmenu", cm);
       handle.destroy();
       handleRef.current = null;
       annManagerRef.current = null;
@@ -508,9 +500,9 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
     dispatchEdit(v, { changes: { from: s.from, to: s.to, insert: "" }, selection: { anchor: s.from } }, "delete");
   }, []);
 
-  const handleAddNote = useCallback(async (noteText: string) => {
+  const handleAddNote = useCallback(async (noteText: string, explicitRange?: { from: number; to: number }) => {
     if (!annManager) return;
-    const v = handleRef.current?.view, s = saved.current;
+    const v = handleRef.current?.view, s = explicitRange ?? saved.current;
     if (!v || !s) return;
     // The sidebar guards every other way of touching a note; this path had none
     // at all, so the context menu was a way around the permission check.
@@ -544,5 +536,5 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
   }, []);
 
 
-  return { containerRef, annManager, focusMode, contextMenuPos, hasSelection, spellHit, setEditorReadOnly, handleCopy, handleCut, handlePaste, handleDelete, handleAddNote, handleInsertLink, handleReplaceWord, onCloseContextMenu: useCallback(() => setContextMenuPos(null), []) };
+  return { containerRef, handleRef, annManager, focusMode, contextMenuPos, hasSelection, spellHit, setEditorReadOnly, handleCopy, handleCut, handlePaste, handleDelete, handleAddNote, handleInsertLink, handleReplaceWord, onCloseContextMenu: useCallback(() => setContextMenuPos(null), []) };
 }

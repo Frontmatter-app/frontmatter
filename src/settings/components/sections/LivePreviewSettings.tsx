@@ -55,9 +55,9 @@ export function LivePreviewSettings({ matches }: Props) {
   const Toggle = ({ settingKey }: { settingKey: LivePreviewElementKey }) => (
     <button
       onClick={() => toggle(settingKey)}
-      className="cursor-pointer py-1.5 px-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl font-medium text-xs flex items-center gap-2 select-none hover:bg-black/10 hover:border-black/20 dark:hover:bg-white/10"
+      className="cursor-pointer py-1.5 px-3 theme-bg-subtle border theme-border rounded-xl font-medium text-xs flex items-center gap-2 select-none theme-hover-bg-warm theme-hover-border"
     >
-      <span className={`w-2 h-2 rounded-full ${livePreview[settingKey] ? 'bg-emerald-500' : 'bg-gray-400'}`} />
+      <span className={`w-2 h-2 rounded-full ${livePreview[settingKey] ? 'theme-bg-success' : 'theme-bg-meta'}`} />
       {livePreview[settingKey] ? 'On' : 'Off'}
     </button>
   );
@@ -70,13 +70,13 @@ export function LivePreviewSettings({ matches }: Props) {
         onClick={() => !disabled && toggleHideSyntax(settingKey)}
         disabled={disabled}
         title={disabled ? 'Enable preview first' : 'Toggle markdown syntax visibility'}
-        className={`py-1.5 px-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl font-medium text-xs flex items-center gap-2 select-none ${
+        className={`py-1.5 px-3 theme-bg-subtle  border theme-border  rounded-xl font-medium text-xs flex items-center gap-2 select-none ${
           disabled
             ? 'opacity-40 cursor-not-allowed'
-            : 'cursor-pointer hover:bg-black/10 hover:border-black/20 dark:hover:bg-white/10'
+            : 'cursor-pointer theme-hover-bg-warm theme-hover-border '
         }`}
       >
-        <span className={`w-2 h-2 rounded-full ${livePreview.hideSyntax[settingKey] ? 'bg-emerald-500' : 'bg-gray-400'}`} />
+        <span className={`w-2 h-2 rounded-full ${livePreview.hideSyntax[settingKey] ? 'theme-bg-success' : 'theme-bg-meta'}`} />
         Hide syntax {livePreview.hideSyntax[settingKey] ? 'On' : 'Off'}
       </button>
     );

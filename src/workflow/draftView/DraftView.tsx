@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
 import { Compartment } from '@codemirror/state';
 import { EditorView, placeholder } from '@codemirror/view';
+import { openEditorContextMenu } from '../../components/EditorContextMenu';
 import { createEditor, EditorHandle } from '../../editor/createEditor';
 import { applyThemeVariablesToDOM, createFontTheme } from '../../editor/themes/themeConfig';
 import { refreshInlinePreviewEffect } from '../../editor/extensions/inlinePreview/settingsRefresh';
@@ -118,8 +119,17 @@ export function DraftView({ ydoc }: { ydoc: Y.Doc; title?: string }) {
 
   const maxWidth = WIDTH_MAP[settings.editorWidth ?? 'medium'];
 
+  const onContextMenu = useCallback((e: React.MouseEvent) => {
+    const view = handleRef.current?.view;
+    if (!view) return;
+    void openEditorContextMenu(view, e, { allowReferenceInsert: true });
+  }, []);
+
   return (
-    <div className={`w-full h-full frontmatter-editor-container ${focusMode ? 'focus-mode-active' : ''}`}>
+    <div
+      onContextMenu={onContextMenu}
+      className={`w-full h-full frontmatter-editor-container ${focusMode ? 'focus-mode-active' : ''}`}
+    >
       <div
         ref={containerRef}
         className="w-full h-full min-h-[300px] mx-auto"

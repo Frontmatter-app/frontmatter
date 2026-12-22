@@ -40,20 +40,20 @@ function StatTile({ icon, label, value, delta, footnote }: StatTileProps) {
     isGood === null
       ? 'opacity-55'
       : isGood
-        ? 'text-emerald-700 dark:text-emerald-400'
-        : 'text-red-700 dark:text-red-400';
+        ? 'theme-text-success'
+        : 'theme-text-danger';
 
   const DeltaIcon = direction === 'up' ? ArrowUp : direction === 'down' ? ArrowDown : Minus;
 
   return (
-    <div className="p-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-2xl flex flex-col gap-1.5">
+    <div className="p-3 theme-bg-subtle border theme-border rounded-2xl flex flex-col gap-1.5">
       <div className="flex items-center gap-1.5 opacity-70">
         {icon}
         <span className="text-[10px] font-bold uppercase tracking-wider">{label}</span>
       </div>
       <div className="text-lg font-bold leading-tight">{value}</div>
       {delta ? (
-        <div className="pt-1.5 border-t border-black/5 dark:border-white/5 text-[9px] font-medium flex items-center gap-1">
+        <div className="pt-1.5 border-t theme-border-soft text-[9px] font-medium flex items-center gap-1">
           <DeltaIcon className={`w-3 h-3 flex-shrink-0 ${deltaClass}`} aria-hidden />
           <span className={`font-bold ${deltaClass}`}>
             {direction === 'flat'
@@ -63,7 +63,7 @@ function StatTile({ icon, label, value, delta, footnote }: StatTileProps) {
           <span className="opacity-60">{delta.period}</span>
         </div>
       ) : (
-        <div className="pt-1.5 border-t border-black/5 dark:border-white/5 text-[9px] font-medium opacity-60">
+        <div className="pt-1.5 border-t theme-border-soft text-[9px] font-medium opacity-60">
           {footnote || 'No comparison yet'}
         </div>
       )}
@@ -93,7 +93,7 @@ export function StatsPanel({
   return (
     <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
       <StatTile
-        icon={<PenLine className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden />}
+        icon={<PenLine className="w-4 h-4 theme-text-success" aria-hidden />}
         label="Words written"
         value={formatCompact(wordsThisWeek)}
         delta={
@@ -110,14 +110,14 @@ export function StatsPanel({
       />
 
       <StatTile
-        icon={<Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden />}
+        icon={<Clock className="w-4 h-4 theme-text-success" aria-hidden />}
         label="Writing time"
         value={timeTodayStr}
         footnote={`${weeklyTimeStr} in the last 7 days`}
       />
 
       <StatTile
-        icon={<Zap className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden />}
+        icon={<Zap className="w-4 h-4 theme-text-success" aria-hidden />}
         label="Focus sessions"
         value={String(focusSessionsThisWeek)}
         footnote={
@@ -128,7 +128,7 @@ export function StatsPanel({
       />
 
       <StatTile
-        icon={<Gauge className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden />}
+        icon={<Gauge className="w-4 h-4 theme-text-success" aria-hidden />}
         label="Typing speed"
         value={hasSpeedSample ? `${metrics.typingSpeed.avgWpm} WPM` : '—'}
         footnote={

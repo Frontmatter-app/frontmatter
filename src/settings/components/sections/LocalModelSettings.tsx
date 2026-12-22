@@ -131,9 +131,9 @@ export function LocalModelSettings() {
         <button
           type="button"
           onClick={() => updateSettings({ localLlmEnabled: !settings.localLlmEnabled })}
-          className="cursor-pointer py-1.5 px-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl font-medium text-xs flex items-center gap-2 select-none hover:bg-black/10 dark:hover:bg-white/10"
+          className="cursor-pointer py-1.5 px-3 theme-bg-subtle border theme-border rounded-xl font-medium text-xs flex items-center gap-2 select-none theme-hover-bg-warm"
         >
-          <span className={`w-2 h-2 rounded-full ${settings.localLlmEnabled ? "bg-emerald-500" : "bg-gray-400"}`} />
+          <span className={`w-2 h-2 rounded-full ${settings.localLlmEnabled ? "theme-bg-success" : "theme-bg-meta"}`} />
           {settings.localLlmEnabled ? "Enabled" : "Disabled"}
         </button>
       </SettingRow>
@@ -148,7 +148,7 @@ export function LocalModelSettings() {
         <select
           value={settings.localLlmLanguage}
           onChange={(e) => updateSettings({ localLlmLanguage: e.target.value })}
-          className="p-1.5 text-xs bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl outline-none"
+          className="p-1.5 text-xs theme-bg-subtle border theme-border rounded-xl outline-none"
         >
           {LOCAL_MODEL_LANGUAGES.map((lang) => (
             <option key={lang.value} value={lang.value}>
@@ -159,13 +159,13 @@ export function LocalModelSettings() {
       </SettingRow>
 
       {runtimeUnavailable && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
+        <div className="rounded-xl border theme-border-warning-soft theme-bg-warning-soft px-3 py-2 text-[11px] leading-relaxed theme-text-warning">
           Built without <span className="font-mono">local-llm</span> (requires <span className="font-mono">cmake</span>). Rebuild with <span className="font-mono">--features local-llm</span> to run inference.
         </div>
       )}
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-700 dark:text-rose-300">
+        <div className="rounded-xl border theme-border-danger-soft theme-bg-danger-soft px-3 py-2 text-[11px] theme-text-danger">
           {error}
         </div>
       )}
@@ -188,19 +188,19 @@ export function LocalModelSettings() {
             return (
               <div
                 key={model.id}
-                className="rounded-xl border border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.02] p-3 flex flex-col gap-2"
+                className="rounded-xl border theme-border theme-bg-subtle p-3 flex flex-col gap-2"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-semibold">{model.name}</span>
                       {model.recommended && (
-                        <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-600 dark:text-blue-400">
+                        <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded theme-bg-tint theme-text-primary">
                           Recommended
                         </span>
                       )}
                       {isActive && (
-                        <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                        <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded theme-bg-success-soft theme-text-success">
                           Active
                         </span>
                       )}
@@ -216,7 +216,7 @@ export function LocalModelSettings() {
                       <button
                         type="button"
                         onClick={() => void handleCancel(model.id)}
-                        className="cursor-pointer py-1 px-2.5 rounded-lg border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 text-[11px] font-medium flex items-center gap-1 hover:bg-black/10 dark:hover:bg-white/10"
+                        className="cursor-pointer py-1 px-2.5 rounded-lg border theme-border theme-bg-subtle text-[11px] font-medium flex items-center gap-1 theme-hover-bg-warm"
                       >
                         <X className="w-3 h-3" /> Cancel
                       </button>
@@ -226,7 +226,7 @@ export function LocalModelSettings() {
                           <button
                             type="button"
                             onClick={() => handleSelect(model.id)}
-                            className="cursor-pointer py-1 px-2.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-[11px] font-medium flex items-center gap-1"
+                            className="cursor-pointer py-1 px-2.5 rounded-lg theme-bg-primary theme-hover-bg-primary theme-text-contrast text-[11px] font-medium flex items-center gap-1"
                           >
                             <Check className="w-3 h-3" /> Use
                           </button>
@@ -235,7 +235,7 @@ export function LocalModelSettings() {
                           type="button"
                           title={`Delete ${model.name}`}
                           onClick={() => void handleDelete(model)}
-                          className="cursor-pointer p-1.5 rounded-lg border border-black/10 dark:border-white/10 hover:bg-rose-500/10 hover:border-rose-500/30 hover:text-rose-600 dark:hover:text-rose-400"
+                          className="cursor-pointer p-1.5 rounded-lg border theme-border theme-hover-bg-danger-soft theme-hover-border-danger theme-hover-text-danger"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -244,7 +244,7 @@ export function LocalModelSettings() {
                       <button
                         type="button"
                         onClick={() => void handleDownload(model.id)}
-                        className="cursor-pointer py-1 px-2.5 rounded-lg border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-[11px] font-medium flex items-center gap-1"
+                        className="cursor-pointer py-1 px-2.5 rounded-lg border theme-border theme-bg-subtle theme-hover-bg-warm text-[11px] font-medium flex items-center gap-1"
                       >
                         <Download className="w-3 h-3" /> Download
                       </button>
@@ -254,9 +254,9 @@ export function LocalModelSettings() {
 
                 {isDownloading && (
                   <div className="flex flex-col gap-1">
-                    <div className="h-1.5 w-full rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                    <div className="h-1.5 w-full rounded-full theme-bg-warm overflow-hidden">
                       <div
-                        className="h-full bg-blue-500 transition-all duration-150"
+                        className="h-full theme-bg-primary transition-all duration-150"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -271,7 +271,7 @@ export function LocalModelSettings() {
         </div>
       )}
 
-      <div className="pt-3 border-t border-black/10 dark:border-white/10 flex flex-col gap-2.5">
+      <div className="pt-3 border-t theme-border flex flex-col gap-2.5">
         <SettingRow
           settingKey="adaptiveLearning"
           label="Adaptive Writing Profile"
@@ -287,9 +287,9 @@ export function LocalModelSettings() {
             <button
               type="button"
               onClick={() => updateSettings({ adaptiveLearning: !settings.adaptiveLearning })}
-              className="cursor-pointer py-1.5 px-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl font-medium text-xs flex items-center gap-2 select-none hover:bg-black/10 dark:hover:bg-white/10"
+              className="cursor-pointer py-1.5 px-3 theme-bg-subtle border theme-border rounded-xl font-medium text-xs flex items-center gap-2 select-none theme-hover-bg-warm"
             >
-              <span className={`w-2 h-2 rounded-full ${settings.adaptiveLearning ? "bg-emerald-500" : "bg-gray-400"}`} />
+              <span className={`w-2 h-2 rounded-full ${settings.adaptiveLearning ? "theme-bg-success" : "theme-bg-meta"}`} />
               {settings.adaptiveLearning ? "On" : "Off"}
             </button>
             <button
@@ -298,7 +298,7 @@ export function LocalModelSettings() {
                 resetProfile();
                 showToast("Writing profile reset.");
               }}
-              className="cursor-pointer py-1.5 px-2.5 rounded-xl border border-black/10 dark:border-white/10 text-[11px] font-medium opacity-75 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5"
+              className="cursor-pointer py-1.5 px-2.5 rounded-xl border theme-border text-[11px] font-medium opacity-75 hover:opacity-100 theme-hover-bg-subtle"
             >
               Reset
             </button>
@@ -310,7 +310,7 @@ export function LocalModelSettings() {
             {profile.personalDictionary.map((word) => (
               <span
                 key={word}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 text-[11px]"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border theme-border theme-bg-subtle text-[11px]"
               >
                 {word}
                 <button

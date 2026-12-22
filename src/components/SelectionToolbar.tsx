@@ -28,19 +28,55 @@ function computeToolbarPosition(
 ): { x: number; y: number } | null {
   if (!view.dom.isConnected) return null;
   const maxPos = view.state.doc.length;
-  const coordsFrom = view.coordsAtPos(Math.min(from, maxPos));
-  const coordsTo = view.coordsAtPos(Math.min(to, maxPos));
-  if (!coordsFrom) return null;
+  const clampedFrom = Math.max(0, Math.min(from, maxPos));
+  const clampedTo = Math.max(clampedFrom, Math.min(to, maxPos));
+  const coordsFrom = view.coordsAtPos(clampedFrom, 1);
+  const coordsTo = view.coordsAtPos(clampedTo, -1);
+  if (!coordsFrom && !coordsTo) return null;
 
-  const anchorX = coordsTo ? (coordsFrom.left + coordsTo.right) / 2 : coordsFrom.left;
-  const anchorY = coordsFrom.top - 8;
+  const sameLine = Boolean(
+    coordsFrom && coordsTo && Math.abs(coordsTo.top - coordsFrom.top) <= 6,
+  );
+
+  let anchorX: number;
+  if (sameLine && coordsFrom && coordsTo) {
+    anchorX = (coordsFrom.left + coordsTo.right) / 2;
+  } else {
+    const contentRect = view.contentDOM.getBoundingClientRect();
+    if (contentRect.width > 0) {
+      anchorX = (contentRect.left + contentRect.right) / 2;
+    } else {
+      const ref = coordsFrom ?? coordsTo!;
+      anchorX = (ref.left + ref.right) / 2;
+    }
+  }
 
   let x = anchorX - width / 2;
-  let y = anchorY - height - 4;
   if (x < VIEWPORT_MARGIN) x = VIEWPORT_MARGIN;
-  if (x + width > window.innerWidth - VIEWPORT_MARGIN) x = window.innerWidth - width - VIEWPORT_MARGIN;
-  if (y < VIEWPORT_MARGIN) y = coordsFrom.bottom + 8;
-  if (y + height > window.innerHeight - VIEWPORT_MARGIN) y = window.innerHeight - height - VIEWPORT_MARGIN;
+  if (x + width > window.innerWidth - VIEWPORT_MARGIN) {
+    x = Math.max(VIEWPORT_MARGIN, window.innerWidth - width - VIEWPORT_MARGIN);
+  }
+
+  const topRef = coordsFrom ?? coordsTo!;
+  const bottomRef = coordsTo ?? coordsFrom!;
+  let y = topRef.top - height - 10;
+
+  if (y < VIEWPORT_MARGIN) {
+    if (
+      bottomRef.bottom >= VIEWPORT_MARGIN &&
+      bottomRef.bottom + 10 + height <= window.innerHeight - VIEWPORT_MARGIN
+    ) {
+      y = bottomRef.bottom + 10;
+    } else if (topRef.bottom >= VIEWPORT_MARGIN) {
+      y = topRef.bottom + 10;
+    } else {
+      y = VIEWPORT_MARGIN;
+    }
+  }
+
+  if (y + height > window.innerHeight - VIEWPORT_MARGIN) {
+    y = Math.max(VIEWPORT_MARGIN, window.innerHeight - height - VIEWPORT_MARGIN);
+  }
 
   return { x, y };
 }
@@ -216,7 +252,7 @@ export function SelectionToolbar({ view, from, to, onClose, documentId, imageCon
         gap: 8,
         transition: 'background 0.08s',
       }}
-      onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--editor-accent-bg, rgba(128,128,128,0.08))')}
+      onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ds-tint)')}
       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
     >
       {label}
@@ -239,12 +275,10 @@ export function SelectionToolbar({ view, from, to, onClose, documentId, imageCon
           gap: '2px',
           padding: '4px 6px',
           borderRadius: '12px',
-          background: 'color-mix(in srgb, var(--editor-bg-color, #ffffff) 92%, transparent)',
-          backdropFilter: 'blur(24px) saturate(1.6)',
-          WebkitBackdropFilter: 'blur(24px) saturate(1.6)',
-          border: '1px solid rgba(128,128,128,0.14)',
-          boxShadow: '0 8px 30px rgba(0,0,0,0.14), 0 2px 8px rgba(0,0,0,0.08)',
-          fontFamily: 'var(--font-sans, system-ui, sans-serif)',
+          background: 'var(--ds-surface)',
+          border: '1px solid var(--ds-border)',
+          boxShadow: 'var(--ds-shadow-raised)',
+          fontFamily: 'var(--ds-font)',
           userSelect: 'none',
         }}
       >
@@ -266,13 +300,13 @@ export function SelectionToolbar({ view, from, to, onClose, documentId, imageCon
               height: 32,
               borderRadius: 8,
               border: 'none',
-              background: cmd.id === 'image' && imageMenuOpen ? 'rgba(128,128,128,0.14)' : 'transparent',
-              color: 'var(--editor-text-color, #111)',
+              background: cmd.id === 'image' && imageMenuOpen ? 'var(--ds-surface-warm)' : 'transparent',
+              color: 'var(--ds-fg)',
               cursor: 'pointer',
               transition: 'background 0.08s',
               outline: 'none',
             }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(128,128,128,0.12)'; }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--ds-surface-warm)'; }}
             onMouseLeave={(e) => {
               if (!(cmd.id === 'image' && imageMenuOpen)) {
                 e.currentTarget.style.background = 'transparent';
@@ -294,13 +328,11 @@ export function SelectionToolbar({ view, from, to, onClose, documentId, imageCon
             zIndex: 901,
             minWidth: 190,
             borderRadius: 12,
-            background: 'color-mix(in srgb, var(--editor-bg-color, #ffffff) 94%, transparent)',
-            backdropFilter: 'blur(24px) saturate(1.6)',
-            WebkitBackdropFilter: 'blur(24px) saturate(1.6)',
-            border: '1px solid rgba(128,128,128,0.14)',
-            boxShadow: '0 12px 40px rgba(0,0,0,0.16), 0 2px 8px rgba(0,0,0,0.08)',
+            background: 'var(--ds-surface)',
+            border: '1px solid var(--ds-border)',
+            boxShadow: 'var(--ds-shadow-raised)',
             padding: '4px 0',
-            fontFamily: 'var(--font-sans, system-ui, sans-serif)',
+            fontFamily: 'var(--ds-font)',
             userSelect: 'none',
           }}
         >

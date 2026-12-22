@@ -5,6 +5,11 @@ import type { ResolvedObject } from './transclusionTypes';
 import { mapToResolvedObject } from './transclusionTypes';
 import { referenceContextField } from './referenceContext';
 import { scanMarkers } from './shared/transclusionUtils';
+import {
+  scanLiveReferenceBlocks,
+  toWorkspaceObjectPayload,
+} from './shared/liveReferenceScanner';
+import { registry } from '../../yjs/DocumentRegistry';
 import StatusWidget from './transclusionWidget';
 
 export type { ResolvedObject, TransclusionRange } from './transclusionTypes';
@@ -102,7 +107,7 @@ function buildDecorations(state: EditorState, resolved: { [id: string]: Resoluti
 
     decorations.push(
       Decoration.widget({
-        widget: new StatusWidget(range.type, range.id, name, status, false, obj),
+        widget: new StatusWidget(range.type, range.id, name, status, false, obj, range.startPos),
         side: -1,
         block: true,
       }).range(state.doc.line(startLine).from),
@@ -141,6 +146,34 @@ export function resolveMarkerObject(id: string): Promise<any | null> {
   return invoke<any>('get_object_by_marker', { marker: id });
 }
 
+function findLiveObjectByMarker(id: string, view?: EditorView): any | null {
+  if (view) {
+    const docPath = view.state.field(referenceContextField, false)?.docPath || 'current.md';
+    const hit = scanLiveReferenceBlocks(view.state.doc.toString(), docPath).find(
+      (b) => b.refId === id,
+    );
+    if (hit) return toWorkspaceObjectPayload(hit);
+  }
+
+  for (const openDoc of registry.getOpenDocuments()) {
+    const openPath = openDoc.filePath || `__cloud__/${openDoc.documentId}.md`;
+    const hit = scanLiveReferenceBlocks(openDoc.markdown, openPath).find((b) => b.refId === id);
+    if (hit) return toWorkspaceObjectPayload(hit);
+  }
+
+  return null;
+}
+
+/**
+ * Resolves a marker against unsaved live editor buffers first, falling back to
+ * the workspace SQLite index for closed files and legacy UUID markers.
+ */
+export async function resolveMarkerWithLiveFallback(id: string, view?: EditorView): Promise<any | null> {
+  const live = findLiveObjectByMarker(id, view);
+  if (live) return live;
+  return resolveMarkerObject(id);
+}
+
 export const transclusionPlugin = ViewPlugin.fromClass(
   class {
     loading = new Set<string>();
@@ -150,10 +183,53 @@ export const transclusionPlugin = ViewPlugin.fromClass(
     }
 
     update(update: ViewUpdate) {
-      // Only a document change can introduce a marker. Rescanning on every
-      // effect-bearing transaction meant a full-document regex sweep for each
-      // remote cursor move in a shared room.
-      if (update.docChanged) this.loadMissing(update.view);
+      // Only a document change can introduce a marker or modify an in-file
+      // source block referenced below.
+      if (update.docChanged) {
+        Promise.resolve().then(() => {
+          this.loadMissing(update.view);
+          this.refreshLiveSourceHashes(update.view);
+        });
+      }
+    }
+
+    refreshLiveSourceHashes(view: EditorView) {
+      if (!view.dom.isConnected) return;
+      const resolved = view.state.field(resolvedObjectsField);
+      const { ranges } =
+        view.state.field(transclusionMarkersField, false) ?? scanMarkers(view.state.doc.toString());
+      if (ranges.length === 0) return;
+
+      const docPath = view.state.field(referenceContextField, false)?.docPath || 'current.md';
+      const liveByRef = new Map(
+        scanLiveReferenceBlocks(view.state.doc.toString(), docPath)
+          .filter((b) => b.refId !== null)
+          .map((b) => [b.refId!, b]),
+      );
+
+      const effects: StateEffect<{ id: string; object: Resolution }>[] = [];
+      const checked = new Set<string>();
+      for (const range of ranges) {
+        if (checked.has(range.id)) continue;
+        checked.add(range.id);
+
+        const live = liveByRef.get(range.id);
+        if (!live) continue;
+        const current = resolved[range.id];
+        if (
+          !current ||
+          current.content_hash !== live.contentHash ||
+          current.start_line !== live.startLine
+        ) {
+          const updated = mapToResolvedObject(range.id, toWorkspaceObjectPayload(live));
+          updated.transclusion_hash = current?.transclusion_hash;
+          effects.push(setTransclusionObjectEffect.of({ id: range.id, object: updated }));
+        }
+      }
+
+      if (effects.length > 0 && view.dom.isConnected) {
+        view.dispatch({ effects });
+      }
     }
 
     loadMissing(view: EditorView) {
@@ -173,7 +249,7 @@ export const transclusionPlugin = ViewPlugin.fromClass(
           : undefined;
 
         Promise.all([
-          resolveMarkerObject(id),
+          resolveMarkerWithLiveFallback(id, view),
           sharedHash
             ? Promise.resolve(sharedHash)
             : invoke<string | null>('get_transclusion_hash', { objectUuid: id }),

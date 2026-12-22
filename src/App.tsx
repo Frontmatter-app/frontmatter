@@ -57,7 +57,7 @@ function MainApp() {
 
   return (
     <div
-      className={`min-h-screen h-screen w-screen bg-[var(--editor-secondary-bg)] text-[var(--editor-text-color)] selection:bg-blue-100 flex flex-col overflow-hidden ${iconStyleClass}`}
+      className={`min-h-screen h-screen w-screen bg-[var(--editor-secondary-bg)] text-[var(--editor-text-color)] flex flex-col overflow-hidden ${iconStyleClass}`}
       style={{
         fontFamily: settings.fontFamily || 'var(--editor-font-family)',
         transition: 'background-color 0.3s ease, color 0.3s ease',

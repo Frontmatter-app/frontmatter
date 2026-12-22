@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import * as Y from "yjs";
-import { EditorContextMenu } from "../../components/EditorContextMenu";
+import { openEditorContextMenu } from "../../components/EditorContextMenu";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
 import { useWorkspacePermissions } from "../../permissions/useRepoPermissions";
 import { useReviseEditor } from "./useReviseEditor";
+import { getContextFromYdoc } from "../../images/imageContext";
 import { ReadOnlyNotice, readOnlyReasonFor, type ReadOnlyReason } from "../../components/ReadOnlyNotice";
 
 export function ReviseView({
@@ -18,20 +19,16 @@ export function ReviseView({
   const [readOnlyReason, setReadOnlyReason] = useState<ReadOnlyReason | null>(null);
   const {
     containerRef,
+    handleRef,
     focusMode,
-    contextMenuPos,
-    hasSelection,
     setEditorReadOnly,
-    handleCopy,
-    handleCut,
-    handlePaste,
-    handleDelete,
     handleAddNote,
-    handleInsertLink,
-    handleReplaceWord,
-    spellHit,
-    onCloseContextMenu,
   } = useReviseEditor(ydoc, documentId);
+
+  const imageContext = useMemo(() => {
+    if (!ydoc) return null;
+    return getContextFromYdoc(ydoc);
+  }, [ydoc]);
 
   useEffect(() => {
     if (!documentId) {
@@ -51,25 +48,25 @@ export function ReviseView({
     setEditorReadOnly(reason !== null);
   }, [documentId, documents, perms, setEditorReadOnly]);
 
+  const onContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      const view = handleRef.current?.view;
+      if (!view) return;
+      void openEditorContextMenu(view, e, {
+        imageContext,
+        onAddNote: (note, range) => handleAddNote(note, range),
+      });
+    },
+    [handleRef, imageContext, handleAddNote],
+  );
+
   return (
     <div
+      onContextMenu={onContextMenu}
       className={`w-full min-h-full pb-32 frontmatter-editor-container ${focusMode ? "focus-mode-active" : ""}`}
     >
       <ReadOnlyNotice reason={readOnlyReason} />
       <div ref={containerRef} dir="auto" className="w-full min-h-[300px]" data-stage="revise" />
-      <EditorContextMenu
-        position={contextMenuPos}
-        hasSelection={hasSelection}
-        onClose={onCloseContextMenu}
-        onCopy={handleCopy}
-        onCut={handleCut}
-        onPaste={handlePaste}
-        onAddNote={handleAddNote}
-        onInsertLink={handleInsertLink}
-        onDelete={handleDelete}
-        spellWord={spellHit?.word}
-        onReplaceWord={handleReplaceWord}
-      />
     </div>
   );
 }

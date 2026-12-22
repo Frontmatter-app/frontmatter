@@ -1,48 +1,62 @@
+import { Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { showNativePrompt } from '../../components/PromptDialog';
 import type { FormatCommand } from './types';
 
-function wrapInline(view: EditorView, wrap: string): void {
+function wrapDouble(view: EditorView, ch: string): void {
+  if (view.state.readOnly) return;
   const { from, to } = view.state.selection.main;
   const sel = view.state.sliceDoc(from, to);
-  const double = wrap + wrap;
-  if (sel.startsWith(double) && sel.endsWith(double)) {
+  const double = ch + ch;
+  if (sel.length >= double.length * 2 && sel.startsWith(double) && sel.endsWith(double)) {
     view.dispatch({
       changes: { from, to, insert: sel.slice(double.length, sel.length - double.length) },
       selection: { anchor: from, head: to - double.length * 2 },
-    });
-  } else if (sel.startsWith(wrap) && sel.endsWith(wrap)) {
-    view.dispatch({
-      changes: { from, to, insert: sel.slice(wrap.length, sel.length - wrap.length) },
-      selection: { anchor: from, head: to - wrap.length * 2 },
+      annotations: Transaction.userEvent.of('input'),
     });
   } else {
     view.dispatch({
       changes: { from, to, insert: double + sel + double },
       selection: { anchor: from + double.length, head: to + double.length },
+      annotations: Transaction.userEvent.of('input'),
     });
   }
   view.focus();
 }
 
-function wrapPair(view: EditorView, before: string, after: string): void {
+function wrapPair(view: EditorView, before: string, after: string, altMarker?: string): void {
+  if (view.state.readOnly) return;
   const { from, to } = view.state.selection.main;
   const sel = view.state.sliceDoc(from, to);
-  if (sel.startsWith(before) && sel.endsWith(after)) {
+  if (sel.length >= before.length + after.length && sel.startsWith(before) && sel.endsWith(after)) {
     view.dispatch({
       changes: { from, to, insert: sel.slice(before.length, sel.length - after.length) },
       selection: { anchor: from, head: to - before.length - after.length },
+      annotations: Transaction.userEvent.of('input'),
+    });
+  } else if (
+    altMarker &&
+    sel.length >= altMarker.length * 2 &&
+    sel.startsWith(altMarker) &&
+    sel.endsWith(altMarker)
+  ) {
+    view.dispatch({
+      changes: { from, to, insert: sel.slice(altMarker.length, sel.length - altMarker.length) },
+      selection: { anchor: from, head: to - altMarker.length * 2 },
+      annotations: Transaction.userEvent.of('input'),
     });
   } else {
     view.dispatch({
       changes: { from, to, insert: before + sel + after },
       selection: { anchor: from + before.length, head: to + before.length },
+      annotations: Transaction.userEvent.of('input'),
     });
   }
   view.focus();
 }
 
 function toggleHeading(view: EditorView): void {
+  if (view.state.readOnly) return;
   const line = view.state.doc.lineAt(view.state.selection.main.head);
   const match = line.text.match(/^(#{1,6})\s/);
   if (match) {
@@ -50,40 +64,120 @@ function toggleHeading(view: EditorView): void {
     if (nextLevel === 0) {
       view.dispatch({
         changes: { from: line.from, to: line.from + match[0].length, insert: '' },
+        annotations: Transaction.userEvent.of('input'),
       });
     } else {
       const newMark = '#'.repeat(nextLevel) + ' ';
       view.dispatch({
         changes: { from: line.from, to: line.from + match[0].length, insert: newMark },
+        annotations: Transaction.userEvent.of('input'),
       });
     }
   } else {
     view.dispatch({
       changes: { from: line.from, insert: '# ' },
       selection: { anchor: line.from + 2 },
+      annotations: Transaction.userEvent.of('input'),
     });
   }
   view.focus();
 }
 
+export function setHeadingLevel(view: EditorView, level: 1 | 2 | 3 | 4): void {
+  if (view.state.readOnly) return;
+  const line = view.state.doc.lineAt(view.state.selection.main.head);
+  const match = line.text.match(/^(#{1,6})\s+/);
+  const targetPrefix = `${'#'.repeat(level)} `;
+  if (match && match[1].length === level) {
+    view.dispatch({
+      changes: { from: line.from, to: line.from + match[0].length, insert: '' },
+      annotations: Transaction.userEvent.of('input'),
+    });
+  } else if (match) {
+    view.dispatch({
+      changes: { from: line.from, to: line.from + match[0].length, insert: targetPrefix },
+      annotations: Transaction.userEvent.of('input'),
+    });
+  } else {
+    view.dispatch({
+      changes: { from: line.from, insert: targetPrefix },
+      selection: { anchor: line.from + targetPrefix.length + (view.state.selection.main.head - line.from) },
+      annotations: Transaction.userEvent.of('input'),
+    });
+  }
+  view.focus();
+}
+
+export function toggleLinePrefix(view: EditorView, prefix: string, detectRe: RegExp): void {
+  if (view.state.readOnly) return;
+  const { from, to } = view.state.selection.main;
+  const startLine = view.state.doc.lineAt(from).number;
+  const endLine = view.state.doc.lineAt(to).number;
+  const changes: Array<{ from: number; to: number; insert: string }> = [];
+
+  let allHavePrefix = true;
+  for (let l = startLine; l <= endLine; l++) {
+    if (!detectRe.test(view.state.doc.line(l).text)) {
+      allHavePrefix = false;
+      break;
+    }
+  }
+
+  for (let l = startLine; l <= endLine; l++) {
+    const line = view.state.doc.line(l);
+    if (allHavePrefix) {
+      const m = line.text.match(detectRe);
+      if (m) changes.push({ from: line.from, to: line.from + m[0].length, insert: '' });
+    } else {
+      changes.push({ from: line.from, to: line.from, insert: prefix });
+    }
+  }
+
+  if (changes.length > 0) {
+    view.dispatch({ changes, annotations: Transaction.userEvent.of('input') });
+  }
+  view.focus();
+}
+
+export function insertMarkdownBlock(view: EditorView, snippet: string, cursorOffsetInSnippet: number): void {
+  if (view.state.readOnly) return;
+  const pos = view.state.selection.main.head;
+  const line = view.state.doc.lineAt(pos);
+  const needsLeadingNewline = line.text.trim().length > 0;
+  const prefix = needsLeadingNewline ? '\n\n' : '';
+  const insertAt = needsLeadingNewline ? line.to : pos;
+  const fullInsert = `${prefix}${snippet}\n`;
+  view.dispatch({
+    changes: { from: insertAt, to: insertAt, insert: fullInsert },
+    selection: { anchor: insertAt + prefix.length + cursorOffsetInSnippet },
+    scrollIntoView: true,
+    annotations: Transaction.userEvent.of('input'),
+  });
+  view.focus();
+}
+
 export function applyLink(view: EditorView, url: string): void {
+  if (view.state.readOnly) return;
   const { from, to } = view.state.selection.main;
   const sel = view.state.sliceDoc(from, to);
   const text = sel || 'link';
   view.dispatch({
     changes: { from, to, insert: `[${text}](${url})` },
     selection: { anchor: from + 1, head: from + 1 + text.length },
+    annotations: Transaction.userEvent.of('input'),
   });
   view.focus();
 }
 
 export function applyImage(view: EditorView, url: string, alt?: string): void {
+  if (view.state.readOnly) return;
   const { from, to } = view.state.selection.main;
   const sel = view.state.sliceDoc(from, to);
   const altText = alt || sel || 'image';
   view.dispatch({
     changes: { from, to, insert: `![${altText}](${url})` },
     selection: { anchor: from, head: from + `![${altText}](${url})`.length },
+    annotations: Transaction.userEvent.of('input'),
   });
   view.focus();
 }
@@ -111,12 +205,12 @@ const HEADING_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height=
 
 export const boldCommand: FormatCommand = {
   id: 'bold', label: 'Bold', icon: BOLD_ICON, shortcut: '⌘B',
-  apply: (view) => wrapInline(view, '*'),
+  apply: (view) => wrapDouble(view, '*'),
 };
 
 export const italicCommand: FormatCommand = {
   id: 'italic', label: 'Italic', icon: ITALIC_ICON, shortcut: '⌘I',
-  apply: (view) => wrapInline(view, '_'),
+  apply: (view) => wrapPair(view, '*', '*', '_'),
 };
 
 export const underlineCommand: FormatCommand = {
@@ -126,12 +220,12 @@ export const underlineCommand: FormatCommand = {
 
 export const strikethroughCommand: FormatCommand = {
   id: 'strikethrough', label: 'Strikethrough', icon: STRIKE_ICON,
-  apply: (view) => wrapInline(view, '~'),
+  apply: (view) => wrapDouble(view, '~'),
 };
 
 export const codeCommand: FormatCommand = {
   id: 'code', label: 'Code', icon: CODE_ICON, shortcut: '⌘E',
-  apply: (view) => wrapInline(view, '`'),
+  apply: (view) => wrapPair(view, '`', '`'),
 };
 
 export const linkCommand: FormatCommand = {

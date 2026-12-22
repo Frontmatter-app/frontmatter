@@ -195,29 +195,29 @@ export const proseLintTheme = EditorView.theme({
     boxShadow: "inset 0 -1px 0 0 currentColor",
   },
   ".cm-prose-very-hard": {
-    backgroundColor: "color-mix(in srgb, var(--editor-bg-color, #fff) 76%, #f43f5e 24%)",
+    backgroundColor: "color-mix(in srgb, var(--editor-bg-color) 76%, var(--editor-error) 24%)",
     color: "inherit",
-    boxShadow: "inset 0 -1.5px 0 0 rgba(244, 63, 94, 0.75)",
+    boxShadow: "inset 0 -1.5px 0 0 color-mix(in srgb, var(--editor-error) 75%, transparent)",
   },
   ".cm-prose-hard": {
-    backgroundColor: "color-mix(in srgb, var(--editor-bg-color, #fff) 78%, #f59e0b 22%)",
-    boxShadow: "inset 0 -1.5px 0 0 rgba(245, 158, 11, 0.75)",
+    backgroundColor: "color-mix(in srgb, var(--editor-bg-color) 78%, var(--editor-warning) 22%)",
+    boxShadow: "inset 0 -1.5px 0 0 color-mix(in srgb, var(--editor-warning) 75%, transparent)",
   },
   ".cm-prose-passive": {
     backgroundColor: "transparent",
-    boxShadow: "inset 0 -1.5px 0 0 rgba(16, 185, 129, 0.55)",
+    boxShadow: "inset 0 -1.5px 0 0 color-mix(in srgb, var(--editor-success) 55%, transparent)",
   },
   ".cm-prose-adverb": {
     backgroundColor: "transparent",
-    boxShadow: "inset 0 -1.5px 0 0 rgba(59, 130, 246, 0.55)",
+    boxShadow: "inset 0 -1.5px 0 0 color-mix(in srgb, var(--editor-info) 55%, transparent)",
   },
   ".cm-prose-complex": {
     backgroundColor: "transparent",
-    boxShadow: "inset 0 -1.5px 0 0 rgba(168, 85, 247, 0.55)",
+    boxShadow: "inset 0 -1.5px 0 0 color-mix(in srgb, var(--editor-accent) 55%, transparent)",
   },
   ".cm-prose-inclusive": {
     backgroundColor: "transparent",
-    boxShadow: "inset 0 -2px 0 0 rgba(20, 184, 166, 0.85)",
+    boxShadow: "inset 0 -2px 0 0 color-mix(in srgb, var(--editor-info) 85%, transparent)",
   },
   // Grammar is the one category that means "this is wrong" rather than "this
   // could be better", so it gets the underline a spell checker would draw
@@ -238,11 +238,11 @@ export const proseLintTheme = EditorView.theme({
     backgroundColor: "transparent",
     textDecorationLine: "underline",
     textDecorationStyle: "wavy",
-    textDecorationColor: "rgba(244, 63, 94, 0.9)",
+    textDecorationColor: "color-mix(in srgb, var(--editor-error) 90%, transparent)",
     textDecorationSkipInk: "none",
     WebkitTextDecorationLine: "underline",
     WebkitTextDecorationStyle: "wavy",
-    WebkitTextDecorationColor: "rgba(244, 63, 94, 0.9)",
+    WebkitTextDecorationColor: "color-mix(in srgb, var(--editor-error) 90%, transparent)",
     // The name WebKit had for skip-ink before it took the standard one.
     WebkitTextDecorationSkip: "none",
     textUnderlineOffset: "3px",
@@ -251,7 +251,7 @@ export const proseLintTheme = EditorView.theme({
   // The sole indicator of which issue a card refers to, now that revealing one
   // no longer selects it, so it has to be unmistakable on its own.
   ".cm-prose-active": {
-    outline: "2px solid color-mix(in srgb, var(--editor-text-color, #000) 55%, transparent)",
+    outline: "2px solid color-mix(in srgb, var(--editor-text-color) 55%, transparent)",
     outlineOffset: "2px",
     borderRadius: "3px",
   },
@@ -261,10 +261,10 @@ export const proseLintTheme = EditorView.theme({
     borderRadius: "0.6rem",
     fontSize: "11px",
     lineHeight: "1.5",
-    background: "var(--editor-bg-color, #fff)",
-    color: "var(--editor-text-color, #000)",
-    border: "1px solid rgba(127, 127, 127, 0.25)",
-    boxShadow: "0 8px 24px rgba(0, 0, 0, 0.18)",
+    background: "var(--editor-bg-color)",
+    color: "var(--editor-text-color)",
+    border: "1px solid var(--editor-border)",
+    boxShadow: "var(--ds-shadow-raised)",
   },
   ".cm-prose-tooltip .cm-prose-tooltip-rule": {
     fontFamily: "ui-monospace, monospace",
@@ -296,7 +296,7 @@ function createLintTooltip(options: ProseLintOptions) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = label;
-    button.style.cssText = "display:inline-block;margin:4px 4px 0 0;padding:2px 6px;border-radius:6px;border:1px solid rgba(127,127,127,.25);background:transparent;color:inherit;cursor:pointer;font:inherit;";
+    button.style.cssText = "display:inline-block;margin:4px 4px 0 0;padding:2px 6px;border-radius:6px;border:1px solid var(--editor-border);background:transparent;color:inherit;cursor:pointer;font:inherit;";
     button.addEventListener("mousedown", (event) => {
       event.preventDefault();
       onClick();

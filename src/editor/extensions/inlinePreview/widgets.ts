@@ -1,5 +1,5 @@
 import { EditorView, WidgetType } from '@codemirror/view';
-import { markdown, type MarkdownReferences } from './markdown';
+import { markdown, normalizeMarkdownUrl, type MarkdownReferences } from './markdown';
 import { resolveImageUrl } from '../../../images/imageService';
 
 /**
@@ -78,6 +78,8 @@ export class ImageWidget extends WidgetType {
     readonly inline: boolean,
     readonly from?: number,
     readonly to?: number,
+    readonly linkUrl?: string,
+    readonly linkTitle?: string,
   ) {
     super();
     this.parsedDim = parseImageDimensions(alt);
@@ -88,8 +90,8 @@ export class ImageWidget extends WidgetType {
       other.url === this.url &&
       other.alt === this.alt &&
       other.inline === this.inline &&
-      other.from === this.from &&
-      other.to === this.to
+      other.linkUrl === this.linkUrl &&
+      other.linkTitle === this.linkTitle
     );
   }
 
@@ -118,17 +120,23 @@ export class ImageWidget extends WidgetType {
       img.dataset.inlinePreviewImage = 'true';
       img.dataset.imageUrl = this.url;
       img.dataset.imageAlt = cleanAlt;
-      if (this.from !== undefined) img.dataset.sourceFrom = String(this.from);
-      if (this.to !== undefined) img.dataset.sourceTo = String(this.to);
       attachImageLifecycleHandlers(img, view);
+      if (this.linkUrl) {
+        const a = document.createElement('a');
+        a.href = this.linkUrl;
+        a.dataset.inlinePreviewLink = this.linkUrl;
+        a.title = this.linkTitle ? `${this.linkTitle} - Cmd/Ctrl-click to open` : 'Cmd/Ctrl-click to open';
+        a.style.cssText = 'color:var(--editor-link-color);text-decoration:none;cursor:pointer;display:inline-block';
+        a.appendChild(img);
+        return a;
+      }
       return img;
     }
 
     const container = document.createElement('div');
     container.className = 'cm-block-preview cm-block-image-preview inline-image-preview-container';
-    if (this.from !== undefined) container.dataset.sourceFrom = String(this.from);
-    if (this.to !== undefined) container.dataset.sourceTo = String(this.to);
     container.dataset.isBlockPreview = 'true';
+    container.dataset.blockPreviewKind = 'image';
 
     const img = document.createElement('img');
     img.className = 'cm-block-image-preview-media';
@@ -142,8 +150,6 @@ export class ImageWidget extends WidgetType {
     img.dataset.inlinePreviewImage = 'true';
     img.dataset.imageUrl = this.url;
     img.dataset.imageAlt = cleanAlt;
-    if (this.from !== undefined) img.dataset.sourceFrom = String(this.from);
-    if (this.to !== undefined) img.dataset.sourceTo = String(this.to);
     attachImageLifecycleHandlers(img, view);
     container.appendChild(img);
 
@@ -198,6 +204,36 @@ function renderTableCached(rawMarkdown: string, references: MarkdownReferences):
   return html;
 }
 
+function annotateTableDOM(table: HTMLTableElement) {
+  const headRows = table.querySelectorAll('thead > tr');
+  headRows.forEach((tr, rowIdx) => {
+    (tr as HTMLElement).dataset.tableLine = String(rowIdx);
+    Array.from(tr.children).forEach((cell, colIdx) => {
+      (cell as HTMLElement).dataset.tableCol = String(colIdx);
+    });
+  });
+
+  const bodyRows = table.querySelectorAll('tbody > tr');
+  bodyRows.forEach((tr, rowIdx) => {
+    // Line offset 0 is the header row and 1 is the separator row.
+    (tr as HTMLElement).dataset.tableLine = String(rowIdx + 2);
+    Array.from(tr.children).forEach((cell, colIdx) => {
+      (cell as HTMLElement).dataset.tableCol = String(colIdx);
+    });
+  });
+
+  const links = table.querySelectorAll('a[href]');
+  links.forEach((anchor) => {
+    const a = anchor as HTMLAnchorElement;
+    const rawHref = a.getAttribute('href') ?? '';
+    if (normalizeMarkdownUrl(rawHref) !== '') {
+      a.dataset.inlinePreviewLink = rawHref;
+      const existingTitle = a.getAttribute('title');
+      a.title = existingTitle ? `${existingTitle} - Cmd/Ctrl-click to open` : 'Cmd/Ctrl-click to open';
+    }
+  });
+}
+
 export class TableWidget extends WidgetType {
   constructor(
     readonly rawMarkdown: string,
@@ -210,7 +246,6 @@ export class TableWidget extends WidgetType {
   eq(other: TableWidget) {
     return (
       other.rawMarkdown === this.rawMarkdown &&
-      other.from === this.from &&
       sameReferences(other.references, this.references)
     );
   }
@@ -226,14 +261,20 @@ export class TableWidget extends WidgetType {
   toDOM() {
     const wrap = document.createElement('div');
     wrap.className = 'cm-block-preview cm-table-preview-wrap';
-    if (this.from !== undefined) wrap.dataset.sourceFrom = String(this.from);
     wrap.dataset.isBlockPreview = 'true';
+    wrap.dataset.blockPreviewKind = 'table';
 
     const rendered = document.createElement('div');
     rendered.innerHTML = renderTableCached(this.rawMarkdown, this.references);
     const table = rendered.querySelector('table');
-    if (!table) return wrap;
+    if (!table) {
+      const fallback = document.createElement('pre');
+      fallback.textContent = this.rawMarkdown;
+      wrap.appendChild(fallback);
+      return wrap;
+    }
 
+    annotateTableDOM(table);
     table.classList.add('inline-table-preview', 'cm-table-preview');
     wrap.appendChild(table);
     return wrap;
@@ -257,9 +298,7 @@ export class MathWidget extends WidgetType {
   eq(other: MathWidget) {
     return (
       other.formula === this.formula &&
-      other.displayMode === this.displayMode &&
-      other.from === this.from &&
-      other.to === this.to
+      other.displayMode === this.displayMode
     );
   }
 
@@ -274,9 +313,10 @@ export class MathWidget extends WidgetType {
   toDOM() {
     const wrap = document.createElement(this.displayMode ? 'div' : 'span');
     wrap.className = this.displayMode ? 'cm-block-preview cm-math-preview-block' : 'cm-math-preview-inline';
-    if (this.from !== undefined) wrap.dataset.sourceFrom = String(this.from);
-    if (this.to !== undefined) wrap.dataset.sourceTo = String(this.to);
-    if (this.displayMode) wrap.dataset.isBlockPreview = 'true';
+    if (this.displayMode) {
+      wrap.dataset.isBlockPreview = 'true';
+      wrap.dataset.blockPreviewKind = 'math';
+    }
 
     const options: MathRenderOptions = {
       displayMode: this.displayMode,
@@ -316,7 +356,7 @@ export class CheckboxWidget extends WidgetType {
   }
 
   eq(other: CheckboxWidget) {
-    return other.checked === this.checked && other.from === this.from;
+    return other.checked === this.checked;
   }
 
   ignoreEvent() {
@@ -328,7 +368,6 @@ export class CheckboxWidget extends WidgetType {
     box.type = 'checkbox';
     box.checked = this.checked;
     box.className = 'cm-task-preview-checkbox';
-    if (this.from !== undefined) box.dataset.sourceFrom = String(this.from);
     return box;
   }
 }

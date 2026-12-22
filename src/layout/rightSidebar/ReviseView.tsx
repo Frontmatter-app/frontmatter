@@ -69,15 +69,15 @@ interface ReviseViewProps {
 }
 
 const TIER_DOT: Record<ReviewTier, string> = {
-  correctness: "bg-rose-500",
-  clarity: "bg-amber-500",
-  style: "bg-blue-500",
+  correctness: "theme-bg-danger",
+  clarity: "theme-bg-warning",
+  style: "theme-bg-primary",
 };
 
 const TIER_ACCENT: Record<ReviewTier, string> = {
-  correctness: "border-rose-500/35",
-  clarity: "border-amber-500/35",
-  style: "border-blue-500/35",
+  correctness: "theme-border-danger",
+  clarity: "theme-border-warning",
+  style: "theme-border-primary",
 };
 
 const INITIAL_ROWS = 100;
@@ -123,7 +123,7 @@ function FocusIssueCard({
           <span className={cn("w-2 h-2 rounded-full flex-shrink-0", TIER_DOT[tier])} />
           <span className={reviewPillClass}>{TIER_LABEL[tier]}</span>
         </div>
-        <span className="text-[9px] text-gray-400 flex-shrink-0">{getIssueLocationText(issue)}</span>
+        <span className="text-[9px] theme-text-meta flex-shrink-0">{getIssueLocationText(issue)}</span>
       </div>
 
       <div dir="auto" className="text-xs font-medium text-[var(--editor-text-color)] leading-relaxed">
@@ -131,7 +131,7 @@ function FocusIssueCard({
       </div>
 
       {issue.match && (
-        <div dir="auto" className="text-[11px] font-mono text-[var(--editor-text-color)] opacity-75 truncate border-l-2 border-black/10 dark:border-white/15 pl-2">
+        <div dir="auto" className="text-[11px] font-mono text-[var(--editor-text-color)] opacity-75 truncate border-l-2 theme-border pl-2">
           {excerpt(issue.match, 80)}
         </div>
       )}
@@ -144,7 +144,7 @@ function FocusIssueCard({
               e.stopPropagation();
               onApply(primary);
             }}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-500 hover:bg-blue-600 text-white text-[11px] font-semibold cursor-pointer transition-colors"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md theme-bg-primary theme-hover-bg-primary theme-text-contrast text-[11px] font-semibold cursor-pointer transition-colors"
           >
             {primary}
           </button>
@@ -178,7 +178,7 @@ function FocusIssueCard({
           {menuOpen && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="absolute right-0 top-full mt-1 z-20 min-w-[140px] rounded-md border border-black/10 dark:border-white/10 bg-[var(--editor-bg-color)] shadow-lg py-1 flex flex-col"
+              className="absolute right-0 top-full mt-1 z-20 min-w-[140px] rounded-md border theme-border bg-[var(--editor-bg-color)] shadow-lg py-1 flex flex-col"
             >
               <button
                 type="button"
@@ -186,7 +186,7 @@ function FocusIssueCard({
                   setMenuOpen(false);
                   onDismiss();
                 }}
-                className="flex items-center gap-2 px-2.5 py-1.5 text-[11px] text-left hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                className="flex items-center gap-2 px-2.5 py-1.5 text-[11px] text-left theme-hover-bg-subtle cursor-pointer"
               >
                 <EyeOff className="w-3 h-3 opacity-70" /> Dismiss
               </button>
@@ -196,7 +196,7 @@ function FocusIssueCard({
                   setMenuOpen(false);
                   onHideRule();
                 }}
-                className="flex items-center gap-2 px-2.5 py-1.5 text-[11px] text-left hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                className="flex items-center gap-2 px-2.5 py-1.5 text-[11px] text-left theme-hover-bg-subtle cursor-pointer"
               >
                 <Ban className="w-3 h-3 opacity-70" /> Hide rule
               </button>
@@ -410,7 +410,7 @@ export function ReviseView(props: ReviseViewProps) {
                   type="button"
                   title="Cancel deep check"
                   onClick={cancelDeepCheck}
-                  className="px-2 py-1 rounded-md border border-black/10 dark:border-white/10 bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[10px] font-medium text-[var(--editor-text-color)] flex items-center gap-1 cursor-pointer"
+                  className="px-2 py-1 rounded-md border theme-border bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[10px] font-medium text-[var(--editor-text-color)] flex items-center gap-1 cursor-pointer"
                 >
                   <Loader2 className="w-3 h-3 animate-spin" />
                   <span>
@@ -423,7 +423,7 @@ export function ReviseView(props: ReviseViewProps) {
                   type="button"
                   title="Run local model deep check"
                   onClick={() => void runDeepCheck()}
-                  className="px-2 py-1 rounded-md border border-black/10 dark:border-white/10 bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[10px] font-medium text-[var(--editor-text-color)] flex items-center gap-1 cursor-pointer"
+                  className="px-2 py-1 rounded-md border theme-border bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[10px] font-medium text-[var(--editor-text-color)] flex items-center gap-1 cursor-pointer"
                 >
                   <Sparkles className="w-3 h-3 opacity-75" />
                   <span>Check</span>
@@ -434,7 +434,7 @@ export function ReviseView(props: ReviseViewProps) {
               type="button"
               title="Previous"
               onClick={() => dispatchStepIssue(-1)}
-              className="p-1 rounded-md border border-black/5 dark:border-white/5 bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[var(--editor-text-color)] opacity-75 hover:opacity-100 cursor-pointer"
+              className="p-1 rounded-md border theme-border-soft bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[var(--editor-text-color)] opacity-75 hover:opacity-100 cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -442,7 +442,7 @@ export function ReviseView(props: ReviseViewProps) {
               type="button"
               title="Next"
               onClick={() => dispatchStepIssue(1)}
-              className="p-1 rounded-md border border-black/5 dark:border-white/5 bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[var(--editor-text-color)] opacity-75 hover:opacity-100 cursor-pointer"
+              className="p-1 rounded-md border theme-border-soft bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[var(--editor-text-color)] opacity-75 hover:opacity-100 cursor-pointer"
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -451,7 +451,7 @@ export function ReviseView(props: ReviseViewProps) {
                 type="button"
                 title="Tools"
                 onClick={() => setMenuOpen((o) => !o)}
-                className="p-1 rounded-md border border-black/5 dark:border-white/5 bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[var(--editor-text-color)] opacity-75 hover:opacity-100 cursor-pointer"
+                className="p-1 rounded-md border theme-border-soft bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[var(--editor-text-color)] opacity-75 hover:opacity-100 cursor-pointer"
               >
                 {deepChecking ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -460,11 +460,11 @@ export function ReviseView(props: ReviseViewProps) {
                 )}
               </button>
               {menuOpen && (
-                <div className="absolute right-0 top-full mt-1 z-30 min-w-[180px] rounded-lg border border-black/10 dark:border-white/10 bg-[var(--editor-bg-color)] shadow-xl py-1 flex flex-col text-[11px] text-[var(--editor-text-color)]">
+                <div className="absolute right-0 top-full mt-1 z-30 min-w-[180px] rounded-lg border theme-border bg-[var(--editor-bg-color)] shadow-xl py-1 flex flex-col text-[11px] text-[var(--editor-text-color)]">
                   <button
                     type="button"
                     onClick={openCorrectionPreview}
-                    className="flex items-center gap-2 px-3 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                    className="flex items-center gap-2 px-3 py-1.5 text-left theme-hover-bg-subtle cursor-pointer"
                   >
                     <Wand2 className="w-3.5 h-3.5 opacity-70" /> Correct draft
                   </button>
@@ -473,24 +473,24 @@ export function ReviseView(props: ReviseViewProps) {
                       type="button"
                       disabled={deepChecking}
                       onClick={() => void runDeepCheck()}
-                      className="flex items-center gap-2 px-3 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-40 cursor-pointer"
+                      className="flex items-center gap-2 px-3 py-1.5 text-left theme-hover-bg-subtle disabled:opacity-40 cursor-pointer"
                     >
                       <Sparkles className="w-3.5 h-3.5 opacity-70" /> Deep check
                     </button>
                   )}
-                  <div className="my-1 border-t border-black/5 dark:border-white/5" />
+                  <div className="my-1 border-t theme-border-soft" />
                   <button
                     type="button"
                     title="Record your edits in Revise as accept/reject suggestions"
                     onClick={() => updateSettings({ trackChanges: !trackChanges })}
-                    className="flex items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                    className="flex items-center justify-between gap-2 px-3 py-1.5 text-left theme-hover-bg-subtle cursor-pointer"
                   >
                     <span>Track changes</span>
                     <span className="text-[10px] opacity-60">{trackChanges ? "On" : "Off"}</span>
                   </button>
                   {lintIgnoreState.ignoredRules.length > 0 && (
                     <>
-                      <div className="my-1 border-t border-black/5 dark:border-white/5" />
+                      <div className="my-1 border-t theme-border-soft" />
                       <div className="px-3 py-1 text-[9px] font-bold uppercase tracking-wider opacity-50">
                         Hidden rules
                       </div>
@@ -504,7 +504,7 @@ export function ReviseView(props: ReviseViewProps) {
                               ignoredRules: current.ignoredRules.filter((held) => held !== rule),
                             }))
                           }
-                          className="flex items-center justify-between gap-2 px-3 py-1 text-left font-mono text-[10px] hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                          className="flex items-center justify-between gap-2 px-3 py-1 text-left font-mono text-[10px] theme-hover-bg-subtle cursor-pointer"
                         >
                           <span className="truncate">{rule}</span>
                           <span className="opacity-60">Show</span>
@@ -518,7 +518,7 @@ export function ReviseView(props: ReviseViewProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-1 rounded-md bg-black/5 dark:bg-white/5 p-0.5">
+        <div className="grid grid-cols-3 gap-1 rounded-md theme-bg-subtle p-0.5">
           {tabs.map((tab) => {
             const active = reviewTab === tab.key;
             return (
@@ -540,7 +540,7 @@ export function ReviseView(props: ReviseViewProps) {
         </div>
 
         {grammarError && (
-          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-[10px] leading-relaxed text-amber-700 dark:text-amber-400">
+          <div className="rounded-md border theme-border-warning theme-bg-warning-soft px-2.5 py-2 text-[10px] leading-relaxed theme-text-warning">
             Grammar check unavailable.
             <span className="mt-0.5 block font-mono opacity-70 break-all">{grammarError}</span>
           </div>
@@ -561,7 +561,7 @@ export function ReviseView(props: ReviseViewProps) {
                     "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] font-semibold cursor-pointer transition",
                     on
                       ? cn("bg-[var(--editor-bg-color)] text-[var(--editor-text-color)]", TIER_ACCENT[tier])
-                      : "border-black/5 dark:border-white/5 opacity-50 hover:opacity-80 text-[var(--editor-text-color)]",
+                      : "theme-border-soft  opacity-50 hover:opacity-80 text-[var(--editor-text-color)]",
                   )}
                 >
                   <span className={cn("w-1.5 h-1.5 rounded-full", TIER_DOT[tier])} />
@@ -572,7 +572,7 @@ export function ReviseView(props: ReviseViewProps) {
           </div>
 
           {!focusedIssue ? (
-            <div className="text-xs text-gray-400 py-8 text-center">No issues in view.</div>
+            <div className="text-xs theme-text-meta py-8 text-center">No issues in view.</div>
           ) : (
             <>
               <FocusIssueCard
@@ -587,7 +587,7 @@ export function ReviseView(props: ReviseViewProps) {
               />
 
               {shownRows.length > 0 && (
-                <div className="flex flex-col divide-y divide-black/5 dark:divide-white/5 rounded-lg border border-black/5 dark:border-white/5 bg-[var(--editor-secondary-bg)] overflow-hidden">
+                <div className="flex flex-col divide-y theme-divide rounded-lg border theme-border-soft bg-[var(--editor-secondary-bg)] overflow-hidden">
                   {shownRows.map((issue) => {
                     const tier = tierOf(issue);
                     const primary = issue.replacements.find(Boolean);
@@ -613,7 +613,7 @@ export function ReviseView(props: ReviseViewProps) {
                             excerpt(issue.match || issue.message, 48)
                           )}
                         </span>
-                        <span className="text-[9px] text-gray-400 flex-shrink-0">{issue.line}</span>
+                        <span className="text-[9px] theme-text-meta flex-shrink-0">{issue.line}</span>
                       </button>
                     );
                   })}
@@ -624,7 +624,7 @@ export function ReviseView(props: ReviseViewProps) {
                 <button
                   type="button"
                   onClick={() => setRowLimit((n) => n + ROW_PAGE_SIZE)}
-                  className="w-full rounded-md border border-black/10 dark:border-white/10 bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--editor-text-color)] opacity-80 hover:opacity-100 cursor-pointer"
+                  className="w-full rounded-md border theme-border bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--editor-text-color)] opacity-80 hover:opacity-100 cursor-pointer"
                 >
                   Show {Math.min(hiddenRowCount, ROW_PAGE_SIZE)} more ({hiddenRowCount} left)
                 </button>
@@ -655,7 +655,7 @@ export function ReviseView(props: ReviseViewProps) {
             </div>
           )}
           {suggestions.length === 0 ? (
-            <div className="text-xs text-gray-400 py-8 text-center">No pending changes.</div>
+            <div className="text-xs theme-text-meta py-8 text-center">No pending changes.</div>
           ) : (
             suggestions.map((sug) => (
               <SuggestionCard
@@ -678,7 +678,7 @@ export function ReviseView(props: ReviseViewProps) {
       {reviewTab === "notes" && (
         <div className="flex flex-col gap-2.5">
           {annotations.length === 0 ? (
-            <div className="text-xs text-gray-400 py-8 text-center">No notes yet.</div>
+            <div className="text-xs theme-text-meta py-8 text-center">No notes yet.</div>
           ) : (
             annotations.map((ann) => (
               <div
@@ -687,18 +687,18 @@ export function ReviseView(props: ReviseViewProps) {
                   cardRefs.current[ann.id] = el;
                 }}
                 onClick={() => onCardClick(ann)}
-                className={reviewCardClass(ann.id === activeAnnotationId, "border-amber-500/35")}
+                className={reviewCardClass(ann.id === activeAnnotationId, "theme-border-warning")}
               >
                 <div className="flex justify-between items-center">
                   <span className="text-[10px] font-semibold text-[var(--editor-text-color)] opacity-80">
                     {ann.author_id}
                   </span>
-                  <span className="text-[9px] text-gray-400">
+                  <span className="text-[9px] theme-text-meta">
                     {new Date(ann.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                   </span>
                 </div>
                 {ann.selected_text && (
-                  <span className="text-[11px] text-[var(--editor-text-color)] opacity-70 line-clamp-2 italic border-l border-black/10 dark:border-white/10 pl-2">
+                  <span className="text-[11px] text-[var(--editor-text-color)] opacity-70 line-clamp-2 italic border-l theme-border pl-2">
                     &ldquo;{ann.selected_text}&rdquo;
                   </span>
                 )}
@@ -716,7 +716,7 @@ export function ReviseView(props: ReviseViewProps) {
                   </button>
                 </div>
                 {ann.replies && ann.replies.length > 0 && (
-                  <div className="mt-1 pl-3 border-l-2 border-amber-500/20 flex flex-col gap-1.5">
+                  <div className="mt-1 pl-3 border-l-2 theme-border-warning-soft flex flex-col gap-1.5">
                     {ann.replies.map((r) => (
                       <div key={r.id} className="text-[11px] leading-relaxed">
                         <span className="font-semibold opacity-90">{r.author_id}: </span>
@@ -763,7 +763,7 @@ export function ReviseView(props: ReviseViewProps) {
               const el = scrollRef.current;
               if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
             }}
-            className="pointer-events-auto flex items-center justify-center w-8 h-8 rounded-full border border-black/15 dark:border-white/15 bg-[var(--editor-bg-color)]/80 backdrop-blur-sm text-[var(--editor-text-color)] shadow-sm hover:shadow-md hover:scale-105 transition cursor-pointer"
+            className="pointer-events-auto flex items-center justify-center w-8 h-8 rounded-full border theme-border bg-[var(--editor-bg-color)]/80 text-[var(--editor-text-color)] shadow-sm hover:shadow-md hover:scale-105 transition cursor-pointer"
           >
             <ChevronDown className="w-5 h-5" />
           </button>

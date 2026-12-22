@@ -92,14 +92,14 @@ export function CorrectionPreviewModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center theme-scrim p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg max-h-[80vh] flex flex-col rounded-xl border border-black/10 dark:border-white/10 bg-[var(--editor-bg-color)] shadow-2xl overflow-hidden"
+        className="w-full max-w-lg max-h-[80vh] flex flex-col rounded-xl border theme-border bg-[var(--editor-bg-color)] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-black/5 dark:border-white/5">
+        <div className="flex items-center justify-between px-4 py-3 border-b theme-border-soft">
           <div className="flex items-center gap-2">
             <Wand2 className="w-4 h-4 text-[var(--editor-text-color)] opacity-80" />
             <h3 className="text-sm font-semibold text-[var(--editor-text-color)]">
@@ -110,19 +110,19 @@ export function CorrectionPreviewModal({
             type="button"
             title="Close"
             onClick={onClose}
-            className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/5 text-[var(--editor-text-color)] opacity-70 hover:opacity-100 cursor-pointer"
+            className="p-1 rounded theme-hover-bg-subtle text-[var(--editor-text-color)] opacity-70 hover:opacity-100 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 px-4 py-2.5 border-b border-black/5 dark:border-white/5 bg-[var(--editor-secondary-bg)] text-[11px] text-[var(--editor-text-color)]">
+        <div className="flex flex-wrap items-center gap-4 px-4 py-2.5 border-b theme-border-soft bg-[var(--editor-secondary-bg)] text-[11px] text-[var(--editor-text-color)]">
           <label className="flex items-center gap-1.5 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={includeSmartPunct}
               onChange={(e) => setIncludeSmartPunct(e.target.checked)}
-              className="accent-blue-500"
+              className="theme-accent-primary"
             />
             Smart punctuation
           </label>
@@ -131,7 +131,7 @@ export function CorrectionPreviewModal({
               type="checkbox"
               checked={trackAsSuggestions}
               onChange={(e) => setTrackAsSuggestions(e.target.checked)}
-              className="accent-blue-500"
+              className="theme-accent-primary"
             />
             Track as suggestions
           </label>
@@ -148,7 +148,7 @@ export function CorrectionPreviewModal({
 
         <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-1.5">
           {edits.length === 0 ? (
-            <div className="py-10 text-center text-xs text-gray-400">
+            <div className="py-10 text-center text-xs theme-text-meta">
               No unambiguous corrections found.
             </div>
           ) : (
@@ -158,13 +158,13 @@ export function CorrectionPreviewModal({
               return (
                 <label
                   key={`${edit.from}:${edit.to}:${edit.rule}`}
-                  className="flex items-start gap-2.5 px-2.5 py-2 rounded-md border border-black/5 dark:border-white/5 bg-[var(--editor-secondary-bg)] hover:border-black/15 dark:hover:border-white/15 cursor-pointer text-[11px] text-[var(--editor-text-color)]"
+                  className="flex items-start gap-2.5 px-2.5 py-2 rounded-md border theme-border-soft bg-[var(--editor-secondary-bg)] theme-hover-border cursor-pointer text-[11px] text-[var(--editor-text-color)]"
                 >
                   <input
                     type="checkbox"
                     checked={checked}
                     onChange={() => toggleIndex(idx)}
-                    className="mt-0.5 accent-blue-500"
+                    className="mt-0.5 theme-accent-primary"
                   />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-0.5">
@@ -174,11 +174,11 @@ export function CorrectionPreviewModal({
                     </div>
                     <div className="font-mono text-[11px] break-words">
                       <span className="opacity-50">{before}</span>
-                      <span className="line-through text-rose-600 dark:text-rose-400 bg-rose-500/10 px-0.5 rounded">
+                      <span className="line-through theme-text-danger theme-bg-danger-soft px-0.5 rounded">
                         {edit.original === "  " ? "··" : edit.original}
                       </span>
                       <span className="mx-1 opacity-50">&rarr;</span>
-                      <span className="text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-0.5 rounded">
+                      <span className="theme-text-success theme-bg-success-soft px-0.5 rounded">
                         {edit.insert === " " ? "·" : edit.insert}
                       </span>
                       <span className="opacity-50">{after}</span>
@@ -190,7 +190,7 @@ export function CorrectionPreviewModal({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-black/5 dark:border-white/5">
+        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t theme-border-soft">
           <button type="button" onClick={onClose} className={reviewActionClass}>
             Cancel
           </button>
@@ -198,7 +198,7 @@ export function CorrectionPreviewModal({
             type="button"
             disabled={selectedEdits.length === 0}
             onClick={() => onApply(selectedEdits, { trackChanges: trackAsSuggestions })}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-blue-500 hover:bg-blue-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[11px] font-semibold cursor-pointer transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md theme-bg-primary theme-hover-bg-primary disabled:opacity-40 disabled:cursor-not-allowed theme-text-contrast text-[11px] font-semibold cursor-pointer transition-colors"
           >
             <Check className="w-3.5 h-3.5" />
             Apply {selectedEdits.length}

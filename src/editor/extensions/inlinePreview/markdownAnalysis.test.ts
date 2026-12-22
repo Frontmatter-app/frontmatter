@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { Table } from '@lezer/markdown';
-import { buildDocMeta } from './markdownAnalysis';
+import { buildDocMeta, docMetaField } from './markdownAnalysis';
 
 function meta(doc: string) {
   return buildDocMeta(
@@ -41,6 +41,27 @@ describe('buildDocMeta — tables', () => {
   it('ignores a table inside a fenced code block', () => {
     const { tables } = meta('```\n| a | b |\n|---|---|\n```\n');
     expect(tables).toHaveLength(0);
+  });
+
+  it('rejects a table whose header and separator have different column counts', () => {
+    const { tables } = meta('| a | b | c |\n|---|---|\n| 1 | 2 | 3 |\n');
+    expect(tables).toHaveLength(0);
+  });
+
+  it('incrementally shifts block offsets during plain prose typing without rescanning structure', () => {
+    let state = EditorState.create({
+      doc: 'Intro paragraph.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n',
+      extensions: [markdown({ base: markdownLanguage, extensions: [Table] }), docMetaField],
+    });
+    const initial = state.field(docMetaField);
+    expect(initial.tables).toHaveLength(1);
+    const origFrom = initial.tables[0].from;
+
+    state = state.update({ changes: { from: 5, to: 5, insert: ' fast' } }).state;
+    const afterProse = state.field(docMetaField);
+    expect(afterProse.structureVersion).toBe(initial.structureVersion);
+    expect(afterProse.tables[0].from).toBe(origFrom + 5);
+    expect(afterProse.tables[0].to).toBe(initial.tables[0].to + 5);
   });
 });
 

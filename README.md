@@ -1,6 +1,6 @@
 # Frontmatter
 
-**A local-first markdown writing app. Your documents are files in a git repository you control.**
+**Writing app built for developer writers.**
 
 Frontmatter is a desktop writing environment for people who write seriously in
 markdown — documentation, books, blogs, knowledge bases. It has a real editor, a

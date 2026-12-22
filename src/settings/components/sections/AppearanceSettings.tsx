@@ -24,7 +24,7 @@ export function AppearanceSettings({ matches }: Props) {
           <select
             value={settings.themeType}
             onChange={(e) => updateSettings({ themeType: e.target.value as GitHubThemeId })}
-            className="p-2 text-xs font-semibold rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 outline-none text-[var(--editor-text-color)] max-w-full cursor-pointer hover:bg-black/10 dark:hover:bg-white/10"
+            className="p-2 text-xs font-semibold rounded-xl theme-bg-subtle border theme-border outline-none text-[var(--editor-text-color)] max-w-full cursor-pointer theme-hover-bg-warm"
           >
             <option value="github_light_default">GitHub Light Default</option>
             <option value="github_light_high_contrast">GitHub Light High Contrast</option>
@@ -42,7 +42,7 @@ export function AppearanceSettings({ matches }: Props) {
 
       {matches('Icon Style', 'Stroke weight of Lucide icons', 'iconStyle') && (
         <SettingRow settingKey="iconStyle" label="Appearance: Icon Style" description="Customize the visual stroke weight and sizing format for navigation sidebar icons." modified={isModified('iconStyle')} onReset={() => resetSetting('iconStyle')}>
-          <div className="flex gap-1 border border-black/10 dark:border-white/10 rounded-xl p-0.5 bg-black/5 dark:bg-white/5">
+          <div className="flex gap-1 border theme-border rounded-xl p-0.5 theme-bg-subtle">
             {(['clean', 'minimal', 'bold'] as const).map((style) => (
               <button
                 key={style}

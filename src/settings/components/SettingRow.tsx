@@ -22,11 +22,11 @@ export function SettingRow({
 }: SettingRowProps) {
   return (
     <div
-      className={`group relative flex flex-col md:flex-row md:items-start justify-between py-5 border-b border-black/5 dark:border-white/5 transition-all ${
+      className={`group relative flex flex-col md:flex-row md:items-start justify-between py-5 border-b theme-border-soft  transition-all ${
         modified ? 'bg-[var(--editor-secondary-bg)]' : ''
       }`}
       style={{
-        borderLeft: modified ? '3px solid var(--editor-link-color, #0969da)' : '3px solid transparent',
+        borderLeft: modified ? '3px solid var(--ds-primary)' : '3px solid transparent',
         paddingLeft: '1rem',
       }}
     >

@@ -119,22 +119,22 @@ export function ExplorerNode({
         style={{ paddingLeft: `${level * 10 + 6}px` }}
         className={cn(
           'group flex items-center justify-between py-1 px-2 rounded-md cursor-pointer text-sm font-medium transition',
-          'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
-          isActive ? 'bg-black/[0.07]' : 'hover:bg-black/5',
-          isDropTarget && 'ring-1 ring-blue-400/60 bg-blue-500/5',
+          'focus:outline-none focus-visible:ring-2 theme-focus-ring',
+          isActive ? 'theme-bg-warm' : 'theme-hover-bg-subtle',
+          isDropTarget && 'ring-1 theme-ring-focus theme-bg-tint',
         )}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
           {node.isDir ? (
             <>
               {isExpanded
-                ? <ChevronDown className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
-                : <ChevronRight className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
+                ? <ChevronDown className="w-3.5 h-3.5 theme-text-meta flex-shrink-0" />
+                : <ChevronRight className="w-3.5 h-3.5 theme-text-meta flex-shrink-0" />
               }
               {isExpanded ? (
-                <FolderOpen className="w-4 h-4 text-amber-500 fill-amber-500/20 flex-shrink-0" />
+                <FolderOpen className="w-4 h-4 theme-text-warning theme-fill-warning-soft flex-shrink-0" />
               ) : (
-                <Folder className="w-4 h-4 text-amber-500 fill-amber-500/20 flex-shrink-0" />
+                <Folder className="w-4 h-4 theme-text-warning theme-fill-warning-soft flex-shrink-0" />
               )}
             </>
           ) : (
@@ -146,7 +146,7 @@ export function ExplorerNode({
 
           <span className={cn(
             'truncate flex-1 text-xs',
-            isActive ? 'text-gray-900 font-semibold' : 'text-gray-700',
+            isActive ? 'theme-text font-semibold' : 'theme-text-muted',
           )}>
             {node.name}
           </span>
@@ -155,7 +155,7 @@ export function ExplorerNode({
         {/* An open-but-inactive tab gets a dot so the tree agrees with the tab bar. */}
         <div className="w-2 flex-shrink-0 flex items-center justify-center">
           {isOpen && !isActive && (
-            <span className="w-1.5 h-1.5 rounded-full bg-gray-400/70" aria-label="Open" />
+            <span className="w-1.5 h-1.5 rounded-full theme-bg-meta" aria-label="Open" />
           )}
         </div>
       </div>
@@ -188,7 +188,7 @@ export function ExplorerNode({
           {(node.children ?? []).length === 0 && !(inlineCreate?.sourceId === source.id && inlineCreate?.parentKey === node.key) && (
             <div
               style={{ paddingLeft: `${(level + 1) * 10 + 6}px` }}
-              className="text-xs italic text-gray-400 py-1 px-2"
+              className="text-xs italic theme-text-meta py-1 px-2"
             >
               Empty folder
             </div>

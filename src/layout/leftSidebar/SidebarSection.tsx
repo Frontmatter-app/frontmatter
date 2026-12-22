@@ -36,10 +36,10 @@ export function SidebarSection({
           className="flex items-center gap-1.5 min-w-0 flex-1 cursor-pointer"
         >
           {open
-            ? <ChevronDown className="w-3 h-3 text-gray-400 flex-shrink-0" />
-            : <ChevronRight className="w-3 h-3 text-gray-400 flex-shrink-0" />
+            ? <ChevronDown className="w-3 h-3 theme-text-meta flex-shrink-0" />
+            : <ChevronRight className="w-3 h-3 theme-text-meta flex-shrink-0" />
           }
-          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 truncate">
+          <span className="text-[10px] font-bold uppercase tracking-wider theme-text-meta truncate">
             {label}
           </span>
         </button>

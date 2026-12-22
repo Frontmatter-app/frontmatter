@@ -16,9 +16,9 @@ export function EditorSettings({ matches }: Props) {
   const Toggle = ({ settingKey }: { settingKey: keyof Settings }) => (
     <button
       onClick={() => updateSettings({ [settingKey]: !settings[settingKey] } as any)}
-      className="cursor-pointer py-1.5 px-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl font-medium text-xs flex items-center gap-2 select-none hover:bg-black/10 hover:border-black/20 dark:hover:bg-white/10"
+      className="cursor-pointer py-1.5 px-3 theme-bg-subtle border theme-border rounded-xl font-medium text-xs flex items-center gap-2 select-none theme-hover-bg-warm theme-hover-border"
     >
-      <span className={`w-2 h-2 rounded-full ${settings[settingKey] ? 'bg-emerald-500' : 'bg-gray-400'}`} />
+      <span className={`w-2 h-2 rounded-full ${settings[settingKey] ? 'theme-bg-success' : 'theme-bg-meta'}`} />
       {settings[settingKey] ? 'Enabled' : 'Disabled'}
     </button>
   );
@@ -28,7 +28,7 @@ export function EditorSettings({ matches }: Props) {
       type="text"
       value={settings[settingKey] as string}
       onChange={(e) => updateSettings({ [settingKey]: e.target.value } as any)}
-      className="p-1.5 text-xs bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl outline-none text-center max-w-[80px]"
+      className="p-1.5 text-xs theme-bg-subtle border theme-border rounded-xl outline-none text-center max-w-[80px]"
     />
   );
 
@@ -80,7 +80,7 @@ export function EditorSettings({ matches }: Props) {
           <select
             value={settings.grammarDialect}
             onChange={(e) => updateSettings({ grammarDialect: e.target.value as typeof settings.grammarDialect })}
-            className="p-1.5 text-xs bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl outline-none"
+            className="p-1.5 text-xs theme-bg-subtle border theme-border rounded-xl outline-none"
           >
             <option value="american">American</option>
             <option value="british">British</option>

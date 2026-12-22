@@ -80,7 +80,7 @@ export function ExplorerView({
 
   if (visible.length === 0) {
     return (
-      <div className="text-xs text-gray-400 p-2 text-center select-none bg-black/[0.02] rounded-lg border border-dashed border-black/5">
+      <div className="text-xs theme-text-meta p-2 text-center select-none theme-bg-subtle rounded-lg border border-dashed theme-border-soft">
         Nothing to show yet.
       </div>
     );
@@ -168,7 +168,7 @@ function ExplorerSection({
             <button
               onClick={source.headerAction.run}
               title={source.headerAction.label}
-              className="text-gray-400 hover:text-gray-900 p-1 hover:bg-black/5 rounded cursor-pointer"
+              className="theme-text-meta theme-hover-text p-1 theme-hover-bg-subtle rounded cursor-pointer"
             >
               <FolderOpen className="w-3.5 h-3.5" />
             </button>
@@ -177,7 +177,7 @@ function ExplorerSection({
             <button
               onClick={promptCreateFile}
               title={`New file in ${source.label}`}
-              className="text-gray-400 hover:text-gray-900 p-1 hover:bg-black/5 rounded cursor-pointer"
+              className="theme-text-meta theme-hover-text p-1 theme-hover-bg-subtle rounded cursor-pointer"
             >
               <FilePlus className="w-3.5 h-3.5" />
             </button>
@@ -189,7 +189,7 @@ function ExplorerSection({
                 onStartInlineCreateFolder?.(null, source);
               }}
               title={`New folder in ${source.label}`}
-              className="text-gray-400 hover:text-gray-900 p-1 hover:bg-black/5 rounded cursor-pointer"
+              className="theme-text-meta theme-hover-text p-1 theme-hover-bg-subtle rounded cursor-pointer"
             >
               <FolderPlus className="w-3.5 h-3.5" />
             </button>
@@ -202,7 +202,7 @@ function ExplorerSection({
         onDrop: handleRootDrop,
         className: cn(
           'flex flex-col gap-0.5 rounded-md transition',
-          isDropTarget && 'ring-1 ring-blue-400/60 bg-blue-500/5',
+          isDropTarget && 'ring-1 theme-ring-focus theme-bg-tint',
         ),
         role: 'tree',
         'aria-label': source.label,
@@ -234,16 +234,16 @@ function ExplorerSection({
             />
           ))}
           {isEmpty && !(inlineCreate?.sourceId === source.id && inlineCreate?.parentKey === null) && (
-            <div className="text-xs italic text-gray-400 px-2 py-2">{source.emptyMessage}</div>
+            <div className="text-xs italic theme-text-meta px-2 py-2">{source.emptyMessage}</div>
           )}
         </>
       ) : (
-        <div className="text-xs text-gray-400 p-2 text-center select-none bg-black/[0.02] rounded-lg border border-dashed border-black/5">
+        <div className="text-xs theme-text-meta p-2 text-center select-none theme-bg-subtle rounded-lg border border-dashed theme-border-soft">
           <p>{source.unavailableMessage}</p>
           {source.onActivate && (
             <button
               onClick={source.onActivate}
-              className="mt-2 text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
+              className="mt-2 text-xs font-semibold theme-text-primary theme-hover-text-primary cursor-pointer"
             >
               {source.activateLabel ?? 'Open'}
             </button>

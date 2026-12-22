@@ -38,21 +38,21 @@ export function CollapsibleDraftSection({ title, notes }: DraftOutlineSection & 
   const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <div className="text-[11px] border border-gray-200/20 rounded-lg bg-[var(--editor-note-bg)] shadow-sm overflow-hidden mb-1.5 transition-all">
+    <div className="text-[11px] border theme-border-soft rounded-lg bg-[var(--editor-note-bg)] shadow-sm overflow-hidden mb-1.5 transition-all">
       <button
         onClick={() => setIsOpen(open => !open)}
-        className="w-full flex items-center justify-between px-2.5 py-1.5 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition font-sans"
+        className="w-full flex items-center justify-between px-2.5 py-1.5 text-left theme-hover-bg-subtle transition font-sans"
       >
         <span className="font-semibold text-[var(--editor-text-color)] truncate pr-2">
           {title || 'Untitled Heading'}
         </span>
         {isOpen
-          ? <ChevronDown className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
-          : <ChevronRight className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
+          ? <ChevronDown className="w-3.5 h-3.5 theme-text-meta flex-shrink-0" />
+          : <ChevronRight className="w-3.5 h-3.5 theme-text-meta flex-shrink-0" />
         }
       </button>
       {isOpen && (
-        <div className="px-2.5 pb-2 pt-0.5 text-[var(--editor-text-color)] opacity-90 font-serif leading-relaxed whitespace-pre-wrap max-h-36 overflow-y-auto border-t border-gray-200/10 bg-[var(--editor-note-bg)]">
+        <div className="px-2.5 pb-2 pt-0.5 text-[var(--editor-text-color)] opacity-90 font-serif leading-relaxed whitespace-pre-wrap max-h-36 overflow-y-auto border-t theme-border-soft bg-[var(--editor-note-bg)]">
           {notes || <span className="opacity-50 italic">No notes in draft.</span>}
         </div>
       )}

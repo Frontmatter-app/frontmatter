@@ -29,14 +29,14 @@ export function ColorSettings({ matches }: Props) {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-4 border-b border-black/10 dark:border-white/10 pb-3">
+      <div className="flex items-center justify-between mb-4 border-b theme-border pb-3">
         <h3 className="text-base font-bold flex items-center gap-2">
           <Sliders className="w-5 h-5 text-[var(--editor-link-color)]" />
           Custom Palette Override
         </h3>
         <button
           onClick={() => updateSettings({ themeType: 'custom', customColors: { ...DEFAULT_SETTINGS.customColors } })}
-          className="py-1 px-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl font-semibold text-[10px] flex items-center gap-1.5 select-none hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer text-gray-500"
+          className="py-1 px-3 theme-bg-subtle border theme-border rounded-xl font-semibold text-[10px] flex items-center gap-1.5 select-none theme-hover-bg-warm cursor-pointer theme-text-meta"
         >
           Reset All Colors
         </button>
@@ -53,14 +53,14 @@ export function ColorSettings({ matches }: Props) {
                     type="color"
                     value={settings.customColors[key]}
                     onChange={(e) => updateColor(key, e.target.value)}
-                    className="w-7 h-7 rounded border border-black/10 outline-none cursor-pointer"
+                    className="w-7 h-7 rounded border theme-border outline-none cursor-pointer"
                   />
                 )}
                 <input
                   type="text"
                   value={settings.customColors[key]}
                   onChange={(e) => updateColor(key, e.target.value)}
-                  className="p-1.5 text-xs bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl outline-none font-mono text-center max-w-[80px]"
+                  className="p-1.5 text-xs theme-bg-subtle border theme-border rounded-xl outline-none font-mono text-center max-w-[80px]"
                 />
               </div>
             </SettingRow>

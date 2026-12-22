@@ -16,7 +16,7 @@ export function SettingsModalHeader({
   onClose,
 }: SettingsModalHeaderProps) {
   return (
-    <div className="flex items-center justify-between px-6 py-4 border-b border-black/10 dark:border-white/10 flex-shrink-0 bg-black/5 dark:bg-white/2">
+    <div className="flex items-center justify-between px-6 py-4 border-b theme-border flex-shrink-0 theme-bg-subtle">
       <div className="flex items-center gap-3 flex-1 max-w-lg">
         <SettingsIcon className="w-5 h-5 text-[var(--editor-link-color)]" />
         <h2 className="font-bold text-base select-none">Settings</h2>
@@ -42,7 +42,7 @@ export function SettingsModalHeader({
       </div>
 
       <div className="flex items-center gap-4">
-        <div className="flex items-center bg-black/10 dark:bg-white/10 rounded-xl p-0.5 border border-black/5 dark:border-white/5">
+        <div className="flex items-center theme-bg-warm rounded-xl p-0.5 border theme-border-soft">
           <button
             onClick={() => onModeChange('ui')}
             className={`flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold rounded-lg capitalize transition cursor-pointer ${
@@ -69,7 +69,7 @@ export function SettingsModalHeader({
 
         <button
           onClick={onClose}
-          className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-gray-500 dark:text-gray-400 hover:text-red-500 transition cursor-pointer"
+          className="p-1.5 rounded-full theme-hover-bg-warm theme-text-meta theme-hover-text-danger transition cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>

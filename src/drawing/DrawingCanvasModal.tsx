@@ -497,8 +497,7 @@ export function DrawingCanvasModal() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'rgba(0, 0, 0, 0.5)',
-        backdropFilter: 'blur(3px)',
+        background: 'rgba(20, 20, 19, 0.32)',
       }}
     >
       <div
@@ -510,11 +509,11 @@ export function DrawingCanvasModal() {
           maxWidth: 1120,
           height: '85vh',
           maxHeight: 820,
-          background: '#ffffff',
+          background: 'var(--ds-surface)',
           borderRadius: 12,
           overflow: 'hidden',
-          boxShadow: '0 24px 80px rgba(0, 0, 0, 0.35)',
-          border: '1px solid var(--editor-border, rgba(128,128,128,0.2))',
+          boxShadow: 'var(--ds-shadow-raised)',
+          border: '1px solid var(--ds-border)',
         }}
       >
         <div
@@ -524,8 +523,8 @@ export function DrawingCanvasModal() {
             justifyContent: 'space-between',
             gap: 12,
             padding: '8px 14px',
-            background: 'var(--editor-bg-color, #18181b)',
-            borderBottom: '1px solid var(--editor-border, rgba(128,128,128,0.18))',
+            background: 'var(--ds-surface)',
+            borderBottom: '1px solid var(--ds-border)',
             flexShrink: 0,
           }}
         >
@@ -545,15 +544,15 @@ export function DrawingCanvasModal() {
                   borderRadius: 7,
                   border: 'none',
                   cursor: 'pointer',
-                  background: tool === btn.id ? 'var(--ds-accent, #3b82f6)' : 'transparent',
-                  color: tool === btn.id ? '#fff' : 'var(--editor-text-color, #e4e4e7)',
+                  background: tool === btn.id ? 'var(--ds-primary)' : 'transparent',
+                  color: tool === btn.id ? 'var(--ds-primary-contrast)' : 'var(--ds-fg)',
                 }}
               >
                 {btn.icon}
               </button>
             ))}
 
-            <div style={{ width: 1, height: 20, background: 'rgba(128,128,128,0.25)', margin: '0 4px' }} />
+            <div style={{ width: 1, height: 20, background: 'var(--ds-border)', margin: '0 4px' }} />
 
             {COLORS.map((c) => (
               <button
@@ -566,7 +565,7 @@ export function DrawingCanvasModal() {
                   height: 18,
                   borderRadius: '50%',
                   background: c,
-                  border: color === c ? '2px solid var(--ds-accent, #3b82f6)' : '1px solid rgba(128,128,128,0.45)',
+                  border: color === c ? '2px solid var(--ds-primary)' : '1px solid var(--ds-border)',
                   cursor: 'pointer',
                   padding: 0,
                   transform: color === c ? 'scale(1.15)' : 'none',
@@ -574,7 +573,7 @@ export function DrawingCanvasModal() {
               />
             ))}
 
-            <div style={{ width: 1, height: 20, background: 'rgba(128,128,128,0.25)', margin: '0 4px' }} />
+            <div style={{ width: 1, height: 20, background: 'var(--ds-border)', margin: '0 4px' }} />
 
             {SIZES.map((s) => (
               <button
@@ -589,8 +588,8 @@ export function DrawingCanvasModal() {
                   cursor: 'pointer',
                   fontSize: 11,
                   fontWeight: 600,
-                  background: size === s.value ? 'rgba(128,128,128,0.28)' : 'transparent',
-                  color: 'var(--editor-text-color, #e4e4e7)',
+                  background: size === s.value ? 'var(--ds-surface-warm)' : 'transparent',
+                  color: 'var(--ds-fg)',
                 }}
               >
                 {s.label}
@@ -613,7 +612,7 @@ export function DrawingCanvasModal() {
                 borderRadius: 7,
                 border: 'none',
                 background: 'transparent',
-                color: 'var(--editor-text-color, #e4e4e7)',
+                color: 'var(--ds-fg)',
                 opacity: items.length === 0 ? 0.35 : 1,
                 cursor: items.length === 0 ? 'default' : 'pointer',
               }}
@@ -634,7 +633,7 @@ export function DrawingCanvasModal() {
                 borderRadius: 7,
                 border: 'none',
                 background: 'transparent',
-                color: 'var(--editor-text-color, #e4e4e7)',
+                color: 'var(--ds-fg)',
                 opacity: redoStack.length === 0 ? 0.35 : 1,
                 cursor: redoStack.length === 0 ? 'default' : 'pointer',
               }}
@@ -655,7 +654,7 @@ export function DrawingCanvasModal() {
                 borderRadius: 7,
                 border: 'none',
                 background: 'transparent',
-                color: 'var(--editor-text-color, #e4e4e7)',
+                color: 'var(--ds-fg)',
                 opacity: items.length === 0 ? 0.35 : 1,
                 cursor: items.length === 0 ? 'default' : 'pointer',
               }}
@@ -663,7 +662,7 @@ export function DrawingCanvasModal() {
               <Trash2 size={15} />
             </button>
 
-            <div style={{ width: 1, height: 20, background: 'rgba(128,128,128,0.25)', margin: '0 4px' }} />
+            <div style={{ width: 1, height: 20, background: 'var(--ds-border)', margin: '0 4px' }} />
 
             <button
               type="button"
@@ -675,9 +674,9 @@ export function DrawingCanvasModal() {
                 width: 30,
                 height: 30,
                 borderRadius: 7,
-                border: '1px solid rgba(128,128,128,0.3)',
+                border: '1px solid var(--ds-border)',
                 background: 'transparent',
-                color: 'var(--editor-text-color, #e4e4e7)',
+                color: 'var(--ds-fg)',
                 cursor: 'pointer',
               }}
             >
@@ -691,8 +690,8 @@ export function DrawingCanvasModal() {
                 padding: '6px 14px',
                 borderRadius: 7,
                 border: 'none',
-                background: 'var(--ds-accent, #3b82f6)',
-                color: '#fff',
+                background: 'var(--ds-primary)',
+                color: 'var(--ds-primary-contrast)',
                 fontSize: 13,
                 fontWeight: 600,
                 cursor: saving ? 'default' : 'pointer',
@@ -710,9 +709,9 @@ export function DrawingCanvasModal() {
             style={{
               padding: '7px 14px',
               fontSize: 12,
-              color: '#fca5a5',
-              background: 'rgba(239,68,68,0.12)',
-              borderBottom: '1px solid rgba(239,68,68,0.25)',
+              color: 'var(--ds-danger)',
+              background: 'color-mix(in srgb, var(--ds-danger) 12%, transparent)',
+              borderBottom: '1px solid color-mix(in srgb, var(--ds-danger) 25%, transparent)',
               flexShrink: 0,
             }}
           >
@@ -729,7 +728,7 @@ export function DrawingCanvasModal() {
             alignItems: 'center',
             justifyContent: 'center',
             overflow: 'hidden',
-            background: isAnnotating ? 'var(--editor-secondary-bg, #18181b)' : '#ffffff',
+            background: isAnnotating ? 'var(--ds-surface-sunken)' : 'var(--ds-bg)',
           }}
         >
           <div

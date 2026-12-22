@@ -47,8 +47,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
 
   if (!isSettingsOpen) return null;
 
-  const isDark = settings.themeType.startsWith('github_dark');
-  const glassStyle: React.CSSProperties = { background: isDark ? 'rgba(15, 18, 25, 0.95)' : 'rgba(255, 255, 255, 0.98)', borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)', color: 'var(--editor-text-color)' };
+  const glassStyle: React.CSSProperties = { background: 'var(--ds-surface)', borderColor: 'var(--ds-border)', color: 'var(--ds-fg)' };
 
   const matches = (label: string, desc: string, key?: string) => {
     if (!searchQuery) return true;

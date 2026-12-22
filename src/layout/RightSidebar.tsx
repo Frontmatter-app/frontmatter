@@ -198,8 +198,8 @@ export function RightSidebar({ className, style }: { className?: string; style?:
             {suggestions.length > 0 && (
               <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-[10px] font-bold text-gray-400 tracking-wider text-right uppercase">Suggestions</h4>
-                  <span className="text-[10px] text-gray-400 font-semibold">
+                  <h4 className="text-[10px] font-bold theme-text-meta tracking-wider text-right uppercase">Suggestions</h4>
+                  <span className="text-[10px] theme-text-meta font-semibold">
                     {suggestions.length}
                   </span>
                 </div>

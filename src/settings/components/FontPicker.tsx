@@ -177,7 +177,7 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
       <button
         type="button"
         onClick={() => setOpen(v => !v)}
-        className="flex items-center gap-2 py-1.5 px-3 text-xs bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl outline-none hover:bg-black/10 dark:hover:bg-white/10 transition-all cursor-pointer min-w-[180px] justify-between select-none"
+        className="flex items-center gap-2 py-1.5 px-3 text-xs theme-bg-subtle border theme-border rounded-xl outline-none theme-hover-bg-warm transition-all cursor-pointer min-w-[180px] justify-between select-none"
         style={{ fontFamily: value }}
       >
         <span className="truncate max-w-[140px]">{currentName || 'Select font…'}</span>
@@ -189,15 +189,15 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
       {/* Dropdown */}
       {open && (
         <div
-          className="absolute z-50 mt-1.5 right-0 w-72 rounded-2xl border border-black/10 dark:border-white/10 shadow-2xl overflow-hidden"
+          className="absolute z-50 mt-1.5 right-0 w-72 rounded-2xl border theme-border shadow-2xl overflow-hidden"
           style={{
-            background: 'var(--editor-bg-color, #fff)',
-            boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
+            background: 'var(--ds-surface)',
+            boxShadow: 'var(--ds-shadow-raised)',
           }}
         >
           {/* Search bar */}
-          <div className="px-3 pt-3 pb-2 border-b border-black/5 dark:border-white/5">
-            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-black/5 dark:bg-white/5 border border-black/8 dark:border-white/8">
+          <div className="px-3 pt-3 pb-2 border-b theme-border-soft">
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl theme-bg-subtle border theme-border">
               <Search className="w-3.5 h-3.5 opacity-40 flex-shrink-0" />
               <input
                 ref={searchRef}
@@ -242,7 +242,7 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
 
                 {/* Divider */}
                 <li
-                  className="mx-3 my-1 border-t border-black/5 dark:border-white/5"
+                  className="mx-3 my-1 border-t theme-border-soft"
                   aria-hidden="true"
                 />
               </>
@@ -266,7 +266,7 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
 
           {/* Footer hint */}
           {!loading && allFonts.length > 0 && (
-            <div className="px-3 py-2 border-t border-black/5 dark:border-white/5 text-[10px] opacity-35 text-center">
+            <div className="px-3 py-2 border-t theme-border-soft text-[10px] opacity-35 text-center">
               {allFonts.length} fonts available
             </div>
           )}
@@ -301,8 +301,8 @@ function FontItem({ font, selected, onSelect }: FontItemProps) {
       onClick={() => onSelect(font)}
       className={`px-3 py-2 flex items-center justify-between gap-2 cursor-pointer transition-colors text-xs select-none mx-1 rounded-xl my-0.5 ${
         selected
-          ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
-          : 'hover:bg-black/5 dark:hover:bg-white/5'
+          ? 'theme-bg-tint theme-text-primary '
+          : 'theme-hover-bg-subtle '
       }`}
       style={{ color: selected ? undefined : 'var(--editor-text-color)' }}
     >

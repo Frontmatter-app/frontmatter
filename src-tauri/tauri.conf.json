@@ -31,7 +31,7 @@
       "signingIdentity": null
     },
     "resources": [],
-    "shortDescription": "Markdown writing, backed by your own git repository.",
+    "shortDescription": "Writing app built for developer writers.",
     "linux": {
       "deb": {
         "depends": []

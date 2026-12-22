@@ -1,36 +1,42 @@
 import React from 'react';
 
 /**
- * Minimal brand illustration: a sheet of paper carrying the "---" frontmatter
- * fences, a "#" heading mark and a few lines of text. Drawn in hairline strokes
- * with the kami design tokens (see design/tokens.css), so it follows light/dark.
- * Motion lives in index.css (fm-* classes) and is opacity/stroke only.
+ * Frontmatter brand mark: a rounded square carrying the Markdown "#" heading
+ * mark. Uses kami design tokens (see design/tokens.css) so it follows light
+ * and dark themes. Motion lives in index.css (fm-* classes).
  */
-
-const Sheet: React.FC<{ loading?: boolean }> = ({ loading }) => (
+export const FrontmatterMark: React.FC<{ size?: number; loading?: boolean }> = ({
+  size = 64,
+  loading,
+}) => (
   <svg
-    className={`fm-sheet${loading ? ' fm-sheet--loading' : ''}`}
-    viewBox="0 0 160 200"
-    width="160"
-    height="200"
+    className={`fm-mark${loading ? ' fm-mark--loading' : ''}`}
+    viewBox="0 0 1024 1024"
+    width={size}
+    height={size}
     fill="none"
     aria-hidden="true"
   >
-    {/* paper with folded corner */}
-    <path className="fm-paper" d="M16 8h98l30 30v154H16z" />
-    <path className="fm-fold" d="M114 8v30h30" />
-    {/* top fence */}
-    <path className="fm-ink fm-d1" d="M32 56h12M52 56h12M72 56h12" />
-    {/* hash mark */}
-    <path className="fm-accent fm-d2" d="M40 82l-3 22M52 82l-3 22M33 90h24M32 97h24" />
-    {/* heading line */}
-    <path className="fm-ink fm-d2" d="M70 93h50" />
-    {/* body lines */}
-    <path className="fm-soft fm-d3" d="M32 124h96" />
-    <path className="fm-soft fm-d4" d="M32 138h80" />
-    <path className="fm-soft fm-d5" d="M32 152h88" />
-    {/* bottom fence */}
-    <path className="fm-ink fm-d6" d="M32 174h12M52 174h12M72 174h12" />
+    <rect
+      className="fm-mark__bg"
+      x="0"
+      y="0"
+      width="1024"
+      height="1024"
+      rx="228"
+      ry="228"
+    />
+    <g
+      className="fm-mark__glyph"
+      strokeWidth="88"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <line x1="436" y1="252" x2="366" y2="772" />
+      <line x1="658" y1="252" x2="588" y2="772" />
+      <line x1="256" y1="416" x2="780" y2="416" />
+      <line x1="244" y1="608" x2="768" y2="608" />
+    </g>
   </svg>
 );
 
@@ -43,7 +49,7 @@ const Wordmark: React.FC = () => (
 
 export const FrontmatterEmptyState: React.FC = () => (
   <div className="fm-stage select-none pointer-events-none">
-    <Sheet />
+    <FrontmatterMark size={72} />
     <Wordmark />
     <p className="fm-hint">Open a file to start writing</p>
   </div>
@@ -51,7 +57,7 @@ export const FrontmatterEmptyState: React.FC = () => (
 
 export const FrontmatterLoading: React.FC = () => (
   <div className="fm-stage" role="status" aria-live="polite">
-    <Sheet loading />
+    <FrontmatterMark size={72} loading />
     <Wordmark />
     <p className="fm-hint">Opening your document…</p>
   </div>
