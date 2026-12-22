@@ -9,19 +9,39 @@ on:
 permissions:
   contents: write
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  publish:
-    name: Build ${{ matrix.platform }}
+  build:
+    name: Build ${{ matrix.label }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
-            args: --target universal-apple-darwin
-          - platform: ubuntu-22.04
-            args: ""
-          - platform: windows-latest
-            args: ""
+          - label: macOS (universal)
+            platform: macos-latest
+            args: --target universal-apple-darwin --bundles dmg
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            artifact_name: macos-universal
+            bundle_paths: |
+              src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          - label: Windows (x64)
+            platform: windows-latest
+            args: --bundles msi,nsis
+            rust_targets: ""
+            artifact_name: windows-x64
+            bundle_paths: |
+              src-tauri/target/release/bundle/msi/*.msi
+              src-tauri/target/release/bundle/nsis/*.exe
+          - label: Linux (x64)
+            platform: ubuntu-22.04
+            args: --bundles deb,appimage
+            rust_targets: ""
+            artifact_name: linux-x64
+            bundle_paths: |
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/appimage/*.AppImage
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -34,7 +54,11 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.rust_targets }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -52,26 +76,47 @@ jobs:
 
       - run: npm ci
 
-      - uses: tauri-apps/tauri-action@v0
+      - name: Build Tauri installers
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # macOS signing and notarization. Leave unset to produce an unsigned
-          # build; Gatekeeper will block it on other people's machines.
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          # Windows Authenticode is not wired yet. Import a code-signing
-          # certificate and set bundle.windows.certificateThumbprint before a
-          # public Windows build; SmartScreen will warn until then.
-          # Updater signatures would use TAURI_SIGNING_PRIVATE_KEY once an
-          # updater exists. This build has no updater.
+          # Avoid requiring FUSE when bundling AppImage on GitHub runners.
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npm run tauri build -- ${{ matrix.args }}
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Frontmatter ${{ github.ref_name }}
-          releaseBody: See CHANGELOG.md for this release.
-          releaseDraft: true
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.bundle_paths }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all installers
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -lh artifacts
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Frontmatter ${{ github.ref_name }}
+          body_path: CHANGELOG.md
+          draft: false
           prerelease: false
-          args: ${{ matrix.args }}
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/*.dmg
+            artifacts/*.msi
+            artifacts/*.exe
+            artifacts/*.deb
+            artifacts/*.AppImage
