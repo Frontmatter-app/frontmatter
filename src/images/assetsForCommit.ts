@@ -141,9 +141,10 @@ export function documentAssetSource(options: {
 
 async function readFileIfPresent(path: string): Promise<Uint8Array | null> {
   try {
-    const { readFile, exists } = await import('@tauri-apps/plugin-fs');
-    if (!(await exists(path))) return null;
-    return await readFile(path);
+    const { invoke } = await import('../filesystem/tauriCommands');
+    if (!(await invoke('asset_exists', { path }))) return null;
+    const bytes = await invoke('asset_read_bytes', { path });
+    return new Uint8Array(bytes);
   } catch {
     // No Tauri bridge, or an unreadable file. Either way, try the next source.
     return null;

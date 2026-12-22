@@ -76,13 +76,14 @@ export async function sweepLocalAssets(
 ): Promise<SweepResult> {
   if (!docDir) return { scanned: 0, trashed: [] };
 
-  const { readDir, readTextFile, mkdir, rename, exists, stat } = await import('@tauri-apps/plugin-fs');
+  const { invoke } = await import('../filesystem/tauriCommands');
+  const decoder = new TextDecoder();
   const normalized = docDir.replace(/\\/g, '/');
   const base = normalized === '.' ? '' : normalized.replace(/\/$/, '');
   const imgsDir = base ? `${base}/${IMGS_DIR}` : IMGS_DIR;
   const trashDir = base ? `${base}/${TRASH_DIR}` : TRASH_DIR;
 
-  if (!(await exists(imgsDir).catch(() => false))) {
+  if (!(await invoke('asset_exists', { path: imgsDir }).catch(() => false))) {
     return { scanned: 0, trashed: [] };
   }
 
@@ -91,10 +92,11 @@ export async function sweepLocalAssets(
   // Scan companion markdown files in the same directory to prevent deleting other documents' assets
   try {
     const parentDir = base || '.';
-    const parentEntries = await readDir(parentDir).catch(() => []);
+    const parentEntries = await invoke('asset_read_dir', { path: parentDir }).catch(() => []);
     for (const file of parentEntries) {
-      if (file.isFile && (file.name.endsWith('.md') || file.name.endsWith('.markdown'))) {
-        const text = await readTextFile(`${parentDir}/${file.name}`).catch(() => '');
+      if (file.is_file && (file.name.endsWith('.md') || file.name.endsWith('.markdown'))) {
+        const bytes = await invoke('asset_read_bytes', { path: `${parentDir}/${file.name}` }).catch(() => []);
+        const text = decoder.decode(new Uint8Array(bytes));
         for (const match of text.matchAll(IMAGE_REFERENCE)) {
           const url = match[1];
           if (!url) continue;
@@ -106,11 +108,12 @@ export async function sweepLocalAssets(
 
     // Also scan .assets/drawings/*.excalidraw files for scene images
     const drawingsDir = base ? `${base}/.assets/drawings` : '.assets/drawings';
-    if (await exists(drawingsDir).catch(() => false)) {
-      const drawingFiles = await readDir(drawingsDir).catch(() => []);
+    if (await invoke('asset_exists', { path: drawingsDir }).catch(() => false)) {
+      const drawingFiles = await invoke('asset_read_dir', { path: drawingsDir }).catch(() => []);
       for (const df of drawingFiles) {
-        if (df.isFile && df.name.endsWith('.excalidraw')) {
-          const text = await readTextFile(`${drawingsDir}/${df.name}`).catch(() => '');
+        if (df.is_file && df.name.endsWith('.excalidraw')) {
+          const bytes = await invoke('asset_read_bytes', { path: `${drawingsDir}/${df.name}` }).catch(() => []);
+          const text = decoder.decode(new Uint8Array(bytes));
           for (const match of text.matchAll(IMAGE_REFERENCE)) {
             const url = match[1];
             if (!url) continue;
@@ -129,28 +132,27 @@ export async function sweepLocalAssets(
     console.warn('[assets] Error scanning companion documents during sweep:', err);
   }
 
-  const entries = await readDir(imgsDir).catch(() => []);
+  const entries = await invoke('asset_read_dir', { path: imgsDir }).catch(() => []);
   const trashed: string[] = [];
   const now = Date.now();
   let scanned = 0;
 
   for (const entry of entries) {
-    if (!entry.isFile) continue;
+    if (!entry.is_file) continue;
     scanned += 1;
     if (referenced.has(entry.name)) continue;
 
     if (minAgeMs > 0) {
-      const info = await stat(`${imgsDir}/${entry.name}`).catch(() => null);
-      const modified = info?.mtime ? new Date(info.mtime).getTime() : null;
+      const modified = entry.mtime_ms > 0 ? entry.mtime_ms : null;
       // Unknown age is treated as too recent: never collect what cannot be dated.
       if (modified === null || now - modified < minAgeMs) continue;
     }
 
-    if (trashed.length === 0) {
-      await mkdir(trashDir, { recursive: true });
-    }
     try {
-      await rename(`${imgsDir}/${entry.name}`, `${trashDir}/${entry.name}`);
+      await invoke('asset_rename', {
+        from: `${imgsDir}/${entry.name}`,
+        to: `${trashDir}/${entry.name}`,
+      });
       trashed.push(entry.name);
     } catch (err) {
       console.warn('[assets] Could not move unreferenced image to trash:', entry.name, err);

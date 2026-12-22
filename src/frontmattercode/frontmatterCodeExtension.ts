@@ -92,6 +92,8 @@ function buildDecorations(
           spec,
           block.rawSource,
           options.documentPath ?? '',
+          block.from,
+          block.to,
           options.port,
         ),
         block: true,
@@ -139,11 +141,6 @@ const frontmatterCodeTheme = EditorView.baseTheme({
   '.cm-fmcode-filelist': {
     fontSize: '12px',
     opacity: 0.8,
-  },
-  '.cm-fmcode-record-bar': {
-    display: 'flex',
-    justifyContent: 'flex-end',
-    marginTop: '6px',
   },
 });
 

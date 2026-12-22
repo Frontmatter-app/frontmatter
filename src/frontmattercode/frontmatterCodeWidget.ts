@@ -6,6 +6,7 @@ import { getSettings } from '../settings/settingsStore';
 import {
   buildFrontmatterCodeFiles,
   isHiddenBackgroundFile,
+  updateSandboxBlockOption,
 } from './parseBlock';
 import {
   getLoadedFrontmatterCodeModule,
@@ -13,6 +14,7 @@ import {
   type FrontmatterCodeModule,
 } from './loader';
 import { createTauriFolderPort, folderTitleFromPath } from './folderPort';
+import { showSandboxContextMenu } from './sandboxContextMenu';
 import type {
   FrontmatterCodeBlockSpec,
   FrontmatterCodeFile,
@@ -105,12 +107,15 @@ function createActionButton(label: string, onClick: () => void): HTMLButtonEleme
 export class FrontmatterCodeWidget extends WidgetType {
   private root: Root | null = null;
   private saveTimer: number | null = null;
+  private messageCleanup: (() => void) | null = null;
   private disposed = false;
 
   constructor(
     readonly spec: FrontmatterCodeBlockSpec,
     readonly rawSource: string,
     readonly documentPath: string,
+    readonly blockFrom: number,
+    readonly blockTo: number,
     readonly port?: FrontmatterCodeFolderPort,
   ) {
     super();
@@ -137,6 +142,10 @@ export class FrontmatterCodeWidget extends WidgetType {
     if (this.saveTimer !== null) {
       window.clearTimeout(this.saveTimer);
       this.saveTimer = null;
+    }
+    if (this.messageCleanup) {
+      this.messageCleanup();
+      this.messageCleanup = null;
     }
     const root = this.root;
     this.root = null;
@@ -169,6 +178,92 @@ export class FrontmatterCodeWidget extends WidgetType {
     let loadedModule: FrontmatterCodeModule | null = cachedMod ?? null;
     let folderMissing = false;
     let loadError: string | null = null;
+
+    const reloadDemo = () => {
+      if (!this.spec.folder || this.disposed) return;
+      if (key) folderDataCache.delete(key);
+      loadError = null;
+      folderMissing = false;
+      void (async () => {
+        try {
+          const exists = await folderPort.exists(this.spec.folder!);
+          if (!exists) {
+            folderMissing = true;
+          } else {
+            const loaded = await folderPort.readFolder(this.spec.folder!);
+            currentMeta = loaded.meta;
+            currentFiles = loaded.files;
+            if (key) {
+              folderDataCache.set(key, {
+                meta: { ...loaded.meta },
+                files: { ...loaded.files },
+              });
+            }
+          }
+        } catch (err) {
+          loadError = err instanceof Error ? err.message : String(err);
+        }
+        renderBody();
+      })();
+    };
+
+    const updateOptions = (updates: Record<string, string | null>) => {
+      if (this.disposed) return;
+      const currentRaw = view.state.doc.sliceString(this.blockFrom, this.blockTo);
+      let nextRaw = currentRaw;
+      for (const [k, v] of Object.entries(updates)) {
+        nextRaw = updateSandboxBlockOption(nextRaw, k, v);
+      }
+      if (nextRaw === currentRaw) return;
+      view.dispatch({
+        changes: { from: this.blockFrom, to: this.blockTo, insert: nextRaw },
+      });
+    };
+
+    const editSyntax = () => {
+      if (this.disposed) return;
+      const pos = Math.min(this.blockFrom + 1, view.state.doc.length);
+      view.dispatch({ selection: { anchor: pos } });
+      view.focus();
+    };
+
+    const openContextMenu = (position: { x: number; y: number }) => {
+      showSandboxContextMenu({
+        spec: this.spec,
+        meta: currentMeta,
+        files: currentFiles,
+        documentPath: this.documentPath,
+        position,
+        onUpdateOptions: updateOptions,
+        onEditSyntax: editSyntax,
+        onReload: reloadDemo,
+      });
+    };
+
+    wrap.addEventListener(
+      'contextmenu',
+      (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openContextMenu({ x: event.clientX, y: event.clientY });
+      },
+      { capture: true },
+    );
+
+    const onFrameMessage = (event: MessageEvent) => {
+      if (this.disposed) return;
+      const data = event.data as { type?: string; clientX?: number; clientY?: number } | null;
+      if (!data || data.type !== 'cf:contextmenu') return;
+      const iframe = wrap.querySelector('iframe');
+      if (!iframe || event.source !== iframe.contentWindow) return;
+      const rect = iframe.getBoundingClientRect();
+      openContextMenu({
+        x: rect.left + (data.clientX ?? 0),
+        y: rect.top + (data.clientY ?? 0),
+      });
+    };
+    window.addEventListener('message', onFrameMessage);
+    this.messageCleanup = () => window.removeEventListener('message', onFrameMessage);
 
     const scheduleSave = (nextFiles: Record<string, FrontmatterCodeFile>) => {
       const folder = this.spec.folder;
@@ -345,51 +440,8 @@ export class FrontmatterCodeWidget extends WidgetType {
       requestMeasure();
     };
 
-    // Only surface recording workflow setup when the block declares a browser
-    // or capability requirement and has no recorded video yet — and only if
-    // the open folder is a git repo.
-    let recordBarAttached = false;
-    const maybeAttachRecordAction = async () => {
-      if (recordBarAttached) return;
-      if (!this.spec.folder) return;
-      if (!this.spec.browser && this.spec.requires.length === 0) return;
-      if (currentMeta.video) return;
-
-      try {
-        const { invoke } = await import('../ipc/invoke');
-        const workspace =
-          (await invoke('get_window_workspace', {})) ??
-          (await invoke('get_last_workspace', {}));
-        if (!workspace) return;
-        const isRepo = await invoke('git_is_repo', { path: workspace });
-        if (!isRepo || this.disposed || recordBarAttached) return;
-        recordBarAttached = true;
-
-        const bar = document.createElement('div');
-        bar.className = 'cm-fmcode-record-bar';
-        const btn = createActionButton('Setup recording', () => {
-          void (async () => {
-            try {
-              await invoke('setup_sandbox_record_workflow', {
-                workspacePath: workspace,
-              });
-              btn.textContent = 'Workflow ready — push to record';
-            } catch (err) {
-              console.warn('[frontmattercode] failed to write record workflow', err);
-            }
-          })();
-        });
-        bar.appendChild(btn);
-        wrap.appendChild(bar);
-        requestMeasure();
-      } catch {
-        // Ignore outside Tauri or when git is unavailable.
-      }
-    };
-
     if (cachedMod !== undefined && (!this.spec.folder || cachedFolder)) {
       renderBody();
-      void maybeAttachRecordAction();
       return wrap;
     }
 
@@ -425,7 +477,6 @@ export class FrontmatterCodeWidget extends WidgetType {
       if (this.disposed) return;
       loadedModule = mod;
       renderBody();
-      void maybeAttachRecordAction();
     })();
 
     return wrap;

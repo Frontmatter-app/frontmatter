@@ -58,6 +58,8 @@ export interface FrontmatterCodeBlockSpec {
   highlightLines: number[];
   previewMode?: FrontmatterCodePreviewMode;
   browser?: string;
+  browserVersion?: string;
+  executable?: string;
   flags: string[];
   requires: string[];
   activeFile?: string;

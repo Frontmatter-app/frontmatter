@@ -2,7 +2,7 @@
 // Produced by scripts/generate-ipc.mjs from the #[tauri::command] definitions
 // in src-tauri/src. Run `npm run ipc:gen` after changing a command.
 //
-// 123 commands registered in main.rs.
+// 129 commands registered in main.rs.
 //
 // `unknown` means the Rust type is not a serialisable struct this generator
 // could resolve; narrow it with a cast at the call site.
@@ -18,6 +18,14 @@ export interface AnnotationRecord {
   resolved: boolean;
   created_at: string;
   replies?: string | null;
+}
+
+export interface AssetDirEntry {
+  name: string;
+  is_file: boolean;
+  is_dir: boolean;
+  size: number;
+  mtime_ms: number;
 }
 
 export interface CloneResult {
@@ -266,6 +274,12 @@ export interface IpcArgsMap {
   'sandbox_folder_exists': { docDir: string; folder: string };
   'sandbox_read_folder': { docDir: string; folder: string };
   'sandbox_write_file': { docDir: string; folder: string; fileName: string; content: string };
+  'asset_exists': { path: string };
+  'asset_read_bytes': { path: string };
+  'asset_write_bytes': { path: string; bytes: number[] };
+  'asset_remove_file': { path: string };
+  'asset_rename': { from: string; to: string };
+  'asset_read_dir': { path: string };
   'reveal_in_folder': { path: string };
   'open_external_file': Record<string, never>;
   'pick_save_path': { suggestedTitle: string };
@@ -393,6 +407,12 @@ export interface IpcResultMap {
   'sandbox_folder_exists': boolean;
   'sandbox_read_folder': unknown;
   'sandbox_write_file': null;
+  'asset_exists': boolean;
+  'asset_read_bytes': number[];
+  'asset_write_bytes': null;
+  'asset_remove_file': null;
+  'asset_rename': null;
+  'asset_read_dir': AssetDirEntry[];
   'reveal_in_folder': null;
   'open_external_file': [string, string, string] | null;
   'pick_save_path': string | null;
@@ -524,6 +544,12 @@ export const IPC_COMMANDS = [
   'sandbox_folder_exists',
   'sandbox_read_folder',
   'sandbox_write_file',
+  'asset_exists',
+  'asset_read_bytes',
+  'asset_write_bytes',
+  'asset_remove_file',
+  'asset_rename',
+  'asset_read_dir',
   'reveal_in_folder',
   'open_external_file',
   'pick_save_path',

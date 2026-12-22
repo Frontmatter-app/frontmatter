@@ -51,6 +51,12 @@ macro_rules! app_command_handlers {
             $crate::commands::file_ops::sandbox_folder_exists,
             $crate::commands::file_ops::sandbox_read_folder,
             $crate::commands::file_ops::sandbox_write_file,
+            $crate::commands::file_ops::asset_exists,
+            $crate::commands::file_ops::asset_read_bytes,
+            $crate::commands::file_ops::asset_write_bytes,
+            $crate::commands::file_ops::asset_remove_file,
+            $crate::commands::file_ops::asset_rename,
+            $crate::commands::file_ops::asset_read_dir,
             $crate::commands::file_ops::reveal_in_folder,
             // -- Dialogs --------------------------------------------------
             $crate::commands::dialogs::open_external_file,

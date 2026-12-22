@@ -5,8 +5,11 @@ vi.mock('@tauri-apps/api/core', () => ({
 }));
 
 const existingFiles = new Set<string>();
-vi.mock('@tauri-apps/plugin-fs', () => ({
-  exists: async (path: string) => existingFiles.has(path),
+vi.mock('../filesystem/tauriCommands', () => ({
+  invoke: async (cmd: string, args: { path: string }) => {
+    if (cmd === 'asset_exists') return existingFiles.has(args.path);
+    return null;
+  },
 }));
 
 const cached = new Map<string, string>();

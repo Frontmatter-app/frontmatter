@@ -198,6 +198,13 @@ export function parseFrontmatterCodeBlock(
       case 'browser':
         spec.browser = value;
         break;
+      case 'browser-version':
+      case 'version':
+        spec.browserVersion = value;
+        break;
+      case 'executable':
+        spec.executable = value;
+        break;
       case 'flags':
         spec.flags = value
           .split(/\s+/)
@@ -277,4 +284,49 @@ export function buildFrontmatterCodeFiles(
   }
 
   return result;
+}
+
+/**
+ * Updates, inserts, or removes a single `key: value` option inside a raw
+ * fenced `sandbox`/`play` block while preserving all other lines intact.
+ */
+export function updateSandboxBlockOption(
+  rawSource: string,
+  key: string,
+  value: string | null,
+): string {
+  const lines = rawSource.split('\n');
+  if (lines.length === 0) return rawSource;
+
+  const closingIdx =
+    lines.length > 1 && /^(`{3,}|~{3,})\s*$/.test(lines[lines.length - 1].trim())
+      ? lines.length - 1
+      : -1;
+
+  const targetKey = key.trim().toLowerCase();
+  const bodyEnd = closingIdx === -1 ? lines.length : closingIdx;
+  const matcher = new RegExp(`^\\s*${targetKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:`, 'i');
+
+  const existingIdx = lines.findIndex(
+    (line, idx) => idx > 0 && idx < bodyEnd && matcher.test(line),
+  );
+
+  if (value === null || value.trim() === '') {
+    if (existingIdx !== -1) {
+      lines.splice(existingIdx, 1);
+    }
+    return lines.join('\n');
+  }
+
+  const nextLine = `${key}: ${value.trim()}`;
+  if (existingIdx !== -1) {
+    lines[existingIdx] = nextLine;
+  } else if (closingIdx !== -1) {
+    lines.splice(closingIdx, 0, nextLine);
+  } else {
+    lines.push(nextLine);
+    lines.push('```');
+  }
+
+  return lines.join('\n');
 }

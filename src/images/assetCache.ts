@@ -25,9 +25,7 @@ async function root(): Promise<string | null> {
   if (cacheRoot) return cacheRoot;
   try {
     const { appCacheDir } = await import('@tauri-apps/api/path');
-    const { mkdir } = await import('@tauri-apps/plugin-fs');
     const dir = `${(await appCacheDir()).replace(/\/$/, '')}/${CACHE_DIR}`;
-    await mkdir(dir, { recursive: true });
     cacheRoot = dir;
     return dir;
   } catch {
@@ -47,9 +45,9 @@ export async function cachedAssetPath(digest: string): Promise<string | null> {
   if (!dir) return null;
 
   try {
-    const { readDir } = await import('@tauri-apps/plugin-fs');
-    const entries = await readDir(dir);
-    const hit = entries.find((entry) => entry.isFile && entry.name.startsWith(`${digest}.`));
+    const { invoke } = await import('../filesystem/tauriCommands');
+    const entries = await invoke('asset_read_dir', { path: dir });
+    const hit = entries.find((entry) => entry.is_file && entry.name.startsWith(`${digest}.`));
     if (!hit) return null;
     void touch(`${dir}/${hit.name}`);
     return `${dir}/${hit.name}`;
@@ -69,9 +67,9 @@ export async function cacheAsset(
   if (!dir) return null;
 
   try {
-    const { writeFile } = await import('@tauri-apps/plugin-fs');
+    const { invoke } = await import('../filesystem/tauriCommands');
     const path = `${dir}/${digest}.${extension}`;
-    await writeFile(path, bytes);
+    await invoke('asset_write_bytes', { path, bytes: Array.from(bytes) });
     void evictBeyond(limitBytes);
     return path;
   } catch (err) {
@@ -83,8 +81,9 @@ export async function cacheAsset(
 /** Rewrites a file's timestamps by copying it over itself. */
 async function touch(path: string): Promise<void> {
   try {
-    const { readFile, writeFile } = await import('@tauri-apps/plugin-fs');
-    await writeFile(path, await readFile(path));
+    const { invoke } = await import('../filesystem/tauriCommands');
+    const bytes = await invoke('asset_read_bytes', { path });
+    await invoke('asset_write_bytes', { path, bytes });
   } catch {
     // Only affects eviction ordering; not worth surfacing.
   }
@@ -101,21 +100,16 @@ export async function evictBeyond(limitBytes: number): Promise<number> {
   if (!dir) return 0;
 
   try {
-    const { readDir, stat, remove } = await import('@tauri-apps/plugin-fs');
-    const entries = await readDir(dir);
+    const { invoke } = await import('../filesystem/tauriCommands');
+    const entries = await invoke('asset_read_dir', { path: dir });
 
-    const files: { path: string; size: number; mtime: number }[] = [];
-    for (const entry of entries) {
-      if (!entry.isFile) continue;
-      const path = `${dir}/${entry.name}`;
-      const info = await stat(path).catch(() => null);
-      if (!info) continue;
-      files.push({
-        path,
-        size: info.size ?? 0,
-        mtime: info.mtime ? new Date(info.mtime).getTime() : 0,
-      });
-    }
+    const files = entries
+      .filter((entry) => entry.is_file)
+      .map((entry) => ({
+        path: `${dir}/${entry.name}`,
+        size: entry.size,
+        mtime: entry.mtime_ms,
+      }));
 
     let total = files.reduce((sum, file) => sum + file.size, 0);
     if (total <= limitBytes) return 0;
@@ -125,7 +119,7 @@ export async function evictBeyond(limitBytes: number): Promise<number> {
     for (const file of files) {
       if (total <= limitBytes) break;
       try {
-        await remove(file.path);
+        await invoke('asset_remove_file', { path: file.path });
         total -= file.size;
         evicted += 1;
       } catch {

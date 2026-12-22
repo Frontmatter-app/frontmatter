@@ -9,6 +9,7 @@ import {
   normalizeSafeFolder,
   parseBlockFenceInfo,
   parseFrontmatterCodeBlock,
+  updateSandboxBlockOption,
 } from './parseBlock';
 import { createMemoryFolderPort } from './folderPort';
 import { frontmatterCodeExtension } from './frontmatterCodeExtension';
@@ -191,5 +192,22 @@ describe('recordWorkflow helpers', () => {
     expect(base).toBe(same);
     expect(base).not.toBe(diffFile);
     expect(base).not.toBe(diffBrowser);
+  });
+});
+
+describe('updateSandboxBlockOption', () => {
+  it('inserts, updates, and removes options without disturbing other lines', () => {
+    const raw = ['```sandbox demos/counter', 'layout: split', 'active: App.jsx', '```'].join('\n');
+
+    const updated = updateSandboxBlockOption(raw, 'layout', 'preview');
+    expect(updated).toContain('layout: preview');
+    expect(updated).toContain('active: App.jsx');
+
+    const inserted = updateSandboxBlockOption(updated, 'browser-version', 'nightly');
+    expect(inserted).toContain('browser-version: nightly');
+
+    const removed = updateSandboxBlockOption(inserted, 'layout', null);
+    expect(removed).not.toContain('layout:');
+    expect(removed).toContain('active: App.jsx');
   });
 });

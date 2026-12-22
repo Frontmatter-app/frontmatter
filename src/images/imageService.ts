@@ -57,8 +57,8 @@ async function writeAssetLocal(
 
 async function fileExists(path: string): Promise<boolean> {
   try {
-    const { exists } = await import('@tauri-apps/plugin-fs');
-    return await exists(path);
+    const { invoke } = await import('../filesystem/tauriCommands');
+    return await invoke('asset_exists', { path });
   } catch {
     return false;
   }

@@ -12,10 +12,9 @@ export async function prepareMarkdownForExport(markdown: string, docDir?: string
   if (refs.length === 0) return markdown;
 
   let result = markdown;
-  const { readFile, exists } = await import('@tauri-apps/plugin-fs').catch(() => ({
-    readFile: null,
-    exists: null,
-  }));
+  const invoke = await import('../filesystem/tauriCommands')
+    .then((m) => m.invoke)
+    .catch(() => null);
 
   for (const ref of refs) {
     if (ref.startsWith('data:')) continue;
@@ -23,11 +22,11 @@ export async function prepareMarkdownForExport(markdown: string, docDir?: string
     try {
       let dataUrl: string | null = null;
 
-      // 1. Try local filesystem if plugin-fs is available
-      if (readFile && exists) {
+      // 1. Try local filesystem via workspace-scoped IPC
+      if (invoke) {
         const absPath = absolutePathFor(ref, docDir);
-        if (absPath && (await exists(absPath).catch(() => false))) {
-          const bytes = await readFile(absPath);
+        if (absPath && (await invoke('asset_exists', { path: absPath }).catch(() => false))) {
+          const bytes = new Uint8Array(await invoke('asset_read_bytes', { path: absPath }));
           const ext = absPath.split('.').pop()?.toLowerCase() || 'png';
           const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'webp' ? 'image/webp' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : 'image/png';
           dataUrl = `data:${mime};base64,${toBase64(bytes)}`;

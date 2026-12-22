@@ -434,6 +434,166 @@ pub async fn sandbox_write_file(
     std::fs::write(target.join(safe_name), content).map_err(|e| e.to_string())
 }
 
+#[derive(serde::Serialize)]
+pub struct AssetDirEntry {
+    pub name: String,
+    pub is_file: bool,
+    pub is_dir: bool,
+    pub size: u64,
+    pub mtime_ms: i64,
+}
+
+fn canonicalize_with_missing_tail(path: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    let mut existing = path;
+    let mut tail: Vec<&std::ffi::OsStr> = Vec::new();
+    while !existing.exists() {
+        let Some(name) = existing.file_name() else {
+            return Err("Path does not have an existing ancestor".to_string());
+        };
+        tail.push(name);
+        let Some(parent) = existing.parent() else {
+            return Err("Path does not have an existing ancestor".to_string());
+        };
+        existing = parent;
+    }
+    let mut canon = std::fs::canonicalize(existing).map_err(|e| e.to_string())?;
+    for part in tail.into_iter().rev() {
+        canon.push(part);
+    }
+    Ok(canon)
+}
+
+async fn ensure_asset_path_allowed(
+    app: &tauri::AppHandle,
+    window: &tauri::Window,
+    state: &tauri::State<'_, crate::AppState>,
+    raw_path: &str,
+) -> Result<std::path::PathBuf, String> {
+    use tauri::Manager;
+    let candidate = std::path::Path::new(raw_path);
+    let target = canonicalize_with_missing_tail(candidate)?;
+
+    if let Ok(ws_path) = workspace_root_for_window(window, state).await {
+        if let Ok(ws_canon) = std::fs::canonicalize(ws_path) {
+            if target.starts_with(&ws_canon) {
+                return Ok(target);
+            }
+        }
+    }
+
+    if let Ok(cache_dir) = app.path().app_cache_dir() {
+        if let Ok(cache_canon) = canonicalize_with_missing_tail(&cache_dir) {
+            if target.starts_with(&cache_canon) {
+                return Ok(target);
+            }
+        }
+    }
+
+    Err("Asset path is outside the open workspace and app cache".to_string())
+}
+
+#[tauri::command]
+pub async fn asset_exists(
+    app: tauri::AppHandle,
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+    path: String,
+) -> Result<bool, String> {
+    let target = ensure_asset_path_allowed(&app, &window, &state, &path).await?;
+    Ok(target.exists())
+}
+
+#[tauri::command]
+pub async fn asset_read_bytes(
+    app: tauri::AppHandle,
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+    path: String,
+) -> Result<Vec<u8>, String> {
+    let target = ensure_asset_path_allowed(&app, &window, &state, &path).await?;
+    std::fs::read(&target).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn asset_write_bytes(
+    app: tauri::AppHandle,
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+    path: String,
+    bytes: Vec<u8>,
+) -> Result<(), String> {
+    let target = ensure_asset_path_allowed(&app, &window, &state, &path).await?;
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&target, bytes).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn asset_remove_file(
+    app: tauri::AppHandle,
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+    path: String,
+) -> Result<(), String> {
+    let target = ensure_asset_path_allowed(&app, &window, &state, &path).await?;
+    if target.is_file() {
+        std::fs::remove_file(&target).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn asset_rename(
+    app: tauri::AppHandle,
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+    from: String,
+    to: String,
+) -> Result<(), String> {
+    let src = ensure_asset_path_allowed(&app, &window, &state, &from).await?;
+    let dst = ensure_asset_path_allowed(&app, &window, &state, &to).await?;
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::rename(&src, &dst).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn asset_read_dir(
+    app: tauri::AppHandle,
+    window: tauri::Window,
+    state: tauri::State<'_, crate::AppState>,
+    path: String,
+) -> Result<Vec<AssetDirEntry>, String> {
+    let target = ensure_asset_path_allowed(&app, &window, &state, &path).await?;
+    let entries = std::fs::read_dir(&target).map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let entry_path = entry.path();
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        let Some(name) = entry_path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let mtime_ms = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        out.push(AssetDirEntry {
+            name: name.to_string(),
+            is_file: meta.is_file(),
+            is_dir: meta.is_dir(),
+            size: meta.len(),
+            mtime_ms,
+        });
+    }
+    Ok(out)
+}
+
 #[tauri::command]
 pub fn reveal_in_folder(path: String) -> Result<(), String> {
     let p = std::path::Path::new(&path);
