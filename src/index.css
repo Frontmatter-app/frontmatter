@@ -82,7 +82,8 @@ code, pre, kbd, samp {
 }
 
 /* 1. Global Focus Mode styles (fixes scoping bug) */
-.focus-mode-active .cm-inactive-line {
+.focus-mode-active .cm-inactive-line,
+.focus-mode-active .cm-block-preview {
   opacity: 0.22 !important;
   filter: blur(0.4px);
   transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1), filter 0.25s cubic-bezier(0.4, 0, 0.2, 1);

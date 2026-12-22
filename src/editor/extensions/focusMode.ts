@@ -90,7 +90,7 @@ const focusPlugin = ViewPlugin.fromClass(
 );
 
 export const focusModeTheme = EditorView.theme({
-  ".focus-mode-active .cm-inactive-line": {
+  ".focus-mode-active .cm-inactive-line, .focus-mode-active .cm-block-preview": {
     opacity: 0.22,
     filter: "blur(0.4px)",
     transition: "opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1), filter 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
