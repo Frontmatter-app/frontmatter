@@ -30,7 +30,7 @@ function frontmatterCodeVirtualPlugin(): Plugin {
       if (id !== RESOLVED_VIRTUAL_FMCODE_ID) return null;
 
       if (fs.existsSync(pkgEntry)) {
-        return `export { Codeframe as Playground } from '@frontmattercode/react';\nimport '@frontmattercode/react/styles.css';\n`;
+        return `export { FrontmatterCode as Playground } from '@frontmattercode/react';\nimport '@frontmattercode/react/styles.css';\n`;
       }
 
       if (fs.existsSync(localEntry)) {
@@ -38,7 +38,7 @@ function frontmatterCodeVirtualPlugin(): Plugin {
         const stylesImport = fs.existsSync(localStyles)
           ? `import ${JSON.stringify(localStyles)};\n`
           : '';
-        return `export { Codeframe as Playground } from ${entryImport};\n${stylesImport}`;
+        return `export { FrontmatterCode as Playground } from ${entryImport};\n${stylesImport}`;
       }
 
       return `export const Playground = null;\n`;
