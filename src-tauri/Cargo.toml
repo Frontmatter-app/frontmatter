@@ -1,6 +1,6 @@
 [package]
 name = "frontmatter"
-version = "1.1.0"
+version = "1.1.1"
 description = "Writing app built for developer writers."
 authors = ["Frontmatter contributors"]
 license = "AGPL-3.0-or-later"

@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.1.1
+
+- Added `@frontmattercode/react` (`0.2.0`) as a dependency so release builds bundle the sandbox widget out of the box.
+- Disabled video autoplay and defaulted looping to `false` in `@frontmattercode/react`.
+- Updated the virtual module import to use `FrontmatterCode`.
+
 ## v1.1.0
 
 - Enabled the `local-llm` (`llama-cpp-2`) Cargo feature in release builds with `cmake` across macOS, Windows, and Linux.

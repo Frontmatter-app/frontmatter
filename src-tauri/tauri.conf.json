@@ -40,7 +40,7 @@
   },
   "productName": "Frontmatter",
   "mainBinaryName": "Frontmatter",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "identifier": "com.frontmatter.app",
   "plugins": {},
   "app": {
