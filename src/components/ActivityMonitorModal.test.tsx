@@ -21,6 +21,6 @@ describe('ActivityMonitorModal', () => {
   it('renders the dialog when open', () => {
     render(<ActivityMonitorModal isOpen={true} onClose={vi.fn()} />);
     expect(screen.getByRole('dialog')).toHaveAccessibleName('Activity Monitor');
-    expect(screen.getByText('Writing cadence and productivity metrics.')).toBeInTheDocument();
+    expect(screen.getByText('Words')).toBeInTheDocument();
   });
 });

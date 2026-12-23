@@ -74,7 +74,7 @@ describe('TitleBar Settings Menu', () => {
     const prefItem = items.find((i: any) => i.id === 'settings_preferences');
     prefItem.onSelect();
 
-    expect(openSettingsSpy).toHaveBeenCalledWith('general');
+    expect(openSettingsSpy).toHaveBeenCalledWith('editor');
   });
 
   it('does not offer a fake update checker', () => {
@@ -85,13 +85,26 @@ describe('TitleBar Settings Menu', () => {
     expect(items.find((i: any) => i.id === 'settings_check_updates')).toBeUndefined();
   });
 
-  it('opens Activity Monitor modal when open-activity-monitor event is dispatched', () => {
-    render(<TitleBar />);
-    act(() => {
-      window.dispatchEvent(new CustomEvent('open-activity-monitor'));
-    });
+  it('dispatches open-activity-monitor and open-keyboard-shortcuts events from the menu', () => {
+    const activitySpy = vi.fn();
+    const shortcutsSpy = vi.fn();
+    window.addEventListener('open-activity-monitor', activitySpy);
+    window.addEventListener('open-keyboard-shortcuts', shortcutsSpy);
 
-    expect(screen.getByRole('dialog', { name: 'Activity Monitor' })).toBeInTheDocument();
+    try {
+      render(<TitleBar />);
+      fireEvent.click(screen.getByLabelText('Settings menu'));
+
+      const items = mockShowNativeContextMenu.mock.calls[0][0];
+      items.find((i: any) => i.id === 'settings_activity_monitor').onSelect();
+      items.find((i: any) => i.id === 'settings_keyboard_shortcuts').onSelect();
+
+      expect(activitySpy).toHaveBeenCalledTimes(1);
+      expect(shortcutsSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('open-activity-monitor', activitySpy);
+      window.removeEventListener('open-keyboard-shortcuts', shortcutsSpy);
+    }
   });
 
   it('shows disk dirty state separately from uncommitted git state', () => {

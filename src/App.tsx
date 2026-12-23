@@ -6,9 +6,7 @@ import { SkeletonApp } from './design/SkeletonLoader';
 import { useSettingsStore } from './settings/settingsStore';
 import { createRegistry } from './features/registry';
 import { shellFeatures } from './features/shellFeatures';
-import { useGitSync } from './git/useGitSync';
 import { WelcomeScreen } from './workspace/WelcomeScreen';
-import { RepoPickerModal } from './forge/RepoPickerModal';
 import { invoke } from './filesystem/tauriCommands';
 
 // Built once at module scope: the manifest is static, so the resolved graph is
@@ -22,11 +20,6 @@ if (shell.skipped.length > 0) {
 function MainApp() {
   const { isInitializing, workspacePath, openWorkspace } = useWorkspace();
   const { settings } = useSettingsStore();
-  const [cloneOpen, setCloneOpen] = React.useState(false);
-
-  // Mounted here, not in a panel: both sidebars read the git store, and neither
-  // may be the one whose visibility decides whether it stays current.
-  useGitSync(settings.versionControl?.enabled ? workspacePath : null);
 
   if (isInitializing) {
     return <SkeletonApp />;
@@ -37,7 +30,7 @@ function MainApp() {
       <>
         <WelcomeScreen
           onOpenFolder={() => { void openWorkspace(); }}
-          onClone={() => setCloneOpen(true)}
+          onClone={() => window.dispatchEvent(new CustomEvent('open-repo-picker'))}
           onNewSpace={async () => {
             const folder = await invoke<string | null>('pick_folder');
             if (!folder) return;
@@ -48,7 +41,7 @@ function MainApp() {
             }
           }}
         />
-        <RepoPickerModal isOpen={cloneOpen} onClose={() => setCloneOpen(false)} />
+        {shell.surfaces()}
       </>
     );
   }

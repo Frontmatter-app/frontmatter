@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Check, Download, Loader2, Sparkles, Trash2, X } from "lucide-react";
+import { DsSelect } from "../../../design/components";
 import { useSettingsStore, DEFAULT_SETTINGS } from "../../settingsStore";
 import { SettingRow } from "../SettingRow";
 import {
@@ -145,17 +146,17 @@ export function LocalModelSettings() {
         modified={settings.localLlmLanguage !== DEFAULT_SETTINGS.localLlmLanguage}
         onReset={() => updateSettings({ localLlmLanguage: DEFAULT_SETTINGS.localLlmLanguage })}
       >
-        <select
+        <DsSelect
+          aria-label="Language"
           value={settings.localLlmLanguage}
           onChange={(e) => updateSettings({ localLlmLanguage: e.target.value })}
-          className="p-1.5 text-xs theme-bg-subtle border theme-border rounded-xl outline-none"
         >
           {LOCAL_MODEL_LANGUAGES.map((lang) => (
             <option key={lang.value} value={lang.value}>
               {lang.label}
             </option>
           ))}
-        </select>
+        </DsSelect>
       </SettingRow>
 
       {runtimeUnavailable && (

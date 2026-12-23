@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye } from 'lucide-react';
+import { DsToggle } from '../../../design/components';
 import { useSettingsStore, DEFAULT_LIVE_PREVIEW, DEFAULT_LIVE_PREVIEW_HIDE_SYNTAX } from '../../settingsStore';
 import type { LivePreviewElementKey, LivePreviewHideSyntaxKey } from '../../settingsStore';
 import { SettingRow } from '../SettingRow';
@@ -8,13 +8,33 @@ interface Props {
   matches: (label: string, desc: string, key?: string) => boolean;
 }
 
+const ITEMS: { key: LivePreviewElementKey; label: string; desc: string }[] = [
+  { key: 'headings', label: 'Headings', desc: 'ATX headings' },
+  { key: 'bold', label: 'Bold', desc: 'Bold text' },
+  { key: 'italic', label: 'Italic', desc: 'Italic text' },
+  { key: 'strikethrough', label: 'Strikethrough', desc: 'Strikethrough text' },
+  { key: 'inlineCode', label: 'Inline Code', desc: 'Inline code' },
+  { key: 'links', label: 'Links', desc: 'Markdown links' },
+  { key: 'images', label: 'Images', desc: 'Inline images' },
+  { key: 'checkboxes', label: 'Checkboxes', desc: 'Task checkboxes' },
+  { key: 'tables', label: 'Tables', desc: 'Markdown tables' },
+  { key: 'fencedCode', label: 'Code Blocks', desc: 'Fenced code blocks' },
+  { key: 'math', label: 'Math', desc: 'KaTeX math' },
+  { key: 'diagrams', label: 'Diagrams', desc: 'Mermaid diagrams' },
+  { key: 'blockquotes', label: 'Blockquotes', desc: 'Quoted lines' },
+  { key: 'blockTags', label: 'Custom Block Tags', desc: 'Custom tags' },
+];
+
 export function LivePreviewSettings({ matches }: Props) {
   const { settings, updateSettings } = useSettingsStore();
   const livePreview = settings.livePreview;
 
-  const toggle = (key: LivePreviewElementKey) => {
+  const canHideSyntax = (key: LivePreviewElementKey): key is LivePreviewHideSyntaxKey =>
+    key !== 'tables' && key !== 'fencedCode' && key !== 'diagrams';
+
+  const setEnabled = (key: LivePreviewElementKey, checked: boolean) => {
     updateSettings({
-      livePreview: { ...livePreview, [key]: !livePreview[key] },
+      livePreview: { ...livePreview, [key]: checked },
     });
   };
 
@@ -29,9 +49,6 @@ export function LivePreviewSettings({ matches }: Props) {
       },
     });
   };
-
-  const canHideSyntax = (key: LivePreviewElementKey): key is LivePreviewHideSyntaxKey =>
-    key !== 'tables' && key !== 'fencedCode' && key !== 'diagrams';
 
   const isModified = (key: LivePreviewElementKey) =>
     livePreview[key] !== DEFAULT_LIVE_PREVIEW[key] ||
@@ -52,61 +69,9 @@ export function LivePreviewSettings({ matches }: Props) {
     });
   };
 
-  const Toggle = ({ settingKey }: { settingKey: LivePreviewElementKey }) => (
-    <button
-      onClick={() => toggle(settingKey)}
-      className="cursor-pointer py-1.5 px-3 theme-bg-subtle border theme-border rounded-xl font-medium text-xs flex items-center gap-2 select-none theme-hover-bg-warm theme-hover-border"
-    >
-      <span className={`w-2 h-2 rounded-full ${livePreview[settingKey] ? 'theme-bg-success' : 'theme-bg-meta'}`} />
-      {livePreview[settingKey] ? 'On' : 'Off'}
-    </button>
-  );
-
-  const HideSyntaxToggle = ({ settingKey }: { settingKey: LivePreviewHideSyntaxKey }) => {
-    const disabled = !livePreview[settingKey];
-
-    return (
-      <button
-        onClick={() => !disabled && toggleHideSyntax(settingKey)}
-        disabled={disabled}
-        title={disabled ? 'Enable preview first' : 'Toggle markdown syntax visibility'}
-        className={`py-1.5 px-3 theme-bg-subtle  border theme-border  rounded-xl font-medium text-xs flex items-center gap-2 select-none ${
-          disabled
-            ? 'opacity-40 cursor-not-allowed'
-            : 'cursor-pointer theme-hover-bg-warm theme-hover-border '
-        }`}
-      >
-        <span className={`w-2 h-2 rounded-full ${livePreview.hideSyntax[settingKey] ? 'theme-bg-success' : 'theme-bg-meta'}`} />
-        Hide syntax {livePreview.hideSyntax[settingKey] ? 'On' : 'Off'}
-      </button>
-    );
-  };
-
-  const items: { key: LivePreviewElementKey; label: string; desc: string }[] = [
-    { key: 'headings', label: 'Headings', desc: 'Live-render ATX headings (##, ###, etc.) with styled font sizes and weight.' },
-    { key: 'bold', label: 'Bold', desc: 'Render **bold** and __bold__ text with bold font weight.' },
-    { key: 'italic', label: 'Italic', desc: 'Render *italic* and _italic_ text with italic font style.' },
-    { key: 'strikethrough', label: 'Strikethrough', desc: 'Render ~~strikethrough~~ text with line-through decoration.' },
-    { key: 'inlineCode', label: 'Inline Code', desc: 'Render `inline code` with monospace font and background highlight.' },
-    { key: 'links', label: 'Links', desc: 'Render [markdown links](url) as clickable anchor elements with underline.' },
-    { key: 'images', label: 'Images', desc: 'Render ![image alt](url) as inline or block-level image widgets.' },
-    { key: 'checkboxes', label: 'Checkboxes', desc: 'Render task list - [x] markers as interactive checkbox widgets.' },
-    { key: 'tables', label: 'Tables', desc: 'Render markdown tables as styled HTML table widgets when not actively editing.' },
-    { key: 'fencedCode', label: 'Code Blocks', desc: 'Apply distinct styling to fenced code block fences and content lines.' },
-    { key: 'math', label: 'Math', desc: 'Render inline $math$ and block $$ math $$ with KaTeX.' },
-    { key: 'diagrams', label: 'Diagrams', desc: 'Render ```mermaid fenced blocks as diagram previews when not actively editing.' },
-    { key: 'blockquotes', label: 'Blockquotes', desc: 'Apply blockquote line styling to > quoted lines.' },
-    { key: 'blockTags', label: 'Custom Block Tags', desc: 'Collapse <note>, <warning>, <tabs>, and other custom block tags.' },
-  ];
-
   return (
-    <div>
-      <h3 className="text-base font-bold mb-4 flex items-center gap-2">
-        <Eye className="w-5 h-5 text-[var(--editor-link-color)]" />
-        Live Preview Elements
-      </h3>
-
-      {items.map(({ key, label, desc }) =>
+    <div className="flex flex-col">
+      {ITEMS.map(({ key, label, desc }) =>
         matches(label, desc, `livePreview.${key}`) ? (
           <SettingRow
             key={key}
@@ -116,12 +81,35 @@ export function LivePreviewSettings({ matches }: Props) {
             modified={isModified(key)}
             onReset={() => resetSetting(key)}
           >
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <Toggle settingKey={key} />
-              {canHideSyntax(key) && <HideSyntaxToggle settingKey={key} />}
+            <div className="flex items-center gap-3">
+              {canHideSyntax(key) && (
+                <button
+                  type="button"
+                  onClick={() => livePreview[key] && toggleHideSyntax(key)}
+                  disabled={!livePreview[key]}
+                  aria-pressed={livePreview.hideSyntax[key]}
+                  className="px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  style={{
+                    backgroundColor: livePreview.hideSyntax[key]
+                      ? 'var(--ds-tint-strong)'
+                      : 'var(--ds-surface-sunken)',
+                    color: livePreview.hideSyntax[key]
+                      ? 'var(--ds-primary)'
+                      : 'var(--ds-fg-muted)',
+                    boxShadow: 'var(--ds-ring)',
+                  }}
+                >
+                  Hide syntax
+                </button>
+              )}
+              <DsToggle
+                checked={livePreview[key]}
+                onChange={(checked) => setEnabled(key, checked)}
+                label={label}
+              />
             </div>
           </SettingRow>
-        ) : null
+        ) : null,
       )}
     </div>
   );

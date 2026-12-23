@@ -26,10 +26,9 @@ export function ActivityMonitorModal({
       open={isOpen}
       onClose={onClose}
       title="Activity Monitor"
-      subtitle="Writing cadence and productivity metrics."
       wide
     >
-      <div className="py-2">
+      <div className="pt-2 pb-2">
         <RecentActivityDashboard />
       </div>
     </DsModal>

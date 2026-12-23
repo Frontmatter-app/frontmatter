@@ -1,5 +1,5 @@
 import React from 'react';
-import { Type } from 'lucide-react';
+import { DsInput, DsSelect, DsToggle } from '../../../design/components';
 import { useSettingsStore, DEFAULT_SETTINGS, Settings } from '../../settingsStore';
 import { SettingRow } from '../SettingRow';
 import { FontPicker } from '../FontPicker';
@@ -10,108 +10,255 @@ interface Props {
 
 export function EditorSettings({ matches }: Props) {
   const { settings, updateSettings } = useSettingsStore();
-  const isModified = (key: keyof Settings) => JSON.stringify(settings[key]) !== JSON.stringify(DEFAULT_SETTINGS[key]);
-  const resetSetting = (key: keyof Settings) => updateSettings({ [key]: DEFAULT_SETTINGS[key] });
-
-  const Toggle = ({ settingKey }: { settingKey: keyof Settings }) => (
-    <button
-      onClick={() => updateSettings({ [settingKey]: !settings[settingKey] } as any)}
-      className="cursor-pointer py-1.5 px-3 theme-bg-subtle border theme-border rounded-xl font-medium text-xs flex items-center gap-2 select-none theme-hover-bg-warm theme-hover-border"
-    >
-      <span className={`w-2 h-2 rounded-full ${settings[settingKey] ? 'theme-bg-success' : 'theme-bg-meta'}`} />
-      {settings[settingKey] ? 'Enabled' : 'Disabled'}
-    </button>
-  );
-
-  const NumberInput = ({ settingKey }: { settingKey: keyof Settings }) => (
-    <input
-      type="text"
-      value={settings[settingKey] as string}
-      onChange={(e) => updateSettings({ [settingKey]: e.target.value } as any)}
-      className="p-1.5 text-xs theme-bg-subtle border theme-border rounded-xl outline-none text-center max-w-[80px]"
-    />
-  );
+  const isModified = (key: keyof Settings) =>
+    JSON.stringify(settings[key]) !== JSON.stringify(DEFAULT_SETTINGS[key]);
+  const resetSetting = (key: keyof Settings) =>
+    updateSettings({ [key]: DEFAULT_SETTINGS[key] });
 
   return (
-    <div>
-      <h3 className="text-base font-bold mb-4 flex items-center gap-2">
-        <Type className="w-5 h-5 text-[var(--editor-link-color)]" />
-        Text Editor Configuration
-      </h3>
+    <div className="flex flex-col">
+      {matches('Auto Save', 'Automatically save document edits', 'autoSave') && (
+        <SettingRow
+          settingKey="autoSave"
+          label="Auto Save"
+          description="Automatically save document edits"
+          modified={isModified('autoSave')}
+          onReset={() => resetSetting('autoSave')}
+        >
+          <DsToggle
+            checked={settings.autoSave}
+            onChange={(autoSave) => updateSettings({ autoSave })}
+            label="Auto Save"
+          />
+        </SettingRow>
+      )}
+
+      {matches('Editor Width', 'Horizontal reading space width', 'editorWidth') && (
+        <SettingRow
+          settingKey="editorWidth"
+          label="Editor Width"
+          description="Horizontal reading space width"
+          modified={isModified('editorWidth')}
+          onReset={() => resetSetting('editorWidth')}
+        >
+          <div
+            className="flex gap-0.5 rounded-lg p-0.5"
+            style={{
+              backgroundColor: 'var(--ds-surface-sunken)',
+              boxShadow: 'var(--ds-ring)',
+            }}
+          >
+            {(['narrow', 'medium', 'wide', 'full'] as const).map((opt) => {
+              const active = settings.editorWidth === opt;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => updateSettings({ editorWidth: opt })}
+                  aria-pressed={active}
+                  className="py-1 px-2.5 rounded-md text-xs font-medium capitalize transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: active ? 'var(--ds-surface)' : 'transparent',
+                    color: active ? 'var(--ds-fg)' : 'var(--ds-fg-muted)',
+                    boxShadow: active ? 'var(--ds-ring)' : 'none',
+                  }}
+                >
+                  {opt}
+                </button>
+              );
+            })}
+          </div>
+        </SettingRow>
+      )}
 
       {matches('Font Family', 'Editor font family typography', 'fontFamily') && (
-        <SettingRow settingKey="fontFamily" label="Editor: Font Family" description="Choose the editor font from all fonts installed on your computer." modified={isModified('fontFamily')} onReset={() => resetSetting('fontFamily')}>
-          <FontPicker value={settings.fontFamily} onChange={(fontFamily) => updateSettings({ fontFamily })} />
+        <SettingRow
+          settingKey="fontFamily"
+          label="Font Family"
+          description="Editor font family typography"
+          modified={isModified('fontFamily')}
+          onReset={() => resetSetting('fontFamily')}
+        >
+          <FontPicker
+            value={settings.fontFamily}
+            onChange={(fontFamily) => updateSettings({ fontFamily })}
+          />
         </SettingRow>
       )}
 
       {matches('Font Size', 'Editor font size', 'fontSize') && (
-        <SettingRow settingKey="fontSize" label="Editor: Font Size" description="Controls the general font size in pixels for content character styling." modified={isModified('fontSize')} onReset={() => resetSetting('fontSize')}>
-          <NumberInput settingKey="fontSize" />
+        <SettingRow
+          settingKey="fontSize"
+          label="Font Size"
+          description="Editor font size"
+          modified={isModified('fontSize')}
+          onReset={() => resetSetting('fontSize')}
+        >
+          <DsInput
+            type="text"
+            aria-label="Font Size"
+            value={settings.fontSize}
+            onChange={(e) => updateSettings({ fontSize: e.target.value })}
+            className="text-center"
+            style={{ width: '80px', padding: '6px 8px', fontSize: 'var(--ds-text-sm)' }}
+          />
         </SettingRow>
       )}
 
       {matches('Line Height', 'Line height multiplier', 'lineHeight') && (
-        <SettingRow settingKey="lineHeight" label="Editor: Line Height" description="Controls the vertical spacing multiplier for readable editor line flow." modified={isModified('lineHeight')} onReset={() => resetSetting('lineHeight')}>
-          <NumberInput settingKey="lineHeight" />
+        <SettingRow
+          settingKey="lineHeight"
+          label="Line Height"
+          description="Line height multiplier"
+          modified={isModified('lineHeight')}
+          onReset={() => resetSetting('lineHeight')}
+        >
+          <DsInput
+            type="text"
+            aria-label="Line Height"
+            value={settings.lineHeight}
+            onChange={(e) => updateSettings({ lineHeight: e.target.value })}
+            className="text-center"
+            style={{ width: '80px', padding: '6px 8px', fontSize: 'var(--ds-text-sm)' }}
+          />
         </SettingRow>
       )}
 
-      {matches('Typewriter Mode', 'Vertical cursor centering centering', 'typewriterMode') && (
-        <SettingRow settingKey="typewriterMode" label="Editor: Typewriter Mode" description="Forces the cursor line to remain centered vertically inside the viewport canvas." modified={isModified('typewriterMode')} onReset={() => resetSetting('typewriterMode')}>
-          <Toggle settingKey="typewriterMode" />
+      {matches('Typewriter Mode', 'Vertical cursor centering', 'typewriterMode') && (
+        <SettingRow
+          settingKey="typewriterMode"
+          label="Typewriter Mode"
+          description="Vertical cursor centering"
+          modified={isModified('typewriterMode')}
+          onReset={() => resetSetting('typewriterMode')}
+        >
+          <DsToggle
+            checked={settings.typewriterMode}
+            onChange={(typewriterMode) => updateSettings({ typewriterMode })}
+            label="Typewriter Mode"
+          />
         </SettingRow>
       )}
 
       {matches('Spell Check', 'Native spell check', 'spellCheck') && (
-        <SettingRow settingKey="spellCheck" label="Editor: Spell Check" description="Uses the dictionary already on this laptop: underlines, right-click suggestions, and Learn Spelling." modified={isModified('spellCheck')} onReset={() => resetSetting('spellCheck')}>
-          <Toggle settingKey="spellCheck" />
+        <SettingRow
+          settingKey="spellCheck"
+          label="Spell Check"
+          description="Native spell check"
+          modified={isModified('spellCheck')}
+          onReset={() => resetSetting('spellCheck')}
+        >
+          <DsToggle
+            checked={settings.spellCheck}
+            onChange={(spellCheck) => updateSettings({ spellCheck })}
+            label="Spell Check"
+          />
         </SettingRow>
       )}
 
       {matches('Grammar Check', 'Offline grammar and spelling checking', 'grammarCheck') && (
-        <SettingRow settingKey="grammarCheck" label="Editor: Grammar Check" description="Checks grammar while revising. Spelling comes from the laptop dictionary when that is available. Runs entirely on this machine — nothing you write is sent anywhere." modified={isModified('grammarCheck')} onReset={() => resetSetting('grammarCheck')}>
-          <Toggle settingKey="grammarCheck" />
+        <SettingRow
+          settingKey="grammarCheck"
+          label="Grammar Check"
+          description="Offline grammar and spelling checking"
+          modified={isModified('grammarCheck')}
+          onReset={() => resetSetting('grammarCheck')}
+        >
+          <DsToggle
+            checked={settings.grammarCheck}
+            onChange={(grammarCheck) => updateSettings({ grammarCheck })}
+            label="Grammar Check"
+          />
         </SettingRow>
       )}
 
       {matches('Grammar Dialect', 'American British Canadian Australian Indian', 'grammarDialect') && (
-        <SettingRow settingKey="grammarDialect" label="Editor: Grammar Dialect" description="Which English Harper uses for grammar and, when the laptop dictionary is unavailable, spelling." modified={isModified('grammarDialect')} onReset={() => resetSetting('grammarDialect')}>
-          <select
+        <SettingRow
+          settingKey="grammarDialect"
+          label="Grammar Dialect"
+          description="American British Canadian Australian Indian"
+          modified={isModified('grammarDialect')}
+          onReset={() => resetSetting('grammarDialect')}
+        >
+          <DsSelect
+            aria-label="Grammar Dialect"
             value={settings.grammarDialect}
-            onChange={(e) => updateSettings({ grammarDialect: e.target.value as typeof settings.grammarDialect })}
-            className="p-1.5 text-xs theme-bg-subtle border theme-border rounded-xl outline-none"
+            onChange={(e) =>
+              updateSettings({
+                grammarDialect: e.target.value as Settings['grammarDialect'],
+              })
+            }
           >
             <option value="american">American</option>
             <option value="british">British</option>
             <option value="canadian">Canadian</option>
             <option value="australian">Australian</option>
             <option value="indian">Indian</option>
-          </select>
-        </SettingRow>
-      )}
-
-      {matches('Track Changes', 'Record Revise edits as suggestions', 'trackChanges') && (
-        <SettingRow settingKey="trackChanges" label="Editor: Track Changes" description="In Revise, record edits as suggestions you can accept or reject. Off by default so revising is ordinary editing." modified={isModified('trackChanges')} onReset={() => resetSetting('trackChanges')}>
-          <Toggle settingKey="trackChanges" />
-        </SettingRow>
-      )}
-
-      {matches('Provenance', 'Highlight externally pasted text', 'showProvenance') && (
-        <SettingRow settingKey="showProvenance" label="Editor: Provenance" description="Highlights externally pasted text. Edited words return to the default text color." modified={isModified('showProvenance')} onReset={() => resetSetting('showProvenance')}>
-          <Toggle settingKey="showProvenance" />
+          </DsSelect>
         </SettingRow>
       )}
 
       {matches('Auto Correct', 'Capitalization and spacing while revising', 'autoCorrect') && (
-        <SettingRow settingKey="autoCorrect" label="Editor: Auto Correct" description="In Revise mode, capitalizes the start of a sentence, raises a lone i, and removes a stray double space." modified={isModified('autoCorrect')} onReset={() => resetSetting('autoCorrect')}>
-          <Toggle settingKey="autoCorrect" />
+        <SettingRow
+          settingKey="autoCorrect"
+          label="Auto Correct"
+          description="Capitalization and spacing while revising"
+          modified={isModified('autoCorrect')}
+          onReset={() => resetSetting('autoCorrect')}
+        >
+          <DsToggle
+            checked={settings.autoCorrect}
+            onChange={(autoCorrect) => updateSettings({ autoCorrect })}
+            label="Auto Correct"
+          />
         </SettingRow>
       )}
 
       {matches('Smart Punctuation', 'Curly quotes, em dashes and ellipses while revising', 'smartPunctuation') && (
-        <SettingRow settingKey="smartPunctuation" label="Editor: Smart Punctuation" description="In Revise mode, converts straight quotes to curly ones, a double hyphen to an em dash, and three dots to an ellipsis." modified={isModified('smartPunctuation')} onReset={() => resetSetting('smartPunctuation')}>
-          <Toggle settingKey="smartPunctuation" />
+        <SettingRow
+          settingKey="smartPunctuation"
+          label="Smart Punctuation"
+          description="Curly quotes, em dashes and ellipses while revising"
+          modified={isModified('smartPunctuation')}
+          onReset={() => resetSetting('smartPunctuation')}
+        >
+          <DsToggle
+            checked={settings.smartPunctuation}
+            onChange={(smartPunctuation) => updateSettings({ smartPunctuation })}
+            label="Smart Punctuation"
+          />
+        </SettingRow>
+      )}
+
+      {matches('Track Changes', 'Record Revise edits as suggestions', 'trackChanges') && (
+        <SettingRow
+          settingKey="trackChanges"
+          label="Track Changes"
+          description="Record Revise edits as suggestions"
+          modified={isModified('trackChanges')}
+          onReset={() => resetSetting('trackChanges')}
+        >
+          <DsToggle
+            checked={settings.trackChanges}
+            onChange={(trackChanges) => updateSettings({ trackChanges })}
+            label="Track Changes"
+          />
+        </SettingRow>
+      )}
+
+      {matches('Provenance', 'Highlight externally pasted text', 'showProvenance') && (
+        <SettingRow
+          settingKey="showProvenance"
+          label="Paste Provenance"
+          description="Highlight externally pasted text"
+          modified={isModified('showProvenance')}
+          onReset={() => resetSetting('showProvenance')}
+        >
+          <DsToggle
+            checked={settings.showProvenance}
+            onChange={(showProvenance) => updateSettings({ showProvenance })}
+            label="Paste Provenance"
+          />
         </SettingRow>
       )}
     </div>

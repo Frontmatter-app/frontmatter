@@ -68,9 +68,9 @@ describe('searchSettingsNav', () => {
 
   it('accepts both spellings of colour', () => {
     expect(flattenCategories(searchSettingsNav(SETTINGS_NAV, 'color')).map((c) => c.id))
-      .toContain('colors');
+      .toContain('appearance');
     expect(flattenCategories(searchSettingsNav(SETTINGS_NAV, 'colour')).map((c) => c.id))
-      .toContain('colors');
+      .toContain('appearance');
   });
 
   it('returns nothing for a query that matches nothing', () => {
@@ -89,7 +89,7 @@ describe('resolveActiveCategory', () => {
   });
 
   it('falls back when the stored category is not available', () => {
-    expect(resolveActiveCategory(SETTINGS_NAV, 'no-such-category')).toBe('general');
+    expect(resolveActiveCategory(SETTINGS_NAV, 'no-such-category')).toBe('editor');
   });
 
   it('returns undefined when nothing is available', () => {

@@ -2,8 +2,6 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSettingsStore } from '../settings/settingsStore';
 import { useWorkspace } from '../workspace/WorkspaceProvider';
 import { useDirtyDocsStore, useSaveStatusStore } from '../yjs/DocumentRegistry';
-import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
-import { ActivityMonitorModal } from './ActivityMonitorModal';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Effect, EffectState } from '@tauri-apps/api/window';
@@ -13,12 +11,8 @@ import {
   Square,
   X,
   Settings,
-  Keyboard,
-  CheckCircle,
-  Activity,
-  Sparkles,
+
 } from 'lucide-react';
-import { cn } from '../lib/utils';
 import { useChromeTheme } from '../design/useChromeTheme';
 import { useGitStore } from '../git/gitStore';
 import { refreshGit, sync as gitSync } from '../git/gitController';
@@ -33,34 +27,7 @@ import { showNativeContextMenu } from '../menu/nativeContextMenu';
 
 function UserAvatarMenu() {
   const { openSettings } = useSettingsStore();
-  const [showShortcuts, setShowShortcuts] = useState(false);
-  const [showActivityMonitor, setShowActivityMonitor] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
-
-  // Global shortcut: Cmd/Ctrl+Shift+K to open shortcuts modal
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'k' || e.key === 'K')) {
-        e.preventDefault();
-        setShowShortcuts((v) => !v);
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, []);
-
-  // Listen for event-driven open from other parts of the app
-  useEffect(() => {
-    const handler = () => setShowShortcuts(true);
-    window.addEventListener('open-keyboard-shortcuts', handler);
-    return () => window.removeEventListener('open-keyboard-shortcuts', handler);
-  }, []);
-
-  useEffect(() => {
-    const handler = () => setShowActivityMonitor(true);
-    window.addEventListener('open-activity-monitor', handler);
-    return () => window.removeEventListener('open-activity-monitor', handler);
-  }, []);
 
   const openNativeMenu = useCallback((e?: React.MouseEvent) => {
     if (e) {
@@ -75,45 +42,33 @@ function UserAvatarMenu() {
         id: 'settings_preferences',
         label: 'Preferences...',
         accelerator: isMac ? 'Cmd+,' : 'Ctrl+,',
-        onSelect: () => openSettings('general'),
+        onSelect: () => openSettings('editor'),
       },
       {
         id: 'settings_activity_monitor',
         label: 'Activity Monitor',
-        onSelect: () => setShowActivityMonitor(true),
+        onSelect: () => { window.dispatchEvent(new CustomEvent('open-activity-monitor')); },
       },
       {
         id: 'settings_keyboard_shortcuts',
         label: 'Keyboard Shortcuts',
         accelerator: isMac ? 'Cmd+Shift+K' : 'Ctrl+Shift+K',
-        onSelect: () => setShowShortcuts(true),
+        onSelect: () => { window.dispatchEvent(new CustomEvent('open-keyboard-shortcuts')); },
       },
     ], pos);
   }, [openSettings]);
 
   return (
-    <>
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={openNativeMenu}
-        onContextMenu={openNativeMenu}
-        className="w-7 h-7 rounded-[var(--ds-radius-md)] flex items-center justify-center transition-all cursor-pointer overflow-hidden flex-shrink-0 text-[var(--ds-fg-secondary)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-tint)]"
-        aria-label="Settings menu"
-      >
-        <Settings className="w-3.5 h-3.5" />
-      </button>
-
-      <KeyboardShortcutsModal
-        isOpen={showShortcuts}
-        onClose={() => setShowShortcuts(false)}
-      />
-
-      <ActivityMonitorModal
-        isOpen={showActivityMonitor}
-        onClose={() => setShowActivityMonitor(false)}
-      />
-    </>
+    <button
+      ref={buttonRef}
+      type="button"
+      onClick={openNativeMenu}
+      onContextMenu={openNativeMenu}
+      className="w-7 h-7 rounded-[var(--ds-radius-md)] flex items-center justify-center transition-all cursor-pointer overflow-hidden flex-shrink-0 text-[var(--ds-fg-secondary)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-tint)]"
+      aria-label="Settings menu"
+    >
+      <Settings className="w-3.5 h-3.5" />
+    </button>
   );
 }
 
@@ -189,7 +144,7 @@ export function TitleBar() {
       .then((state) => {
         if (active) setIsMaximized(state);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };
@@ -203,7 +158,7 @@ export function TitleBar() {
           state: EffectState.FollowsWindowActiveState,
           radius: 0,
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [isMac]);
 

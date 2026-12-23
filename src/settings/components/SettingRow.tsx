@@ -22,29 +22,37 @@ export function SettingRow({
 }: SettingRowProps) {
   return (
     <div
-      className={`group relative flex flex-col md:flex-row md:items-start justify-between py-5 border-b theme-border-soft  transition-all ${
-        modified ? 'bg-[var(--editor-secondary-bg)]' : ''
-      }`}
-      style={{
-        borderLeft: modified ? '3px solid var(--ds-primary)' : '3px solid transparent',
-        paddingLeft: '1rem',
-      }}
+      className="group flex flex-col md:flex-row md:items-center justify-between gap-3 py-3 border-b"
+      style={{ borderColor: 'var(--ds-border-soft)' }}
     >
-      <div className="flex-1 pr-6">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-sm select-none">{label}</span>
-          {modified && (
-            <button
-              onClick={onReset}
-              title="Reset setting to default"
-              className="opacity-0 group-hover:opacity-100 flex items-center gap-1 text-[11px] text-[var(--editor-link-color)] hover:underline transition-all cursor-pointer"
-            >
-              <RotateCcw className="w-3 h-3" /> Reset
-            </button>
-          )}
-        </div>
+      <div className="flex items-center gap-2 min-w-0">
+        <span
+          className="text-sm font-medium select-none truncate"
+          style={{ color: 'var(--ds-fg)' }}
+        >
+          {label}
+        </span>
+        {modified && (
+          <span
+            className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+            style={{ backgroundColor: 'var(--ds-primary)' }}
+            aria-label="Modified"
+          />
+        )}
+        {modified && (
+          <button
+            type="button"
+            onClick={onReset}
+            title="Reset to default"
+            className="opacity-0 group-hover:opacity-100 flex items-center gap-1 text-[11px] hover:underline transition-opacity cursor-pointer flex-shrink-0 bg-transparent"
+            style={{ color: 'var(--ds-primary)', border: 0 }}
+          >
+            <RotateCcw className="w-3 h-3" aria-hidden="true" />
+            Reset
+          </button>
+        )}
       </div>
-      <div className="mt-4 md:mt-0 flex-shrink-0 flex items-center min-w-[180px] justify-end">
+      <div className="flex-shrink-0 flex items-center justify-end gap-2">
         {children}
       </div>
     </div>

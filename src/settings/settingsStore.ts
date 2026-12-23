@@ -112,6 +112,8 @@ export interface Settings {
   adaptiveLearning: boolean;
   /** Which review tiers Revise shows. Correctness only until the writer asks for more. */
   reviewTiers: ReviewTier[];
+  /** Feature ids explicitly turned off in Advanced settings. */
+  disabledFeatures: string[];
   iconStyle: "clean" | "minimal" | "bold";
   livePreview: LivePreviewSettings;
   versionControl: VersionControlSettings;
@@ -193,6 +195,7 @@ export const DEFAULT_SETTINGS: Settings = {
   localLlmLanguage: "auto",
   adaptiveLearning: true,
   reviewTiers: ["correctness"],
+  disabledFeatures: [],
   iconStyle: "clean",
   livePreview: { ...DEFAULT_LIVE_PREVIEW },
   versionControl: { ...DEFAULT_VERSION_CONTROL },
@@ -270,6 +273,9 @@ const loadSettings = (): Settings => {
       if (parsed.versionControl) {
         merged.versionControl = { ...DEFAULT_VERSION_CONTROL, ...parsed.versionControl };
       }
+      if (!Array.isArray(parsed.disabledFeatures)) {
+        merged.disabledFeatures = [];
+      }
       // Apply theme on load
       applyThemeFromSettings(merged);
       return merged;
@@ -285,8 +291,8 @@ const loadSettings = (): Settings => {
 export const useSettingsStore = create<SettingsStore>((set, get) => ({
   settings: loadSettings(),
   isSettingsOpen: false,
-  activeSettingsCategory: "general",
-  openSettings: (category) => set({ isSettingsOpen: true, activeSettingsCategory: category || "general" }),
+  activeSettingsCategory: "editor",
+  openSettings: (category) => set({ isSettingsOpen: true, activeSettingsCategory: category || "editor" }),
   closeSettings: () => set({ isSettingsOpen: false }),
   updateSettings: (newSettings) => {
     set((state) => {
@@ -305,3 +311,5 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
 export const getSettings = () => useSettingsStore.getState().settings;
 export const updateSettings = (newSettings: Partial<Settings>) =>
   useSettingsStore.getState().updateSettings(newSettings);
+export const isFeatureEnabled = (featureId: string): boolean =>
+  !(useSettingsStore.getState().settings.disabledFeatures ?? []).includes(featureId);

@@ -12,13 +12,12 @@ import '../design/system.css';
 import { JsonSettingsEditor } from './components/JsonSettingsEditor';
 import { SettingsCategorySidebar } from './components/SettingsCategorySidebar';
 import { SettingsModalHeader } from './components/SettingsModalHeader';
-import { GeneralSettings } from './components/sections/GeneralSettings';
 import { EditorSettings } from './components/sections/EditorSettings';
 import { AppearanceSettings } from './components/sections/AppearanceSettings';
-import { ColorSettings } from './components/sections/ColorSettings';
 import { LivePreviewSettings } from './components/sections/LivePreviewSettings';
 import { LocalModelSettings } from './components/sections/LocalModelSettings';
 import { VersionControlSettings } from './components/sections/VersionControlSettings';
+import { AdvancedSettings } from './components/sections/AdvancedSettings';
 
 interface SettingsModalProps { onClose?: () => void; }
 
@@ -32,7 +31,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    listen('menu-settings', () => openSettings('general')).then(fn => { unlisten = fn; });
+    listen('menu-settings', () => openSettings('editor')).then(fn => { unlisten = fn; });
     return () => { if (unlisten) unlisten(); };
   }, [openSettings]);
 
@@ -46,8 +45,6 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   useEffect(() => { if (isSettingsOpen) { setJsonText(JSON.stringify(settings, null, 2)); setJsonError(null); } }, [isSettingsOpen]);
 
   if (!isSettingsOpen) return null;
-
-  const glassStyle: React.CSSProperties = { background: 'var(--ds-surface)', borderColor: 'var(--ds-border)', color: 'var(--ds-fg)' };
 
   const matches = (label: string, desc: string, key?: string) => {
     if (!searchQuery) return true;
@@ -77,20 +74,27 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
 
   const renderSection = () => {
     switch (activeCategory) {
-      case 'general': return <GeneralSettings {...sectionProps} />;
       case 'editor': return <EditorSettings {...sectionProps} />;
       case 'appearance': return <AppearanceSettings {...sectionProps} />;
-      case 'colors': return <ColorSettings {...sectionProps} />;
       case 'preview': return <LivePreviewSettings matches={matches} />;
       case 'localModel': return <LocalModelSettings />;
       case 'versionControl': return <VersionControlSettings {...sectionProps} />;
+      case 'advanced': return <AdvancedSettings {...sectionProps} />;
       default: return null;
     }
   };
 
   return (
-    <div className="ds-overlay">
-      <div className="ds-modal ds-modal--wide" role="dialog" aria-modal="true" aria-label="Settings" style={{ height: '85vh', maxHeight: '85vh' }}>
+    <div
+      className="ds-overlay"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          closeSettings();
+          onClose?.();
+        }
+      }}
+    >
+      <div className="ds-modal ds-modal--wide" role="dialog" aria-modal="true" aria-label="Settings" style={{ height: '82vh', maxHeight: '720px' }}>
         <SettingsModalHeader
           mode={mode}
           searchQuery={searchQuery}
@@ -99,7 +103,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
           onClose={() => { closeSettings(); onClose?.(); }}
         />
 
-        <div className="flex-1 flex gap-4 overflow-hidden w-full px-4 pb-4 min-h-0">
+        <div className="flex-1 flex gap-4 overflow-hidden w-full px-6 py-4 min-h-0">
           {mode === 'ui' && (
             <SettingsCategorySidebar
               groups={navGroups}
@@ -109,12 +113,12 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
             />
           )}
 
-          <div className="flex-1 overflow-y-auto min-w-0">
+          <div className="flex-1 overflow-y-auto min-w-0 pr-2">
             {mode === 'ui' ? (
-              <div className="max-w-3xl flex flex-col gap-2 p-2">
+              <div className="max-w-3xl flex flex-col gap-3">
                 {activeSpec && (
-                  <header className="mb-2">
-                    <h2 className="ds-modal__title">{activeSpec.label}</h2>
+                  <header className="pb-2 border-b" style={{ borderColor: 'var(--ds-border-soft)' }}>
+                    <h2 className="ds-modal__title" style={{ fontSize: 'var(--ds-text-lg)' }}>{activeSpec.label}</h2>
                   </header>
                 )}
                 {renderSection()}

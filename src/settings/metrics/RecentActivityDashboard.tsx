@@ -11,7 +11,7 @@ import {
 import { useElementWidth } from '../../lib/useElementWidth';
 import { StatsPanel } from './StatsPanel';
 import { dayKey, shiftDayKey } from './metricsDates';
-import { Calendar, Clock, Flame, Activity } from 'lucide-react';
+import { Flame } from 'lucide-react';
 
 interface RecentActivityDashboardProps {
   metricsOverride?: UserMetricsData;
@@ -28,12 +28,11 @@ function formatDuration(seconds: number): string {
 
 export function RecentActivityDashboard({
   metricsOverride,
-  displayNameOverride,
 }: RecentActivityDashboardProps) {
   const uid = 'local';
 
   const [metrics, setMetrics] = useState<UserMetricsData>(() =>
-    metricsOverride || loadLocalMetricsSync(uid)
+    metricsOverride || loadLocalMetricsSync(uid),
   );
 
   useEffect(() => {
@@ -48,27 +47,26 @@ export function RecentActivityDashboard({
     return () => { active = false; };
   }, [uid, metricsOverride]);
 
-  const [hoveredCell, setHoveredCell] = useState<{ date: string; count: number; x: number; y: number } | null>(null);
+  const [hoveredCell, setHoveredCell] = useState<{
+    date: string;
+    count: number;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const { gridCells, columns, monthLabels } = useHeatmapGrid(metrics);
 
-  // Measured on the card, so the grid fills whatever room the modal gives it.
-  // Before the first measurement lands, lay out at the widest cell rather than
-  // the narrowest — a grid that starts cramped and snaps wider is a visible
-  // jump, one that starts wide and settles is not.
   const [heatmapRef, heatmapWidth] = useElementWidth<HTMLDivElement>();
   const geometry = heatmapGeometry(heatmapWidth || 800, columns.length);
   const insights = useActivityInsights(metrics);
   const hourlyIntensity = useHourlyIntensity(metrics);
 
-  // Sequential ramp: one hue, more-is-darker. Identity plays no part here —
-  // a busier day is not a different kind of day.
-  const getCellColor = (count: number) => {
+  const getCellClass = (count: number) => {
     if (count === 0) return 'theme-bg-subtle border theme-border-soft';
-    if (count < 3) return 'theme-heat-1 border theme-border-success-soft';
-    if (count < 6) return 'theme-heat-2 border theme-border-success-soft';
-    if (count < 10) return 'theme-heat-3 border theme-border-success';
-    return 'theme-heat-4 border theme-border-success';
+    if (count < 3) return 'theme-heat-1';
+    if (count < 6) return 'theme-heat-2';
+    if (count < 10) return 'theme-heat-3';
+    return 'theme-heat-4';
   };
 
   const todayStr = dayKey();
@@ -95,30 +93,7 @@ export function RecentActivityDashboard({
   }, [hourlyIntensity]);
 
   return (
-    <div className="flex flex-col gap-6 text-[var(--editor-text-color)] select-none">
-
-      {/* HEADER */}
-      <div className="flex items-center justify-between pb-3 border-b theme-border">
-        <div>
-          <h3 className="text-base font-bold flex items-center gap-2">
-            <Activity className="w-5 h-5 theme-text-success" aria-hidden />
-            {displayNameOverride ? `${displayNameOverride}'s writing activity` : 'My writing activity'}
-          </h3>
-          <p className="text-[11px] opacity-60">
-            {displayNameOverride
-              ? `Effort and output for ${displayNameOverride} over the last 24 weeks`
-              : 'What you wrote, and the condition of what you wrote it into'}
-          </p>
-        </div>
-        {insights.streak > 0 && (
-          <div className="flex items-center gap-1.5 px-2.5 py-1 theme-bg-success-soft border theme-border-success-soft theme-text-success rounded-full text-[10px] font-bold">
-            <Flame className="w-3 h-3" aria-hidden />
-            {insights.streak} day streak
-          </div>
-        )}
-      </div>
-
-      {/* KPI ROW */}
+    <div className="flex flex-col gap-4 select-none" style={{ color: 'var(--ds-fg)' }}>
       <StatsPanel
         metrics={metrics}
         timeTodayStr={timeTodayStr}
@@ -128,27 +103,40 @@ export function RecentActivityDashboard({
         focusSessionsThisWeek={focusSessionsThisWeek}
       />
 
-      {/* CONSISTENCY HEATMAP */}
-      <div className="p-4 theme-bg-subtle border theme-border rounded-2xl relative overflow-visible">
-        <div className="flex items-baseline justify-between mb-3">
-          <h4 className="text-xs font-bold flex items-center gap-1.5 opacity-80">
-            <Calendar className="w-4 h-4 theme-text-success" aria-hidden />
-            Writing days, last {HEATMAP_WEEKS} weeks
-          </h4>
-          <span className="text-[9px] opacity-55">
-            {insights.activeDays} active days · longest run {insights.bestStreak}
+      <div
+        className="p-4 rounded-xl relative"
+        style={{
+          backgroundColor: 'var(--ds-surface-sunken)',
+          boxShadow: 'var(--ds-ring)',
+        }}
+      >
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="flex items-center gap-2.5">
+            <h4 className="text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--ds-fg-meta)' }}>
+              Last {HEATMAP_WEEKS} weeks
+            </h4>
+            {insights.streak > 0 && (
+              <span
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
+                style={{
+                  backgroundColor: 'var(--ds-tint-strong)',
+                  color: 'var(--ds-primary)',
+                }}
+              >
+                <Flame className="w-3 h-3" aria-hidden />
+                {insights.streak}d streak
+              </span>
+            )}
+          </div>
+          <span className="text-[11px] tabular-nums" style={{ color: 'var(--ds-fg-muted)' }}>
+            {insights.activeDays} active days · best {insights.bestStreak}d
           </span>
         </div>
 
-        <div ref={heatmapRef} className="relative flex flex-col items-start overflow-x-auto py-2">
-          {/*
-            Absolutely positioned off the same pitch the grid below uses, so a
-            label sits over the week it names. Laying this row out as its own
-            flex track is what let the two drift apart in the first place.
-          */}
+        <div ref={heatmapRef} className="relative flex flex-col items-start overflow-x-auto py-1">
           <div
-            className="relative h-4 text-[9px] opacity-50 font-medium select-none flex-shrink-0"
-            style={{ width: geometry.width }}
+            className="relative h-4 text-[10px] select-none flex-shrink-0"
+            style={{ width: geometry.width, color: 'var(--ds-fg-meta)' }}
             aria-hidden
           >
             {monthLabels.map(({ index, label }) => (
@@ -164,8 +152,12 @@ export function RecentActivityDashboard({
 
           <div className="flex items-start gap-1">
             <div
-              className="flex flex-col text-[9px] opacity-50 font-mono w-5 justify-between pt-0.5 pr-1.5"
-              style={{ height: 7 * geometry.pitch - geometry.gap }}
+              className="flex flex-col text-[10px] justify-between pt-0.5 pr-1.5"
+              style={{
+                width: '24px',
+                height: 7 * geometry.pitch - geometry.gap,
+                color: 'var(--ds-fg-meta)',
+              }}
             >
               <span>Mon</span>
               <span>Wed</span>
@@ -178,15 +170,24 @@ export function RecentActivityDashboard({
                   {col.map((cell, rowIdx) => (
                     <div
                       key={rowIdx}
-                      style={{ width: geometry.cellSize, height: geometry.cellSize }}
-                      className={`rounded-[1.5px] transition-colors cursor-pointer ${getCellColor(cell.count)}`}
+                      style={{
+                        width: geometry.cellSize,
+                        height: geometry.cellSize,
+                        borderRadius: '2px',
+                        cursor: 'default',
+                      }}
+                      className={`transition-opacity hover:opacity-80 ${getCellClass(cell.count)}`}
                       onMouseEnter={(e) => {
                         const rect = e.currentTarget.getBoundingClientRect();
+                        const x = Math.min(
+                          Math.max(rect.left + rect.width / 2, 72),
+                          window.innerWidth - 72,
+                        );
                         setHoveredCell({
                           date: cell.dateStr,
                           count: cell.count,
-                          x: rect.left + window.scrollX - 50,
-                          y: rect.top + window.scrollY - 38
+                          x,
+                          y: rect.top - 8,
                         });
                       }}
                       onMouseLeave={() => setHoveredCell(null)}
@@ -198,70 +199,93 @@ export function RecentActivityDashboard({
           </div>
         </div>
 
-        <div className="flex justify-between items-center mt-3 text-[9px] opacity-50 font-medium pt-2 border-t theme-border-soft">
-          {/* The last column runs to the end of the current week, so the range
-              is reported up to today rather than to a Saturday still to come. */}
-          <span>{gridCells[0]?.dateStr} to {todayStr}</span>
+        <div
+          className="flex justify-between items-center mt-3 text-[10px] pt-2.5 border-t"
+          style={{ borderColor: 'var(--ds-border-soft)', color: 'var(--ds-fg-meta)' }}
+        >
+          <span className="tabular-nums">{gridCells[0]?.dateStr} — {todayStr}</span>
           <div className="flex items-center gap-1">
             <span>Less</span>
-            <div className="w-2 h-2 rounded-[1px] theme-bg-subtle border theme-border" />
-            <div className="w-2 h-2 rounded-[1px] theme-bg-success-soft" />
-            <div className="w-2 h-2 rounded-[1px] theme-bg-success-mid" />
-            <div className="w-2 h-2 rounded-[1px] theme-bg-success" />
-            <div className="w-2 h-2 rounded-[1px] theme-bg-success" />
+            <div className="w-2.5 h-2.5 theme-bg-subtle border theme-border-soft" style={{ borderRadius: '2px' }} />
+            <div className="w-2.5 h-2.5 theme-heat-1" style={{ borderRadius: '2px' }} />
+            <div className="w-2.5 h-2.5 theme-heat-2" style={{ borderRadius: '2px' }} />
+            <div className="w-2.5 h-2.5 theme-heat-3" style={{ borderRadius: '2px' }} />
+            <div className="w-2.5 h-2.5 theme-heat-4" style={{ borderRadius: '2px' }} />
             <span>More</span>
           </div>
         </div>
 
         {hoveredCell && (
           <div
-            className="fixed z-50 px-2.5 py-1.5 theme-bg-inverse theme-text-contrast rounded-lg text-[10px] font-bold shadow-md pointer-events-none flex flex-col items-center border theme-border"
-            style={{ left: hoveredCell.x, top: hoveredCell.y }}
+            className="fixed px-2.5 py-1.5 rounded-lg text-[11px] font-medium pointer-events-none flex flex-col items-center whitespace-nowrap"
+            style={{
+              left: hoveredCell.x,
+              top: hoveredCell.y,
+              zIndex: 300,
+              transform: 'translate(-50%, -100%)',
+              backgroundColor: 'var(--ds-fg)',
+              color: 'var(--ds-surface)',
+              boxShadow: 'var(--ds-shadow-raised)',
+            }}
           >
-            <span>{hoveredCell.count === 0 ? 'No writing' : `${hoveredCell.count} edit bursts`}</span>
-            <span className="opacity-70 font-medium text-[8px]">{hoveredCell.date}</span>
+            <span>{hoveredCell.count === 0 ? 'No activity' : `${hoveredCell.count} edit bursts`}</span>
+            <span className="opacity-70 text-[10px] tabular-nums">{hoveredCell.date}</span>
           </div>
         )}
       </div>
 
-      {/* WHEN THE WORK HAPPENS */}
-      <div className="p-4 theme-bg-subtle border theme-border rounded-2xl">
-        <div className="flex items-baseline justify-between mb-3.5">
-          <h4 className="text-xs font-bold flex items-center gap-1.5 opacity-80">
-            <Clock className="w-4 h-4 theme-text-success" aria-hidden />
-            When you write, last 7 days
+      <div
+        className="p-4 rounded-xl"
+        style={{
+          backgroundColor: 'var(--ds-surface-sunken)',
+          boxShadow: 'var(--ds-ring)',
+        }}
+      >
+        <div className="flex items-baseline justify-between mb-3">
+          <h4 className="text-xs font-medium uppercase tracking-wider m-0" style={{ color: 'var(--ds-fg-meta)' }}>
+            Time of day · 7 days
           </h4>
-          {peakHour && <span className="text-[9px] opacity-55">Most writing around {peakHour}</span>}
+          {peakHour && (
+            <span className="text-[11px]" style={{ color: 'var(--ds-fg-muted)' }}>
+              Peak {peakHour}
+            </span>
+          )}
         </div>
 
-        <div className="flex items-end h-28 gap-1.5 px-2 pb-1 theme-bg-subtle rounded-xl border theme-border-soft">
+        <div className="flex items-end gap-1 px-1 pb-1" style={{ height: '96px' }}>
           {hourlyIntensity.map(({ hour, pct, seconds }) => {
             const hour12 = hour % 12 === 0 ? 12 : hour % 12;
+            const active = pct > 0;
             return (
               <div
                 key={hour}
-                className="flex-1 flex flex-col items-center h-full justify-end group cursor-pointer"
+                className="flex-1 flex flex-col items-center h-full justify-end"
                 title={`${hour12}${hour < 12 ? 'am' : 'pm'} — ${formatDuration(seconds)}`}
               >
                 <div
-                  className={`w-full rounded-t-[4px] transition-all duration-300 ${
-                    pct > 0
-                      ? 'theme-bg-success theme-bg-success'
-                      : 'theme-bg-warm '
-                  }`}
-                  style={{ height: `${Math.max(pct, 2)}%` }}
+                  className="w-full transition-all duration-200"
+                  style={{
+                    height: active ? `${Math.max(pct, 6)}%` : '2px',
+                    backgroundColor: active ? 'var(--ds-primary)' : 'var(--ds-border)',
+                    borderTopLeftRadius: '3px',
+                    borderTopRightRadius: '3px',
+                    opacity: active ? 0.85 : 0.6,
+                  }}
                 />
               </div>
             );
           })}
         </div>
 
-        <div className="flex justify-between px-2.5 mt-2 text-[9px] opacity-50 font-mono">
-          <span>12 AM</span>
-          <span>6 AM</span>
-          <span>12 PM</span>
-          <span>6 PM</span>
-          <span>11 PM</span>
+        <div
+          className="flex justify-between px-1 mt-2 text-[10px] tabular-nums border-t pt-2"
+          style={{ borderColor: 'var(--ds-border-soft)', color: 'var(--ds-fg-meta)' }}
+        >
+          <span>12a</span>
+          <span>6a</span>
+          <span>12p</span>
+          <span>6p</span>
+          <span>11p</span>
         </div>
       </div>
     </div>

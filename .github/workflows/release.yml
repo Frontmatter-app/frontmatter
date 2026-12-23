@@ -71,8 +71,23 @@ jobs:
             librsvg2-dev \
             libxdo-dev \
             libssl-dev \
+            libclang-dev \
+            cmake \
             patchelf \
             file
+
+      - name: Install macOS build dependencies
+        if: matrix.platform == 'macos-latest'
+        run: |
+          command -v cmake >/dev/null || brew install cmake
+
+      - name: Ensure Windows cmake is installed
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
+            choco install cmake --installargs 'ADD_CMAKE_TO_PATH=System' -y
+          }
 
       - run: npm ci
 
@@ -80,7 +95,7 @@ jobs:
         env:
           # Avoid requiring FUSE when bundling AppImage on GitHub runners.
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: npm run tauri build -- ${{ matrix.args }}
+        run: npm run tauri build -- ${{ matrix.args }} --features local-llm
 
       - name: Upload installers
         uses: actions/upload-artifact@v4

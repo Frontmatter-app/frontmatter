@@ -1,26 +1,17 @@
 import {
+  Blocks,
   Eye,
   GitBranch,
   Palette,
-  Sliders,
-  SlidersHorizontal,
   Sparkles,
   Type,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
-/**
- * Settings navigation, as data.
- *
- * The panel used to present eleven categories as one flat list, which gave no
- * sense of what belonged with what. Grouping, gating and search are expressed
- * here as pure functions so they can be tested without rendering the modal.
- */
-
 export interface SettingsCategorySpec {
   id: string;
   label: string;
-  /** One line describing the category, shown under the heading. */
+  /** Searchable summary for the category. */
   description: string;
   icon: LucideIcon;
   /** Extra search terms that do not appear in the label. */
@@ -39,18 +30,26 @@ export const SETTINGS_NAV: SettingsGroupSpec[] = [
     label: 'Workspace',
     categories: [
       {
-        id: 'general',
-        label: 'General',
-        description: 'Startup, autosave, and file handling.',
-        icon: SlidersHorizontal,
-        keywords: ['autosave', 'startup', 'files', 'recent'],
-      },
-      {
         id: 'editor',
         label: 'Editor',
-        description: 'Typing, wrapping, and cursor behaviour.',
+        description: 'Autosave, layout, typography, and writing tools.',
         icon: Type,
-        keywords: ['font', 'wrap', 'cursor', 'indent', 'spellcheck'],
+        keywords: [
+          'general',
+          'autosave',
+          'width',
+          'font',
+          'size',
+          'line height',
+          'typewriter',
+          'spellcheck',
+          'grammar',
+          'dialect',
+          'autocorrect',
+          'smart punctuation',
+          'track changes',
+          'provenance',
+        ],
       },
       {
         id: 'preview',
@@ -58,6 +57,13 @@ export const SETTINGS_NAV: SettingsGroupSpec[] = [
         description: 'How Markdown renders as you write.',
         icon: Eye,
         keywords: ['markdown', 'math', 'katex', 'mermaid', 'diagram', 'inline'],
+      },
+      {
+        id: 'appearance',
+        label: 'Appearance',
+        description: 'Themes, icon style, and custom colour overrides.',
+        icon: Palette,
+        keywords: ['dark', 'light', 'theme', 'icon', 'colour', 'color', 'accent', 'highlight', 'palette'],
       },
       {
         id: 'localModel',
@@ -69,28 +75,8 @@ export const SETTINGS_NAV: SettingsGroupSpec[] = [
     ],
   },
   {
-    id: 'appearance',
-    label: 'Appearance',
-    categories: [
-      {
-        id: 'appearance',
-        label: 'Theme',
-        description: 'Light and dark themes, icons, and density.',
-        icon: Palette,
-        keywords: ['dark', 'light', 'theme', 'icon'],
-      },
-      {
-        id: 'colors',
-        label: 'Colours',
-        description: 'Fine-grained editor colour overrides.',
-        icon: Sliders,
-        keywords: ['colour', 'color', 'accent', 'highlight', 'palette'],
-      },
-    ],
-  },
-  {
-    id: 'versionControl',
-    label: 'Version Control',
+    id: 'system',
+    label: 'System',
     categories: [
       {
         id: 'versionControl',
@@ -98,6 +84,29 @@ export const SETTINGS_NAV: SettingsGroupSpec[] = [
         description: 'Git integration, commits, and remotes.',
         icon: GitBranch,
         keywords: ['git', 'commit', 'branch', 'remote', 'push', 'pull'],
+      },
+      {
+        id: 'advanced',
+        label: 'Advanced',
+        description: 'Enable or disable optional app features and extensions.',
+        icon: Blocks,
+        keywords: [
+          'features',
+          'modules',
+          'flags',
+          'toggle',
+          'disable',
+          'enable',
+          'frontmattercode',
+          'playground',
+          'drawing',
+          'metrics',
+          'activity',
+          'references',
+          'annotations',
+          'focus',
+          'inline preview',
+        ],
       },
     ],
   },

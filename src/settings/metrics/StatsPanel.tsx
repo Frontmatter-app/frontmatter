@@ -1,28 +1,12 @@
 import React from 'react';
-import { Clock, Zap, PenLine, Gauge, ArrowUp, ArrowDown, Minus } from 'lucide-react';
+import { ArrowDown, ArrowUp, Minus } from 'lucide-react';
 import { UserMetricsData } from './metricsTypes';
 
-/**
- * The stat tile contract: a label, a value, and a delta against a *named*
- * period.
- *
- * The old tiles had a label and a value and a second number underneath with no
- * stated period — "Average: 24 mins", "Peak Speed: 180 WPM" — so there was no
- * way to tell a good week from a bad one. A number with nothing to compare it
- * to is decoration.
- *
- * Values wear text tokens rather than the tile's hue. The icon beside the
- * label carries whatever colour identity the tile needs; a coloured number
- * beside a coloured label beside a coloured icon just makes the panel loud.
- */
-
 interface StatTileProps {
-  icon: React.ReactNode;
   label: string;
   value: string;
-  /** Signed change, already computed. Omit when there is nothing to compare to. */
   delta?: { value: number; unit: string; period: string; upIsGood: boolean };
-  footnote?: string;
+  meta?: string;
 }
 
 function formatCompact(value: number): string {
@@ -32,41 +16,57 @@ function formatCompact(value: number): string {
   return String(Math.round(value));
 }
 
-function StatTile({ icon, label, value, delta, footnote }: StatTileProps) {
+function StatTile({ label, value, delta, meta }: StatTileProps) {
   const direction = !delta || delta.value === 0 ? 'flat' : delta.value > 0 ? 'up' : 'down';
   const isGood = direction === 'flat' ? null : (direction === 'up') === delta!.upIsGood;
 
-  const deltaClass =
+  const deltaColor =
     isGood === null
-      ? 'opacity-55'
+      ? 'var(--ds-fg-meta)'
       : isGood
-        ? 'theme-text-success'
-        : 'theme-text-danger';
+        ? 'var(--ds-success)'
+        : 'var(--ds-danger)';
 
   const DeltaIcon = direction === 'up' ? ArrowUp : direction === 'down' ? ArrowDown : Minus;
 
   return (
-    <div className="p-3 theme-bg-subtle border theme-border rounded-2xl flex flex-col gap-1.5">
-      <div className="flex items-center gap-1.5 opacity-70">
-        {icon}
-        <span className="text-[10px] font-bold uppercase tracking-wider">{label}</span>
+    <div
+      className="px-4 py-3 rounded-xl flex flex-col gap-1"
+      style={{
+        backgroundColor: 'var(--ds-surface-sunken)',
+        boxShadow: 'var(--ds-ring)',
+      }}
+    >
+      <span
+        className="text-[11px] font-medium uppercase tracking-wider"
+        style={{ color: 'var(--ds-fg-meta)' }}
+      >
+        {label}
+      </span>
+      <div
+        className="text-2xl font-medium leading-tight tabular-nums"
+        style={{ color: 'var(--ds-fg)' }}
+      >
+        {value}
       </div>
-      <div className="text-lg font-bold leading-tight">{value}</div>
-      {delta ? (
-        <div className="pt-1.5 border-t theme-border-soft text-[9px] font-medium flex items-center gap-1">
-          <DeltaIcon className={`w-3 h-3 flex-shrink-0 ${deltaClass}`} aria-hidden />
-          <span className={`font-bold ${deltaClass}`}>
-            {direction === 'flat'
-              ? 'No change'
-              : `${delta.value > 0 ? '+' : '−'}${formatCompact(Math.abs(delta.value))}${delta.unit}`}
-          </span>
-          <span className="opacity-60">{delta.period}</span>
-        </div>
-      ) : (
-        <div className="pt-1.5 border-t theme-border-soft text-[9px] font-medium opacity-60">
-          {footnote || 'No comparison yet'}
-        </div>
-      )}
+      <div
+        className="text-[11px] flex items-center gap-1"
+        style={{ color: 'var(--ds-fg-muted)', minHeight: '16px' }}
+      >
+        {delta ? (
+          <>
+            <DeltaIcon className="w-3 h-3 flex-shrink-0" style={{ color: deltaColor }} aria-hidden />
+            <span className="font-medium tabular-nums" style={{ color: deltaColor }}>
+              {direction === 'flat'
+                ? '0'
+                : `${delta.value > 0 ? '+' : '−'}${formatCompact(Math.abs(delta.value))}${delta.unit}`}
+            </span>
+            <span>{delta.period}</span>
+          </>
+        ) : (
+          <span>{meta || '—'}</span>
+        )}
+      </div>
     </div>
   );
 }
@@ -91,10 +91,9 @@ export function StatsPanel({
   const hasSpeedSample = metrics.typingSpeed.sampleCount > 0;
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
       <StatTile
-        icon={<PenLine className="w-4 h-4 theme-text-success" aria-hidden />}
-        label="Words written"
+        label="Words"
         value={formatCompact(wordsThisWeek)}
         delta={
           wordsLastWeek > 0
@@ -106,35 +105,32 @@ export function StatsPanel({
               }
             : undefined
         }
-        footnote="Net of deletions, last 7 days"
+        meta="Last 7 days"
       />
 
       <StatTile
-        icon={<Clock className="w-4 h-4 theme-text-success" aria-hidden />}
-        label="Writing time"
+        label="Time today"
         value={timeTodayStr}
-        footnote={`${weeklyTimeStr} in the last 7 days`}
+        meta={`${weeklyTimeStr} this week`}
       />
 
       <StatTile
-        icon={<Zap className="w-4 h-4 theme-text-success" aria-hidden />}
         label="Focus sessions"
         value={String(focusSessionsThisWeek)}
-        footnote={
+        meta={
           metrics.focusSessions.totalCount > 0
-            ? `${metrics.focusSessions.avgDurationMin} min average · ${metrics.focusSessions.totalCount} all time`
-            : 'Blocks of 10+ minutes, last 7 days'
+            ? `${metrics.focusSessions.avgDurationMin}m avg · ${metrics.focusSessions.totalCount} total`
+            : 'Last 7 days'
         }
       />
 
       <StatTile
-        icon={<Gauge className="w-4 h-4 theme-text-success" aria-hidden />}
-        label="Typing speed"
+        label="Speed"
         value={hasSpeedSample ? `${metrics.typingSpeed.avgWpm} WPM` : '—'}
-        footnote={
+        meta={
           hasSpeedSample
-            ? `Peak ${metrics.typingSpeed.peakWpm} · ${metrics.typingSpeed.sampleCount} sustained bursts`
-            : 'Needs a sustained burst to measure'
+            ? `Peak ${metrics.typingSpeed.peakWpm} WPM`
+            : 'No samples yet'
         }
       />
     </div>

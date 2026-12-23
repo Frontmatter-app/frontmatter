@@ -21,6 +21,7 @@ import { getThemeConfig, createFontTheme } from './themes/themeConfig';
 import { clearActiveEditorView, setActiveEditorView } from './activeEditor';
 import { createRegistry } from '../features/registry';
 import { editorFeatures } from '../features/editorFeatures';
+import { getSettings } from '../settings/settingsStore';
 import * as Y from 'yjs';
 
 export interface EditorHandle {
@@ -51,8 +52,12 @@ export function createEditor(
 
   // Optional capabilities are resolved through the registry, so this file has
   // no import of any individual feature. A feature removed from the manifest
-  // simply contributes nothing here.
-  const registry = createRegistry(editorFeatures);
+  // — or turned off in Advanced settings — simply contributes nothing here.
+  const disabledFeatures = new Set(getSettings().disabledFeatures ?? []);
+  const activeEditorFeatures = editorFeatures.filter(
+    (feature) => feature.id === 'collab' || !disabledFeatures.has(feature.id),
+  );
+  const registry = createRegistry(activeEditorFeatures);
   const featureExtensions = registry.editorExtensions({
     ytext,
     awareness: providerAwareness,
