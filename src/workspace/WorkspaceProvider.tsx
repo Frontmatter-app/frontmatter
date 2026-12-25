@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '../filesystem/tauriCommands';
-import { useRepoPermissions } from '../permissions/useRepoPermissions';
 import { useWorkspaceDocuments } from './useWorkspaceDocuments';
 import { useWorkspaceInit } from './useWorkspaceInit';
 import { useWorkspaceTabRestore } from './useWorkspaceTabRestore';
@@ -25,8 +24,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [currentDocumentId, setCurrentDocumentId] = useState<string | null>(null);
   const [workspacePath, setWorkspacePath] = useState<string | null>(null);
-  const perms = useRepoPermissions(workspacePath);
-  const isRepoContext = perms.isRepoContext;
   const [isInitializing, setIsInitializing] = useState(true);
   const [directoryTree, setDirectoryTree] = useState<any>(null);
   const [activeHeading, setActiveHeading] = useState<string | null>(null);
@@ -107,7 +104,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useWorkspaceInit({ setWorkspacePath, setIsInitializing, fetchDocs, openDocument });
 
   const ops = useWorkspaceOperations(
-    { user: null, isAuthor: true, isRepoContext, perms, workspacePath, currentDocumentId, documents, openTabs },
+    { workspacePath, currentDocumentId, documents, openTabs },
     { setWorkspacePath, setDocuments, fetchDocs, refreshDirectoryTree, openDocument, closeDocument },
   );
   opsRef.current = ops;

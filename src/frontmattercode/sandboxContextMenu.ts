@@ -111,15 +111,6 @@ async function setupGitHubActionsRecording(spec: FrontmatterCodeBlockSpec): Prom
       return;
     }
 
-    const isRepo = await invoke('git_is_repo', { path: workspace });
-    if (!isRepo) {
-      await showAlertDialog(
-        'Git repository required',
-        'GitHub Actions recording requires a git repository. Initialize git, or use Record Locally / Attach Video File instead.',
-      );
-      return;
-    }
-
     if (!spec.browser && spec.requires.length === 0) {
       const proceed = await showConfirmDialog(
         'Use default Chromium?',
@@ -132,26 +123,12 @@ async function setupGitHubActionsRecording(spec: FrontmatterCodeBlockSpec): Prom
       workspacePath: workspace,
     });
 
-    const shouldPush = await showConfirmDialog(
-      'Commit & push to start recording?',
-      'Created .github/workflows/record-sandbox.yml. Commit and push now to start GitHub Actions recording?',
-    );
-    if (!shouldPush) return;
-
-    const message = await showPromptDialog(
-      'Commit & Push',
-      'Commit message:',
-      `chore: record ${spec.folder}`,
-    );
-    if (!message?.trim()) return;
-
-    await invoke('git_add', { path: workspace, files: ['.'] });
-    await invoke('git_commit', { path: workspace, message: message.trim() });
-    await invoke('git_push', { path: workspace });
+    const { useChromeStore } = await import('../layout/chromeStore');
+    useChromeStore.getState().setTerminalVisible(true);
 
     await showAlertDialog(
-      'Pushed to GitHub',
-      'Recording workflow was committed and pushed. Use "Show Recording Status" to check CI progress.',
+      'Workflow Created',
+      'Created .github/workflows/record-sandbox.yml. Commit and push from the terminal to start GitHub Actions recording.',
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -242,60 +219,6 @@ async function attachVideoFile(options: SandboxContextMenuOptions): Promise<void
   }
 }
 
-function parseGitHubRepo(remoteUrl: string): { owner: string; repo: string } | null {
-  const match = /github\.com[:/]([^/]+)\/([^/.]+?)(?:\.git)?\/?$/i.exec(remoteUrl.trim());
-  if (!match) return null;
-  return { owner: match[1], repo: match[2] };
-}
-
-async function fetchLatestCiStatus(): Promise<string> {
-  try {
-    const { invoke } = await import('../ipc/invoke');
-    const workspace =
-      (await invoke('get_window_workspace', {})) ??
-      (await invoke('get_last_workspace', {}));
-    if (!workspace) return 'No workspace open';
-
-    const isRepo = await invoke('git_is_repo', { path: workspace });
-    if (!isRepo) return 'Not a git repository';
-
-    const remoteUrl = await invoke('git_get_remote_url', { path: workspace }).catch(() => '');
-    const gh = parseGitHubRepo(remoteUrl);
-    if (!gh) return 'No GitHub remote configured';
-
-    const url = `https://api.github.com/repos/${gh.owner}/${gh.repo}/actions/workflows/record-sandbox.yml/runs?per_page=1`;
-    const res = await invoke('forge_request', {
-      kind: 'github',
-      method: 'GET',
-      url,
-      headers: { Accept: 'application/vnd.github+json' },
-    });
-
-    if (res.status === 404) return 'Workflow not pushed yet';
-    if (res.status < 200 || res.status >= 300) {
-      return `GitHub API error (HTTP ${res.status})`;
-    }
-
-    const parsed = JSON.parse(res.body) as {
-      workflow_runs?: Array<{
-        status?: string;
-        conclusion?: string | null;
-        html_url?: string;
-      }>;
-    };
-    const run = parsed.workflow_runs?.[0];
-    if (!run) return 'No runs yet';
-
-    const state =
-      run.status === 'completed'
-        ? `completed (${run.conclusion ?? 'unknown'})`
-        : run.status ?? 'unknown';
-    return run.html_url ? `${state}\nRun: ${run.html_url}` : state;
-  } catch (err) {
-    return `Unavailable (${err instanceof Error ? err.message : String(err)})`;
-  }
-}
-
 async function showRecordingStatus(options: SandboxContextMenuOptions): Promise<void> {
   const { spec, meta, files } = options;
   const hash = computeDemoHash(files, {
@@ -313,7 +236,7 @@ async function showRecordingStatus(options: SandboxContextMenuOptions): Promise<
     : spec.browser
       ? `${spec.browser}${spec.browserVersion ? ` (${spec.browserVersion})` : ''}`
       : 'Chromium (default)';
-  const ciStatus = await fetchLatestCiStatus();
+  const ciStatus = 'Check in terminal (gh run list)';
 
   await showAlertDialog(
     'Recording status',

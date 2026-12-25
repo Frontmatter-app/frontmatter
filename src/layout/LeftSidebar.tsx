@@ -4,7 +4,6 @@ import { useWorkspace } from '../workspace/WorkspaceProvider';
 import { cn } from '../lib/utils';
 import { registry } from '../yjs/DocumentRegistry';
 import { useOutline } from '../hooks/useOutline';
-import { useSidebarContext } from './SidebarContext';
 import { localNodeKey, type ExplorerNode } from './leftSidebar/explorerModel';
 import type { ExplorerSource } from './leftSidebar/explorerSource';
 import { localAncestorKeys, useExplorerExpansion } from './leftSidebar/explorerExpansion';
@@ -21,8 +20,6 @@ export function LeftSidebar({ className, style }: { className?: string; style?: 
     deleteFileOrFolderFromWorkspace,
   } = useWorkspace();
 
-  const { user, isRepoContext, perms } = useSidebarContext();
-
   const [ydoc, setYdoc] = useState<Y.Doc | null>(null);
   const [contextTarget, setContextTarget] = useState<ExplorerContextTarget | null>(null);
   const [inlineCreateTarget, setInlineCreateTarget] = useState<InlineCreateTarget | null>(null);
@@ -31,7 +28,7 @@ export function LeftSidebar({ className, style }: { className?: string; style?: 
   const resetExpansion = useExplorerExpansion(state => state.reset);
 
   const localSource = useLocalExplorerSource({
-    workspacePath, directoryTree, isRepoContext, user, perms,
+    workspacePath, directoryTree,
     openFileFromPath, createFileInWorkspace, createFolderInWorkspace,
     deleteFileOrFolderFromWorkspace, refreshDirectoryTree, openWorkspace,
   });

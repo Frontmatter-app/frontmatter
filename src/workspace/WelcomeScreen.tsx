@@ -1,15 +1,14 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { FolderOpen, GitBranch, FilePlus } from 'lucide-react';
+import { FolderOpen, FilePlus } from 'lucide-react';
 import { DsButton } from '../design/components';
 
 interface WelcomeScreenProps {
   onOpenFolder: () => void;
-  onClone: () => void;
   onNewSpace: () => void;
 }
 
-export function WelcomeScreen({ onOpenFolder, onClone, onNewSpace }: WelcomeScreenProps) {
+export function WelcomeScreen({ onOpenFolder, onNewSpace }: WelcomeScreenProps) {
   const { t } = useTranslation();
   return (
     <div className="flex-1 flex items-center justify-center bg-[var(--editor-bg-color)] text-[var(--editor-text-color)]">
@@ -24,10 +23,6 @@ export function WelcomeScreen({ onOpenFolder, onClone, onNewSpace }: WelcomeScre
           <DsButton variant="primary" onClick={onOpenFolder}>
             <FolderOpen className="w-4 h-4" />
             {t('welcome.openFolder')}
-          </DsButton>
-          <DsButton onClick={onClone}>
-            <GitBranch className="w-4 h-4" />
-            {t('welcome.cloneFromGitHub')}
           </DsButton>
           <DsButton variant="ghost" onClick={onNewSpace}>
             <FilePlus className="w-4 h-4" />

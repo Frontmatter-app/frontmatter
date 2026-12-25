@@ -63,6 +63,7 @@ export const MENU_COMMANDS: Record<string, () => void> = {
   'menu-toggle-focus-mode': () => broadcast('toggle-focus-mode'),
   'menu-toggle-left-sidebar': () => useChromeStore.getState().toggleLeftSidebar(),
   'menu-toggle-right-sidebar': () => useChromeStore.getState().toggleRightSidebar(),
+  'menu-toggle-terminal': () => useChromeStore.getState().toggleTerminal(),
 
   // -- Go -----------------------------------------------------------------
   'menu-prev-section': () => broadcast('move-section', -1),
@@ -84,7 +85,6 @@ export const HANDLED_ELSEWHERE: Record<string, string> = {
   'menu-save': 'workspace/useMenuEvents',
   'menu-save-as': 'workspace/useMenuEvents',
   'menu-toggle-auto-save': 'workspace/useMenuEvents',
-  'menu-clone-repository': 'workspace/useMenuEvents',
   'menu-export-file-pdf': 'workspace/useMenuEvents',
   'menu-export-file-html': 'workspace/useMenuEvents',
   'menu-export-file-markdown': 'workspace/useMenuEvents',

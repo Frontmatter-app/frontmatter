@@ -4,7 +4,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { TitleBar } from './TitleBar';
 import { useSettingsStore } from '../settings/settingsStore';
 import { useDirtyDocsStore, useSaveStatusStore } from '../yjs/DocumentRegistry';
-import { useGitStore } from '../git/gitStore';
+import { useChromeStore } from '../layout/chromeStore';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn().mockResolvedValue(false),
@@ -42,7 +42,7 @@ describe('TitleBar Settings Menu', () => {
     mockWorkspaceState.documents = [];
     useDirtyDocsStore.setState({ dirtyDocs: new Set() });
     useSaveStatusStore.setState({ statusByDoc: {}, errorByDoc: {} });
-    useGitStore.setState({ repoStatus: 'unknown', status: null });
+    useChromeStore.setState({ terminalVisible: false });
   });
 
   it('renders the settings menu button', () => {
@@ -107,16 +107,19 @@ describe('TitleBar Settings Menu', () => {
     }
   });
 
-  it('shows disk dirty state separately from uncommitted git state', () => {
+  it('toggles the integrated terminal from the title bar button', () => {
+    render(<TitleBar />);
+    const button = screen.getByLabelText('Toggle Terminal');
+    expect(useChromeStore.getState().terminalVisible).toBe(false);
+    fireEvent.click(button);
+    expect(useChromeStore.getState().terminalVisible).toBe(true);
+  });
+
+  it('shows disk dirty state for the active document', () => {
     mockWorkspaceState.currentDocumentId = 'doc-1';
     mockWorkspaceState.documents = [{ id: 'doc-1', title: 'Chapter 1' }];
-    useGitStore.setState({
-      repoStatus: 'repo',
-      status: { branch: 'main', ahead: 1, behind: 0, dirty: true, entries: [{ path: 'a.md', staged: false, status: 'M' }] },
-    });
 
     render(<TitleBar />);
-    expect(screen.getByText('Uncommitted · ↑1')).toBeInTheDocument();
     expect(screen.queryByLabelText('Unsaved changes')).not.toBeInTheDocument();
 
     act(() => {

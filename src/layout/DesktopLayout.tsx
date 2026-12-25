@@ -5,6 +5,7 @@ import { RightSidebar } from './RightSidebar';
 import { TitleBar } from '../components/TitleBar';
 import { SidebarProvider } from './SidebarContext';
 import { useChromeStore } from './chromeStore';
+import { TerminalDrawer } from '../terminal/TerminalDrawer';
 
 export function DesktopLayout() {
   const leftVisible = useChromeStore((state) => state.leftSidebarVisible);
@@ -20,7 +21,10 @@ export function DesktopLayout() {
               <LeftSidebar className="w-full flex-1 flex flex-col min-h-0 overflow-hidden" style={{ transition: 'background-color 0.3s ease' }} />
             </div>
           )}
-          <CenterColumn className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden" style={{ transition: 'background-color 0.3s ease' }} />
+          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+            <CenterColumn className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden" style={{ transition: 'background-color 0.3s ease' }} />
+            <TerminalDrawer />
+          </div>
           {rightVisible && (
             <div data-sidebar="right" className="w-[15rem] flex-shrink-0 flex flex-col min-h-0 overflow-hidden" style={{ transition: 'background-color 0.3s ease, opacity 0.35s ease' }}>
               <RightSidebar className="w-full flex-1 flex flex-col min-h-0 overflow-hidden" style={{ transition: 'background-color 0.3s ease' }} />

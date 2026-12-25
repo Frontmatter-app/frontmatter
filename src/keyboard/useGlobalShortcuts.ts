@@ -5,6 +5,7 @@ import { useSettingsStore } from '../settings/settingsStore';
 import { withActiveEditor } from '../editor/activeEditor';
 import { applyImage } from '../editor/formatting/commands';
 import { dispatchStepIssue } from '../review/lintSelectionStore';
+import { useChromeStore } from '../layout/chromeStore';
 
 let _currentDocId: string | null = null;
 export function setCurrentDocId(id: string | null) {
@@ -37,6 +38,13 @@ export function useGlobalShortcuts() {
       if (e.key === 'Escape' && document.body.getAttribute('data-focus-mode') === 'true') {
         e.preventDefault();
         window.dispatchEvent(new CustomEvent('toggle-focus-mode'));
+        return;
+      }
+
+      // Cmd/Ctrl+` toggles the integrated terminal even when focused inside xterm's textarea.
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '`' || e.code === 'Backquote')) {
+        e.preventDefault();
+        useChromeStore.getState().toggleTerminal();
         return;
       }
 

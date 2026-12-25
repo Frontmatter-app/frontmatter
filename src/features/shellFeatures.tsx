@@ -4,9 +4,6 @@ import { SettingsModal } from '../settings/SettingsModal';
 import { PromptDialog } from '../components/PromptDialog';
 import { ActivityMonitorModal } from '../components/ActivityMonitorModal';
 import { KeyboardShortcutsModal } from '../components/KeyboardShortcutsModal';
-import { RepoPickerModal } from '../forge/RepoPickerModal';
-import { useGitSync } from '../git/useGitSync';
-import { useWorkspace } from '../workspace/WorkspaceProvider';
 import { useProductivityTracker } from '../settings/metrics/useProductivityTracker';
 import { useGlobalShortcuts } from '../keyboard/useGlobalShortcuts';
 import { useMenuCommands } from '../menu/useMenuCommands';
@@ -87,28 +84,9 @@ function KeyboardShortcutsFeature() {
   return <KeyboardShortcutsModal isOpen={isOpen} onClose={() => setIsOpen(false)} />;
 }
 
-function RepoPickerFeature() {
-  const [isOpen, setIsOpen] = useState(false);
-
-  useEffect(() => {
-    const handler = () => setIsOpen(true);
-    window.addEventListener('open-repo-picker', handler);
-    return () => window.removeEventListener('open-repo-picker', handler);
-  }, []);
-
-  return <RepoPickerModal isOpen={isOpen} onClose={() => setIsOpen(false)} />;
-}
-
-function useGitSyncFeature() {
-  const { workspacePath } = useWorkspace();
-  const enabled = useSettingsStore((s) => s.settings.versionControl?.enabled);
-  useGitSync(enabled ? workspacePath : null);
-}
-
 const ProductivityTracker = headless(useProductivityTracker);
 const GlobalShortcuts = headless(useGlobalShortcuts);
 const MenuCommands = headless(useMenuCommands);
-const GitSync = headless(useGitSyncFeature);
 
 /**
  * Shell-level features: overlays, modals, and headless background behaviour.
@@ -151,14 +129,6 @@ export const shellFeatures: ShellFeature[] = [
     },
   },
   {
-    id: 'repo-picker',
-    name: 'Repository Picker',
-    surface: () => keyed('repo-picker', <RepoPickerFeature />),
-    selfTest: () => {
-      if (typeof RepoPickerModal !== 'function') throw new Error('RepoPickerModal missing');
-    },
-  },
-  {
     id: 'drawing-canvas',
     name: 'Drawing Canvas',
     surface: () =>
@@ -184,16 +154,6 @@ export const shellFeatures: ShellFeature[] = [
     selfTest: () => {
       if (typeof useProductivityTracker !== 'function') {
         throw new Error('useProductivityTracker missing');
-      }
-    },
-  },
-  {
-    id: 'git-sync',
-    name: 'Git Sync',
-    surface: () => keyed('git-sync', <GitSync />),
-    selfTest: () => {
-      if (typeof useGitSync !== 'function') {
-        throw new Error('useGitSync missing');
       }
     },
   },

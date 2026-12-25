@@ -48,6 +48,7 @@ pub async fn init_workspace_db(
     if !app_dir.exists() {
         std::fs::create_dir_all(&app_dir).map_err(|e| e.to_string())?;
     }
+    crate::commands::workspace::ensure_app_gitignore(path);
     let db_path = app_dir.join("project.db");
     if !db_path.exists() {
         std::fs::File::create(&db_path).map_err(|e| e.to_string())?;
@@ -105,6 +106,7 @@ pub async fn release_workspace_if_unused(app: &tauri::AppHandle, workspace_path:
 
 /// Forgets a window and releases whatever it was the last holder of.
 pub async fn release_window(app: &tauri::AppHandle, label: &str) {
+    crate::commands::terminal::kill_window_terminals(app, label);
     let state = app.state::<crate::AppState>();
     let previous = state.window_workspaces.lock().await.remove(label);
     state.pending_imports.lock().await.remove(label);

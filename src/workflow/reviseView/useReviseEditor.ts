@@ -5,7 +5,6 @@ import { AnnotationManager } from "../../yjs/annotations";
 import { SuggestionManager } from "../../yjs/suggestions";
 import { AnchorIndex } from "../../yjs/anchorIndex";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
-import { useWorkspacePermissions } from "../../permissions/useRepoPermissions";
 import { EditorView } from "@codemirror/view";
 import { EditorState, Compartment } from "@codemirror/state";
 import { useSettingsStore } from "../../settings/settingsStore";
@@ -38,7 +37,6 @@ import { noteDismissed } from "../../review/learning";
 import { useWriterProfileStore } from "../../review/writerProfile";
 import { toAbsolute } from "../../yjs/relativePositions";
 import { getActiveHeading } from "./headingUtils";
-import { guardRepoPermission } from "../../permissions/permissionGuards";
 import {
   useAwareness,
   useEditorAppearance,
@@ -112,7 +110,6 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
     language: settings.localLlmLanguage,
   };
   const trackChangesAuthorRef = useRef<string | undefined>(undefined);
-  const perms = useWorkspacePermissions();
   const authorId = useAuthorId();
   trackChangesAuthorRef.current = settings.trackChanges ? authorId : undefined;
   const ignoredAutocorrectRef = useRef<Set<string>>(new Set());
@@ -504,14 +501,11 @@ export function useReviseEditor(ydoc: Y.Doc, documentId: string) {
     if (!annManager) return;
     const v = handleRef.current?.view, s = explicitRange ?? saved.current;
     if (!v || !s) return;
-    // The sidebar guards every other way of touching a note; this path had none
-    // at all, so the context menu was a way around the permission check.
-    if (!(await guardRepoPermission(perms.canReviseFile(), "add notes"))) return;
     const ytext = ydoc.getText("markdown");
     const st = Y.createRelativePositionFromTypeIndex(ytext, s.from, -1);
     const en = Y.createRelativePositionFromTypeIndex(ytext, s.to, -1);
     annManager.addAnnotation(uuid(), documentId, authorId, st, en, v.state.doc.sliceString(s.from, s.to), noteText);
-  }, [annManager, ydoc, documentId, authorId, perms]);
+  }, [annManager, ydoc, documentId, authorId]);
 
   const handleInsertLink = useCallback(() => {
     const v = handleRef.current?.view;

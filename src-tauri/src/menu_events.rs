@@ -20,7 +20,6 @@ const FORWARDED: &[(&str, &str)] = &[
     ("save_file", "menu-save"),
     ("save_as", "menu-save-as"),
     ("toggle_auto_save", "menu-toggle-auto-save"),
-    ("clone_repository", "menu-clone-repository"),
     ("export_file_pdf", "menu-export-file-pdf"),
     ("export_file_html", "menu-export-file-html"),
     ("export_file_markdown", "menu-export-file-markdown"),
@@ -39,6 +38,7 @@ const FORWARDED: &[(&str, &str)] = &[
     ("toggle_focus_mode", "menu-toggle-focus-mode"),
     ("toggle_left_sidebar", "menu-toggle-left-sidebar"),
     ("toggle_right_sidebar", "menu-toggle-right-sidebar"),
+    ("toggle_terminal", "menu-toggle-terminal"),
     // Go
     ("go_prev_section", "menu-prev-section"),
     ("go_next_section", "menu-next-section"),

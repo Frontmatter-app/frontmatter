@@ -5,15 +5,9 @@ import { showAlertDialog } from '../lib/tauriDialog';
 import { registry } from '../yjs/DocumentRegistry';
 import { generateDraftFromMarkdown } from '../yjs/draftUtils';
 import type { DocumentMeta } from '../types';
-import type { EffectiveRepoPermissions } from '../permissions/useRepoPermissions';
-import { canCreateInCurrentContext, canOpenLocalInCurrentContext } from './workspacePermissionGuards';
 import { isPathInside } from './workspaceTypes';
 
 interface OpsCtx {
-  user: { id: string } | null;
-  isAuthor: boolean;
-  isRepoContext: boolean;
-  perms: EffectiveRepoPermissions;
   workspacePath: string | null;
   currentDocumentId: string | null;
   documents: DocumentMeta[];
@@ -31,10 +25,9 @@ export function useWorkspaceOperations(
     closeDocument: (id: string) => void;
   },
 ) {
-  const { user, isAuthor, isRepoContext, perms, workspacePath, currentDocumentId, documents, openTabs } = ctx;
+  const { workspacePath, currentDocumentId, documents, openTabs } = ctx;
 
-  const handleCreateDocument = useCallback(async (title?: string) => {
-    if (!(await canCreateInCurrentContext(isRepoContext, user, perms))) return;
+  const handleCreateDocument = useCallback(async (_title?: string) => {
     const newId = uuidv4();
     let fp: string | null = null;
     try { fp = await invoke<string | null>('pick_save_path', { suggestedTitle: 'Untitled Document' }); } catch {}
@@ -46,24 +39,22 @@ export function useWorkspaceOperations(
       if (fp) await setters.refreshDirectoryTree();
       setters.openDocument(newId);
     }
-  }, [isRepoContext, user, perms, workspacePath, currentDocumentId, setters]);
+  }, [workspacePath, currentDocumentId, setters]);
 
   const handleCreateBlankDocument = useCallback(async (title?: string) => {
-    if (!(await canCreateInCurrentContext(isRepoContext, user, perms))) return null;
     const newId = uuidv4();
     await invoke('create_document', { id: newId, title: title || 'Untitled Document', content: '', filePath: null });
     await setters.fetchDocs();
     setters.openDocument(newId);
     return newId;
-  }, [isRepoContext, user, perms, setters]);
+  }, [setters]);
 
   const handleOpenExternalDocument = useCallback(async () => {
-    if (!(await canOpenLocalInCurrentContext(isRepoContext, user, perms))) return;
     try {
       const file = await invoke<[string, string, string] | null>('open_external_file');
       if (file) setters.openDocument(file[0]);
     } catch (e) { console.error(e); }
-  }, [isRepoContext, user, perms, setters]);
+  }, [setters]);
 
   const handleDeleteDocument = useCallback(async (id: string) => {
     try {
@@ -74,7 +65,6 @@ export function useWorkspaceOperations(
   }, [setters]);
 
   const handleOpenFileFromPath = useCallback(async (filePath: string) => {
-    if (!(await canOpenLocalInCurrentContext(isRepoContext, user, perms))) return;
     try {
       if (workspacePath && isPathInside(workspacePath, filePath)) {
         if (currentDocumentId) await registry.saveDocument(currentDocumentId);
@@ -103,7 +93,7 @@ export function useWorkspaceOperations(
       console.error('Open file failed:', e);
       await showAlertDialog('Cannot Open File', String(e));
     }
-  }, [isRepoContext, user, perms, workspacePath, currentDocumentId, setters]);
+  }, [workspacePath, currentDocumentId, setters]);
 
   const handleCreateFileInWorkspace = useCallback(async (parentDir: string, name: string) => {
     try {
@@ -133,10 +123,9 @@ export function useWorkspaceOperations(
   }, [documents, setters]);
 
   const handleOpenWorkspace = useCallback(async () => {
-    if (!(await canOpenLocalInCurrentContext(isRepoContext, user, perms))) return;
     const result = await invoke<{ path: string; is_valid: boolean } | null>('open_workspace');
     if (result?.is_valid) setters.setWorkspacePath(result.path);
-  }, [isRepoContext, user, perms, setters]);
+  }, [setters]);
 
   return {
     handleCreateDocument, handleCreateBlankDocument, handleOpenExternalDocument, handleDeleteDocument,

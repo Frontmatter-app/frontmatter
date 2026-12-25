@@ -38,6 +38,8 @@ pub struct AppState {
     /// One filesystem watcher per workspace path, so switching workspaces can
     /// stop the previous one instead of leaving it running.
     pub watchers: Mutex<HashMap<String, tauri::async_runtime::JoinHandle<()>>>,
+    /// Active integrated terminal PTY sessions keyed by session id.
+    pub terminals: std::sync::Mutex<HashMap<String, commands::terminal::TerminalSession>>,
 }
 
 fn main() {
@@ -62,6 +64,7 @@ fn main() {
                 window_workspaces: Mutex::new(HashMap::new()),
                 pending_imports: Mutex::new(HashMap::new()),
                 watchers: Mutex::new(HashMap::new()),
+                terminals: std::sync::Mutex::new(HashMap::new()),
             });
 
             #[cfg(target_os = "macos")]

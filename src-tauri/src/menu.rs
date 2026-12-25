@@ -98,13 +98,6 @@ pub fn create_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<MenuB
                 Some("CmdOrCtrl+Shift+O"),
             )?,
             &recent_submenu,
-            &MenuItem::with_id(
-                app,
-                "clone_repository",
-                "Clone from Git...",
-                true,
-                Some("CmdOrCtrl+Shift+G"),
-            )?,
             &separator()?,
             &MenuItem::with_id(app, "save_file", "Save", true, Some("CmdOrCtrl+S"))?,
             &MenuItem::with_id(
@@ -241,6 +234,13 @@ pub fn create_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<MenuB
                 "Show Inspector",
                 true,
                 Some("CmdOrCtrl+2"),
+            )?,
+            &MenuItem::with_id(
+                app,
+                "toggle_terminal",
+                "Show Terminal",
+                true,
+                Some("CmdOrCtrl+`"),
             )?,
             &separator()?,
             &PredefinedMenuItem::fullscreen(app, None)?,

@@ -47,8 +47,8 @@ describe('searchSettingsNav', () => {
   });
 
   it('matches on the label', () => {
-    const results = flattenCategories(searchSettingsNav(SETTINGS_NAV, 'Version Control'));
-    expect(results.map((c) => c.id)).toContain('versionControl');
+    const results = flattenCategories(searchSettingsNav(SETTINGS_NAV, 'Local Model'));
+    expect(results.map((c) => c.id)).toContain('localModel');
   });
 
   it('matches on keywords that are not in the label', () => {
@@ -58,12 +58,12 @@ describe('searchSettingsNav', () => {
   });
 
   it('matches on the description', () => {
-    const results = flattenCategories(searchSettingsNav(SETTINGS_NAV, 'remotes'));
-    expect(results.map((c) => c.id)).toContain('versionControl');
+    const results = flattenCategories(searchSettingsNav(SETTINGS_NAV, 'GGUF'));
+    expect(results.map((c) => c.id)).toContain('localModel');
   });
 
   it('is case insensitive and ignores surrounding space', () => {
-    expect(flattenCategories(searchSettingsNav(SETTINGS_NAV, '  GIT  ')).length).toBeGreaterThan(0);
+    expect(flattenCategories(searchSettingsNav(SETTINGS_NAV, '  KATEX  ')).length).toBeGreaterThan(0);
   });
 
   it('accepts both spellings of colour', () => {
@@ -84,8 +84,8 @@ describe('resolveActiveCategory', () => {
   });
 
   it('falls back to the first category when the request was filtered away', () => {
-    const filtered = searchSettingsNav(SETTINGS_NAV, 'remotes');
-    expect(resolveActiveCategory(filtered, 'editor')).toBe('versionControl');
+    const filtered = searchSettingsNav(SETTINGS_NAV, 'GGUF');
+    expect(resolveActiveCategory(filtered, 'editor')).toBe('localModel');
   });
 
   it('falls back when the stored category is not available', () => {

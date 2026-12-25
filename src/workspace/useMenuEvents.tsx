@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '../filesystem/tauriCommands';
 import { showAlertDialog } from '../lib/tauriDialog';
 import { registry } from '../yjs/DocumentRegistry';
-import { RepoPickerModal } from '../forge/RepoPickerModal';
 import { useSettingsStore } from '../settings/settingsStore';
 import { showToast } from '../lib/toast';
 
@@ -26,8 +25,6 @@ export function useMenuEvents({
   createDocument,
   refreshDirectoryTree,
 }: UseMenuEventsProps) {
-  const [repoPickerOpen, setRepoPickerOpen] = useState(false);
-
   useEffect(() => {
     let un: (() => void) | undefined;
     listen('menu-save-as', async () => {
@@ -65,18 +62,6 @@ export function useMenuEvents({
     }).then(fn => { un = fn; });
     return () => { un?.(); };
   }, [updateSettings]);
-
-  useEffect(() => {
-    let un: (() => void) | undefined;
-    // Opens the picker rather than prompting for a URL. The URL is something
-    // the user can only obtain by visiting the provider, and a private
-    // repository failed opaquely because the shelled-out git had no
-    // credentials.
-    listen('menu-clone-repository', () => {
-      setRepoPickerOpen(true);
-    }).then(fn => { un = fn; });
-    return () => { un?.(); };
-  }, []);
 
   useEffect(() => {
     let un: (() => void) | undefined;
@@ -174,7 +159,5 @@ export function useMenuEvents({
     return () => { un?.(); };
   }, [currentDocumentId]);
 
-  return (
-    <RepoPickerModal isOpen={repoPickerOpen} onClose={() => setRepoPickerOpen(false)} />
-  );
+  return null;
 }

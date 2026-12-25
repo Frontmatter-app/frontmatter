@@ -1,11 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import * as Y from "yjs";
 import { openEditorContextMenu } from "../../components/EditorContextMenu";
-import { useWorkspace } from "../../workspace/WorkspaceProvider";
-import { useWorkspacePermissions } from "../../permissions/useRepoPermissions";
 import { useReviseEditor } from "./useReviseEditor";
 import { getContextFromYdoc } from "../../images/imageContext";
-import { ReadOnlyNotice, readOnlyReasonFor, type ReadOnlyReason } from "../../components/ReadOnlyNotice";
+import { ReadOnlyNotice, type ReadOnlyReason } from "../../components/ReadOnlyNotice";
 
 export function ReviseView({
   ydoc,
@@ -14,9 +12,7 @@ export function ReviseView({
   ydoc: Y.Doc;
   documentId: string;
 }) {
-  const { documents } = useWorkspace();
-  const perms = useWorkspacePermissions();
-  const [readOnlyReason, setReadOnlyReason] = useState<ReadOnlyReason | null>(null);
+  const [readOnlyReason] = useState<ReadOnlyReason | null>(null);
   const {
     containerRef,
     handleRef,
@@ -31,22 +27,8 @@ export function ReviseView({
   }, [ydoc]);
 
   useEffect(() => {
-    if (!documentId) {
-      setReadOnlyReason(null);
-      setEditorReadOnly(false);
-      return;
-    }
-    const doc = documents.find((d: any) => d.id === documentId);
-    // The file's path, not the old `filePermissions` group list: rules in
-    // `.frontmatter/permissions.toml` match paths, and the team document those
-    // group ids named no longer exists.
-    const reason = readOnlyReasonFor({
-      canWrite: perms.canReviseFile((doc as any)?.file_path),
-    });
-
-    setReadOnlyReason(reason);
-    setEditorReadOnly(reason !== null);
-  }, [documentId, documents, perms, setEditorReadOnly]);
+    setEditorReadOnly(false);
+  }, [documentId, setEditorReadOnly]);
 
   const onContextMenu = useCallback(
     (e: React.MouseEvent) => {

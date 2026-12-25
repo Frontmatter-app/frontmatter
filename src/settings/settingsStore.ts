@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import type { CommitPolicy } from "../forge/commitPolicy";
 import type { ReviewTier } from "../review/reviewTiers";
 import {
   DEFAULT_LANGUAGE,
@@ -60,22 +59,6 @@ export interface LivePreviewSettings extends LivePreviewElementSettings {
   hideSyntax: LivePreviewHideSyntaxSettings;
 }
 
-export interface VersionControlSettings {
-  enabled: boolean;
-  /**
-   * When an open document is committed to its repository automatically.
-   *
-   * Explicit by default, which is deliberately more conservative than
-   * `DEFAULT_COMMIT_POLICY` in `forge/commitPolicy.ts`. That default describes a
-   * document whose only home is the repository, where a flush on the last peer
-   * leaving is what makes closing the room safe. A workspace document is also a
-   * file on disk and a row in the local database, so nothing is at risk if it is
-   * not committed — and a commit appearing in someone's repository because they
-   * closed a tab is a surprise, not a convenience.
-   */
-  commitPolicy: CommitPolicy;
-}
-
 export interface Settings {
   language: LanguageCode;
   autoSave: boolean;
@@ -123,7 +106,6 @@ export interface Settings {
   disabledFeatures: string[];
   iconStyle: "clean" | "minimal" | "bold";
   livePreview: LivePreviewSettings;
-  versionControl: VersionControlSettings;
 }
 
 interface SettingsStore {
@@ -167,11 +149,6 @@ export const DEFAULT_LIVE_PREVIEW: LivePreviewSettings = {
   hideSyntax: { ...DEFAULT_LIVE_PREVIEW_HIDE_SYNTAX },
 };
 
-export const DEFAULT_VERSION_CONTROL: VersionControlSettings = {
-  enabled: true,
-  commitPolicy: 'explicit',
-};
-
 export const DEFAULT_SETTINGS: Settings = {
   language: DEFAULT_LANGUAGE,
   autoSave: true,
@@ -206,7 +183,6 @@ export const DEFAULT_SETTINGS: Settings = {
   disabledFeatures: [],
   iconStyle: "clean",
   livePreview: { ...DEFAULT_LIVE_PREVIEW },
-  versionControl: { ...DEFAULT_VERSION_CONTROL },
 };
 
 export function applyThemeFromSettings(settings: Settings) {
@@ -277,9 +253,6 @@ const loadSettings = (): Settings => {
           ...DEFAULT_LIVE_PREVIEW_HIDE_SYNTAX,
           ...(parsed.livePreview.hideSyntax ?? {}),
         };
-      }
-      if (parsed.versionControl) {
-        merged.versionControl = { ...DEFAULT_VERSION_CONTROL, ...parsed.versionControl };
       }
       if (!Array.isArray(parsed.disabledFeatures)) {
         merged.disabledFeatures = [];

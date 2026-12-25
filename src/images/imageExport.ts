@@ -1,6 +1,13 @@
 import { extractImageRefs, absolutePathFor } from './assetResolver';
-import { toBase64 } from './assetsForCommit';
-import { getExtensionFromMime } from './imageUtils';
+
+function toBase64(bytes: Uint8Array): string {
+  const CHUNK = 0x8000;
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + CHUNK));
+  }
+  return btoa(binary);
+}
 
 /**
  * Replaces local image references with self-contained base64 data URIs

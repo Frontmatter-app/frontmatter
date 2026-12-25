@@ -1,7 +1,6 @@
 import {
   Blocks,
   Eye,
-  GitBranch,
   Palette,
   Sparkles,
   Type,
@@ -78,13 +77,6 @@ export const SETTINGS_NAV: SettingsGroupSpec[] = [
     id: 'system',
     label: 'System',
     categories: [
-      {
-        id: 'versionControl',
-        label: 'Version Control',
-        description: 'Git integration, commits, and remotes.',
-        icon: GitBranch,
-        keywords: ['git', 'commit', 'branch', 'remote', 'push', 'pull'],
-      },
       {
         id: 'advanced',
         label: 'Advanced',

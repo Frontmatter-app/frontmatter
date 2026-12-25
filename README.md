@@ -40,7 +40,7 @@ Free and open source under the [AGPL-3.0](LICENSE).
 
 ![Frontmatter in multiple languages](docs/assets/languages.png)
 
-**Git** — open a folder, init a repo, commit, branch, and push to GitHub. Connect a GitHub account to clone repos and commit the open document through the API, with conflict reconciliation.
+**Terminal** — an integrated terminal rooted at your workspace folder (`Cmd/Ctrl+\``), so you can use `git`, `gh`, SSH keys, and your own build tools directly without leaving the app.
 
 **Local-first** — a SQLite index per workspace, a file watcher that picks up external edits, full-text search, and version snapshots.
 
@@ -57,7 +57,6 @@ Free and open source under the [AGPL-3.0](LICENSE).
 - [Node.js](https://nodejs.org) 20+
 - [Rust](https://rustup.rs) stable
 - Platform prerequisites for [Tauri 2](https://v2.tauri.app/start/prerequisites/)
-- `git` on your `PATH` (Frontmatter drives the system `git` binary)
 
 ### Run it
 
@@ -69,7 +68,7 @@ npm install
 npm run tauri dev
 ```
 
-You do **not** need a `.env` file or an account — everything runs locally with empty config. Copy [`.env.example`](.env.example) only if you want to point the GitHub device flow at your own OAuth app.
+You do **not** need a `.env` file or an account — everything runs locally with zero configuration.
 
 ### Build a release
 

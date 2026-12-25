@@ -5,7 +5,6 @@ import { EditorView } from '@codemirror/view';
 import { EditorState, Compartment, Transaction } from '@codemirror/state';
 import { applyThemeVariablesToDOM } from '../../editor/themes/themeConfig';
 import { useSettingsStore } from '../../settings/settingsStore';
-import { useWorkspacePermissions } from '../../permissions/useRepoPermissions';
 import { formattingKeymap } from '../../editor/formatting/keymap';
 import { setCurrentDocId } from '../../keyboard/useGlobalShortcuts';
 import type { ImageContext } from '../../images/imageTypes';
@@ -16,7 +15,6 @@ import { readOnlyReasonFor, type ReadOnlyReason } from '../../components/ReadOnl
 import { SuggestionManager } from '../../yjs/suggestions';
 import { AnnotationManager } from '../../yjs/annotations';
 import { imageInteractionFacet } from '../../editor/extensions/inlinePreview/interactions';
-import { guardRepoPermission } from '../../permissions/permissionGuards';
 import { v4 as uuid } from 'uuid';
 import { refreshInlinePreviewEffect } from '../../editor/extensions/inlinePreview/settingsRefresh';
 import { setFocusModeEffect } from '../../editor/extensions/focusMode';
@@ -66,7 +64,6 @@ export function useWriteEditor(
   const [editorView, setEditorView] = useState<EditorView | null>(null);
   const { setActiveHeading, setActiveSuggestionId, documents, workspacePath } = useWorkspace();
   const { settings } = useSettingsStore();
-  const perms = useWorkspacePermissions();
   const authorId = useAuthorId();
   const awareness = useAwareness(ydoc, documentId);
   // Notes are anchored to the shared document, so the manager has to outlive
@@ -254,17 +251,10 @@ export function useWriteEditor(
   }, [focusMode]);
 
   useEffect(() => {
-    if (!documentId) { setIsReadOnly(false); setReadOnlyReason(null); return; }
-    const doc = documents.find((d: any) => d.id === documentId);
-
-    const reason = readOnlyReasonFor({
-      canWrite: perms.canWriteFile((doc as any)?.file_path),
-    });
-
-    setIsReadOnly(reason !== null);
-    setReadOnlyReason(reason);
-    setEditorReadOnlyOn(handleRef.current, readOnlyCompartmentRef.current, reason !== null);
-  }, [documentId, documents, perms]);
+    setIsReadOnly(false);
+    setReadOnlyReason(null);
+    setEditorReadOnlyOn(handleRef.current, readOnlyCompartmentRef.current, false);
+  }, [documentId, documents]);
 
   const setEditorReadOnly = useCallback((ro: boolean) => {
     setEditorReadOnlyOn(handleRef.current, readOnlyCompartmentRef.current, ro);
@@ -293,7 +283,6 @@ export function useWriteEditor(
     const view = handleRef.current?.view;
     const selection = explicitRange ?? savedSel.current;
     if (!annManager || !view || !selection || !documentId) return;
-    if (!(await guardRepoPermission(perms.canWriteFile(), 'add notes'))) return;
 
     const ytext = ydoc.getText('markdown');
     const start = Y.createRelativePositionFromTypeIndex(ytext, selection.from, -1);
@@ -307,12 +296,12 @@ export function useWriteEditor(
       view.state.doc.sliceString(selection.from, selection.to),
       noteText,
     );
-  }, [annManager, ydoc, documentId, authorId, perms]);
+  }, [annManager, ydoc, documentId, authorId]);
 
   return {
     containerRef, handleRef, editorView, focusMode, isReadOnly, readOnlyReason, contextMenuPos, hasSelection,
     savedSel, readOnlyCompartmentRef, spellCheckCompartmentRef, setEditorReadOnly,
-    perms, settings, setContextMenuPos, setHasSelection, selToolbar, setSelToolbar,
+    settings, setContextMenuPos, setHasSelection, selToolbar, setSelToolbar,
     handleAddNote, spellHit, handleReplaceWord,
   };
 }

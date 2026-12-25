@@ -11,10 +11,7 @@ import { useLintSelection, dispatchRevealIssue, dispatchApplyFix } from "../../r
 import type { LintIgnoreState, LintIssue } from "../../review/lintTypes";
 import { buildReviewIssues } from "../../review/reviewTiers";
 import { useWriterProfileStore } from "../../review/writerProfile";
-import { useSidebarContext } from "../SidebarContext";
-import { guardRepoAuth, guardRepoPermission } from "../../permissions/permissionGuards";
 import * as Y from "yjs";
-import { showAlertDialog } from "../../lib/tauriDialog";
 
 interface UseReviewStateParams {
   ydoc: Y.Doc | null;
@@ -28,7 +25,6 @@ interface UseReviewStateParams {
 
 export function useReviewState({ ydoc, stage, currentDocumentId, currentUserName, docText, lintIgnoreState, updateLintIgnoreState }: UseReviewStateParams) {
   const { activeAnnotationId, activeSuggestionId } = useWorkspace();
-  const { user, isRepoContext, perms } = useSidebarContext();
 
   const annotationManagerRef = useRef<AnnotationManager | null>(null);
   const sugManagerRef = useRef<SuggestionManager | null>(null);
@@ -152,12 +148,6 @@ export function useReviewState({ ydoc, stage, currentDocumentId, currentUserName
    * permission they checked.
    */
   const settleSuggestion = async (sug: Suggestion, outcome: 'accepted' | 'rejected') => {
-    const action = outcome === 'accepted' ? 'accept suggestions' : 'reject suggestions';
-    if (!(await guardRepoAuth(isRepoContext, user, action))) return;
-    // Both outcomes can rewrite the document, so both need the same permission.
-    // Reject asked only for `canReviseFile`, which let a reviser delete text a
-    // writer had added.
-    if (!(await guardRepoPermission(perms.canWriteFile(), action))) return;
     if (!sugManagerRef.current || !ydoc) return;
 
     const removesText = outcome === 'accepted' ? sug.type === 'delete' : sug.type === 'insert';
@@ -176,9 +166,6 @@ export function useReviewState({ ydoc, stage, currentDocumentId, currentUserName
   const handleRejectSuggestion = (sug: Suggestion) => settleSuggestion(sug, 'rejected');
 
   const handleSettleAllSuggestions = async (outcome: 'accepted' | 'rejected') => {
-    const action = outcome === 'accepted' ? 'accept all suggestions' : 'reject all suggestions';
-    if (!(await guardRepoAuth(isRepoContext, user, action))) return;
-    if (!(await guardRepoPermission(perms.canWriteFile(), action))) return;
     if (!sugManagerRef.current || !ydoc || suggestions.length === 0) return;
 
     const deletions: { from: number; to: number }[] = [];
@@ -206,22 +193,16 @@ export function useReviewState({ ydoc, stage, currentDocumentId, currentUserName
 
   const onAddSuggestionReply = (sugId: string, text: string) => {
     if (!sugManagerRef.current) return;
-    if (!isRepoContext) { sugManagerRef.current.addReply(sugId, text, currentUserName); return; }
-    if (!perms.canReviseFile()) { showAlertDialog('Permission Denied', 'You do not have permission to reply to suggestions.'); return; }
     sugManagerRef.current.addReply(sugId, text, currentUserName);
   };
 
   const onAddAnnotationReply = (annId: string, text: string) => {
     if (!annotationManagerRef.current) return;
-    if (!isRepoContext) { annotationManagerRef.current.addReply(annId, text, currentUserName); return; }
-    if (!perms.canReviseFile()) { showAlertDialog('Permission Denied', 'You do not have permission to reply to annotations.'); return; }
     annotationManagerRef.current.addReply(annId, text, currentUserName);
   };
 
   const onResolveAnnotation = (id: string) => {
     if (!annotationManagerRef.current) return;
-    if (!isRepoContext) { annotationManagerRef.current.resolveAnnotation(id); return; }
-    if (!perms.canReviseFile()) { showAlertDialog('Permission Denied', 'You do not have permission to resolve annotations.'); return; }
     annotationManagerRef.current.resolveAnnotation(id);
   };
 

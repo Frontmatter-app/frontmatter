@@ -96,6 +96,7 @@ pub async fn open_workspace(
     if !app_dir.exists() {
         std::fs::create_dir_all(&app_dir).map_err(|e| e.to_string())?;
     }
+    ensure_app_gitignore(&resolved_path);
 
     let db_path = app_dir.join("project.db");
     if !db_path.exists() {
@@ -291,4 +292,70 @@ pub async fn get_pending_import(
 ) -> Result<Option<crate::PendingImport>, String> {
     let mut imports_guard = state.pending_imports.lock().await;
     Ok(imports_guard.remove(window.label()))
+}
+
+const SANDBOX_RECORD_WORKFLOW_YAML: &str = r#"name: Record Sandboxes
+
+on:
+  workflow_dispatch:
+    inputs:
+      demo:
+        description: Optional demo folder name to record
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    uses: Frontmatter-app/frontmattercode/.github/workflows/record-sandbox.yml@main
+    with:
+      demo: ${{ inputs.demo }}
+"#;
+
+/// Ensures `.app/` is listed in `.gitignore` when the workspace lives inside a
+/// git repository, so the local SQLite database is never committed by accident.
+pub fn ensure_app_gitignore(workspace_path: &std::path::Path) {
+    let mut dir = Some(workspace_path);
+    let mut repo_root = None;
+    while let Some(current) = dir {
+        if current.join(".git").exists() {
+            repo_root = Some(current);
+            break;
+        }
+        dir = current.parent();
+    }
+    let Some(root) = repo_root else {
+        return;
+    };
+
+    let ignore_path = root.join(".gitignore");
+    let existing = std::fs::read_to_string(&ignore_path).unwrap_or_default();
+    if existing.lines().any(|line| line.trim() == ".app/") {
+        return;
+    }
+
+    let mut next = existing;
+    if !next.is_empty() && !next.ends_with('\n') {
+        next.push('\n');
+    }
+    next.push_str(".app/\n");
+    let _ = std::fs::write(&ignore_path, next);
+}
+
+/// Writes `.github/workflows/record-sandbox.yml` inside a workspace directory.
+#[tauri::command]
+pub async fn setup_sandbox_record_workflow(workspace_path: String) -> Result<String, String> {
+    let root = std::path::Path::new(&workspace_path);
+    if !root.is_dir() {
+        return Err("Workspace path is not a directory".to_string());
+    }
+
+    let workflow_dir = root.join(".github").join("workflows");
+    std::fs::create_dir_all(&workflow_dir).map_err(|e| e.to_string())?;
+    let workflow_file = workflow_dir.join("record-sandbox.yml");
+    std::fs::write(&workflow_file, SANDBOX_RECORD_WORKFLOW_YAML).map_err(|e| e.to_string())?;
+    Ok(workflow_file.to_string_lossy().to_string())
 }

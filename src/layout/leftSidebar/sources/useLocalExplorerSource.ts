@@ -10,8 +10,6 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '../../../filesystem/tauriCommands';
 import { showAlertDialog, showConfirmDialog } from '../../../lib/tauriDialog';
-import { guardRepoAuth, guardRepoPermission } from '../../../permissions/permissionGuards';
-import type { EffectiveRepoPermissions } from '../../../permissions/useRepoPermissions';
 import { buildLocalTree, isDescendantPath, type ExplorerNode } from '../explorerModel';
 import { classifyExplorerFile } from '../explorerFileKind';
 import { openImageLightbox } from '../../../editor/extensions/inlinePreview/imageLightbox';
@@ -21,9 +19,6 @@ import type { FileNode } from '../../../workspace/workspaceTypes';
 interface LocalSourceOptions {
   workspacePath: string | null;
   directoryTree: FileNode | null;
-  isRepoContext: boolean;
-  user: { id: string } | null;
-  perms: EffectiveRepoPermissions;
   openFileFromPath: (path: string) => Promise<void>;
   createFileInWorkspace: (parentDir: string, name: string) => Promise<void>;
   createFolderInWorkspace: (parentDir: string, name: string) => Promise<void>;
@@ -42,7 +37,7 @@ const parentDirOf = (path: string) => {
 export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource {
   const { t } = useTranslation();
   const {
-    workspacePath, directoryTree, isRepoContext, user, perms,
+    workspacePath, directoryTree,
     openFileFromPath, createFileInWorkspace, createFolderInWorkspace,
     deleteFileOrFolderFromWorkspace, refreshDirectoryTree, openWorkspace,
   } = opts;
@@ -52,29 +47,18 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
     [directoryTree],
   );
 
-  const capabilities = useMemo<ExplorerCapabilities>(() => {
-    // Outside a team every local action is the user's own business. Inside one,
-    // the local folder is still personal scratch space, so only the team's
-    // "open local files" permission gates it.
-    const allowed = !isRepoContext || perms.isAdmin || perms.openLocalFiles;
-    return {
-      createFile: allowed && !!workspacePath,
-      createFolder: allowed && !!workspacePath,
-      renameFile: allowed,
-      renameFolder: allowed,
-      deleteFile: allowed,
-      deleteFolder: allowed,
-      move: allowed,
-      revealInFinder: true,
-    };
-  }, [isRepoContext, perms, workspacePath]);
+  const capabilities = useMemo<ExplorerCapabilities>(() => ({
+    createFile: !!workspacePath,
+    createFolder: !!workspacePath,
+    renameFile: true,
+    renameFolder: true,
+    deleteFile: true,
+    deleteFolder: true,
+    move: true,
+    revealInFinder: true,
+  }), [workspacePath]);
 
   return useMemo<ExplorerSource>(() => {
-    const guard = async (action: string, permitted: boolean) => {
-      if (!(await guardRepoAuth(isRepoContext, user, action))) return false;
-      return guardRepoPermission(permitted, action);
-    };
-
     const targetDir = (folder: ExplorerNode | null) => folder?.path ?? workspacePath ?? '';
 
     return {
@@ -113,7 +97,6 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
       },
 
       createFile: async (parent, name) => {
-        if (!(await guard('create files', capabilities.createFile))) return;
         const dir = targetDir(parent);
         if (!dir) return;
         try {
@@ -127,7 +110,6 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
       },
 
       createFolder: async (parent, name) => {
-        if (!(await guard('create folders', capabilities.createFolder))) return;
         const dir = targetDir(parent);
         if (!dir) return;
         try {
@@ -141,7 +123,6 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
       },
 
       rename: async (node, newName) => {
-        if (!(await guard('rename files', capabilities.renameFile))) return;
         const destination = `${parentDirOf(node.path)}/${newName}`;
         if (destination === node.path) return;
         try {
@@ -156,7 +137,6 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
       },
 
       remove: async (node) => {
-        if (!(await guard('delete files', capabilities.deleteFile))) return;
         const confirmed = await showConfirmDialog(
           node.isDir ? t('explorer.dialogs.deleteFolderTitle') : t('explorer.dialogs.deleteFileTitle'),
           t('explorer.dialogs.deleteConfirmMessage', { name: node.name }),
@@ -166,7 +146,6 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
       },
 
       move: async (node, folder) => {
-        if (!(await guard('move files', capabilities.move))) return;
         const dir = targetDir(folder);
         if (!dir) return;
 
@@ -199,7 +178,7 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
       },
     };
   }, [
-    t, tree, capabilities, workspacePath, isRepoContext, user, openWorkspace,
+    t, tree, capabilities, workspacePath, openWorkspace,
     openFileFromPath, createFileInWorkspace, createFolderInWorkspace,
     deleteFileOrFolderFromWorkspace, refreshDirectoryTree,
   ]);

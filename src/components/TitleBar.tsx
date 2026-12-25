@@ -12,12 +12,10 @@ import {
   Square,
   X,
   Settings,
-
+  Terminal,
 } from 'lucide-react';
 import { useChromeTheme } from '../design/useChromeTheme';
-import { useGitStore } from '../git/gitStore';
-import { refreshGit, sync as gitSync } from '../git/gitController';
-import { showAlertDialog } from '../lib/tauriDialog';
+import { useChromeStore } from '../layout/chromeStore';
 
 const APP_NAME = 'Frontmatter';
 const isMac =
@@ -120,9 +118,8 @@ function WindowControls({
 export function TitleBar() {
   const { t } = useTranslation();
   const { currentDocumentId, documents } = useWorkspace();
-  const { settings } = useSettingsStore();
-  const gitStatus = useGitStore((s) => s.status);
-  const gitRepo = useGitStore((s) => s.repoStatus);
+  const terminalVisible = useChromeStore((s) => s.terminalVisible);
+  const toggleTerminal = useChromeStore((s) => s.toggleTerminal);
   const isDirty = useDirtyDocsStore((s) =>
     currentDocumentId ? s.dirtyDocs.has(currentDocumentId) : false,
   );
@@ -248,69 +245,20 @@ export function TitleBar() {
 
       {/* Right side controls */}
       <div className="flex items-center gap-2 relative flex-shrink-0 ml-auto">
-        {gitRepo === 'repo' && gitStatus && (() => {
-          const conflictedFiles = gitStatus.entries
-            .filter((entry) => entry.status.includes('U'))
-            .map((entry) => entry.path);
-          const uniqueConflicts = Array.from(new Set(conflictedFiles));
-          const hasConflict = uniqueConflicts.length > 0;
-          const showGitState = hasConflict || gitStatus.dirty || gitStatus.ahead > 0 || gitStatus.behind > 0;
-          if (!showGitState) return null;
-          const hasRemote = useGitStore.getState().remoteExists;
-          const handleClick = () => {
-            if (hasConflict) {
-              void showAlertDialog(
-                t('titleBar.mergeConflictsTitle'),
-                t('titleBar.mergeConflictsMessage', { files: uniqueConflicts.join('\n') }),
-              );
-              return;
-            }
-            if (hasRemote && (gitStatus.ahead > 0 || gitStatus.behind > 0)) {
-              void gitSync();
-              return;
-            }
-            void refreshGit({ light: true, force: true });
-          };
-          return (
-            <button
-              type="button"
-              onClick={handleClick}
-              className="flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] whitespace-nowrap cursor-pointer border transition-colors"
-              style={{
-                backgroundColor: hasConflict ? 'var(--ds-surface)' : 'transparent',
-                borderColor: hasConflict ? 'var(--ds-danger)' : 'transparent',
-                color: hasConflict ? 'var(--ds-danger)' : 'var(--ds-fg-meta)',
-              }}
-              title={
-                hasConflict
-                  ? t('titleBar.conflictTooltip')
-                  : hasRemote && (gitStatus.ahead > 0 || gitStatus.behind > 0)
-                    ? t('titleBar.syncTooltip')
-                    : t('titleBar.refreshGitTooltip')
-              }
-            >
-              <span
-                className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                style={{
-                  backgroundColor: hasConflict
-                    ? 'var(--ds-danger)'
-                    : gitStatus.dirty
-                      ? 'var(--ds-warning)'
-                      : 'var(--ds-accent)',
-                }}
-              />
-              <span>
-                {hasConflict
-                  ? t('titleBar.conflict')
-                  : gitStatus.dirty
-                    ? t('titleBar.uncommitted')
-                    : ''}
-                {gitStatus.ahead > 0 ? `${hasConflict || gitStatus.dirty ? ' · ' : ''}↑${gitStatus.ahead}` : ''}
-                {gitStatus.behind > 0 ? `${hasConflict || gitStatus.dirty || gitStatus.ahead > 0 ? ' · ' : ''}↓${gitStatus.behind}` : ''}
-              </span>
-            </button>
-          );
-        })()}
+        <button
+          type="button"
+          onClick={toggleTerminal}
+          className={`w-7 h-7 rounded-[var(--ds-radius-md)] flex items-center justify-center transition-all cursor-pointer flex-shrink-0 ${
+            terminalVisible
+              ? 'text-[var(--ds-fg)] bg-[var(--ds-tint)]'
+              : 'text-[var(--ds-fg-secondary)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-tint)]'
+          }`}
+          title={isMac ? 'Toggle Terminal (⌘`)' : 'Toggle Terminal (Ctrl+`)'}
+          aria-label="Toggle Terminal"
+          aria-pressed={terminalVisible}
+        >
+          <Terminal className="w-3.5 h-3.5" />
+        </button>
         {!isMac && (
           <WindowControls
             isMaximized={isMaximized}

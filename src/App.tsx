@@ -30,7 +30,6 @@ function MainApp() {
       <>
         <WelcomeScreen
           onOpenFolder={() => { void openWorkspace(); }}
-          onClone={() => window.dispatchEvent(new CustomEvent('open-repo-picker'))}
           onNewSpace={async () => {
             const folder = await invoke<string | null>('pick_folder');
             if (!folder) return;

@@ -17,7 +17,6 @@ import { EditorSettings } from './components/sections/EditorSettings';
 import { AppearanceSettings } from './components/sections/AppearanceSettings';
 import { LivePreviewSettings } from './components/sections/LivePreviewSettings';
 import { LocalModelSettings } from './components/sections/LocalModelSettings';
-import { VersionControlSettings } from './components/sections/VersionControlSettings';
 import { AdvancedSettings } from './components/sections/AdvancedSettings';
 
 interface SettingsModalProps { onClose?: () => void; }
@@ -89,7 +88,6 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
       case 'appearance': return <AppearanceSettings {...sectionProps} />;
       case 'preview': return <LivePreviewSettings matches={matches} />;
       case 'localModel': return <LocalModelSettings />;
-      case 'versionControl': return <VersionControlSettings {...sectionProps} />;
       case 'advanced': return <AdvancedSettings {...sectionProps} />;
       default: return null;
     }
