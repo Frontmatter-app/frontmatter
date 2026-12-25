@@ -434,7 +434,7 @@ async fn run_local_inference(
         use llama_cpp_2::llama_backend::LlamaBackend;
         use llama_cpp_2::llama_batch::LlamaBatch;
         use llama_cpp_2::model::params::LlamaModelParams;
-        use llama_cpp_2::model::{AddBos, LlamaModel};
+        use llama_cpp_2::model::LlamaModel;
         use llama_cpp_2::sampling::LlamaSampler;
         use std::num::NonZeroU32;
 
@@ -471,10 +471,9 @@ async fn run_local_inference(
             .map_err(|e| format!("Failed to create llama context: {}", e))?;
 
         let prompt = build_prompt(&text, &style_hints, language.as_deref());
+        let vocab = model.vocab();
 
-        let tokens = model
-            .str_to_token(&prompt, AddBos::Always)
-            .map_err(|e| format!("Tokenization failed: {}", e))?;
+        let tokens = vocab.tokenize(prompt.as_bytes(), true, true);
 
         if tokens.len() >= (CTX_SIZE as usize) - 16 {
             return Err("Text chunk is too long for the local model context window.".to_string());
@@ -494,17 +493,15 @@ async fn run_local_inference(
         let remaining_ctx = (CTX_SIZE as i32) - n_cur - 4;
         let max_new = (text.len().max(64) * 2).min(remaining_ctx.max(1) as usize) as i32;
         let mut sampler = LlamaSampler::greedy();
-        let mut output = String::new();
+        let mut output_bytes: Vec<u8> = Vec::new();
 
         for _ in 0..max_new {
             let token = sampler.sample(&ctx, batch.n_tokens() - 1);
-            if model.is_eog_token(token) {
+            if vocab.is_eog(token) {
                 break;
             }
-            let piece = model
-                .token_to_str(token, llama_cpp_2::model::Special::Tokenize)
-                .unwrap_or_default();
-            output.push_str(&piece);
+            let piece = vocab.token_to_piece(token, true, None);
+            output_bytes.extend_from_slice(&piece);
 
             batch.clear();
             batch
@@ -515,7 +512,7 @@ async fn run_local_inference(
                 .map_err(|e| format!("Decode failed: {}", e))?;
         }
 
-        let trimmed = output.trim().to_string();
+        let trimmed = String::from_utf8_lossy(&output_bytes).trim().to_string();
         Ok(if trimmed.is_empty() { text } else { trimmed })
     })
     .await
