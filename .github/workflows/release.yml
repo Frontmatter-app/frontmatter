@@ -95,6 +95,8 @@ jobs:
         env:
           # Avoid requiring FUSE when bundling AppImage on GitHub runners.
           APPIMAGE_EXTRACT_AND_RUN: "1"
+          # llama-cpp-sys-2 uses std::filesystem, which requires macOS 10.15+.
+          MACOSX_DEPLOYMENT_TARGET: "10.15"
         run: npm run tauri build -- ${{ matrix.args }} --features local-llm
 
       - name: Upload installers
