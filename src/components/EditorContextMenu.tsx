@@ -22,6 +22,7 @@ import { normalizeMarkdownUrl, parseMarkdownLinkToken } from '../editor/extensio
 import { ingestImage, resolveImageUrl } from '../images/imageService';
 import type { ImageContext } from '../images/imageTypes';
 import { showToast } from '../lib/toast';
+import { t } from '../i18n';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 
@@ -232,7 +233,7 @@ async function pasteIntoEditor(
     const text = await navigator.clipboard.readText();
     dispatchEditorChange(view, range.from, range.to, text, 'input.paste');
   } catch {
-    showToast('Could not read the clipboard.');
+    showToast(t('editorContextMenu.couldNotReadClipboard'));
   }
 }
 
@@ -304,13 +305,13 @@ export async function openEditorContextMenu(
         if (spell.suggestions.length === 0) {
           entries.push({
             id: 'cm_spell_none',
-            label: 'No spelling suggestions',
+            label: t('editorContextMenu.noSpellingSuggestions'),
             enabled: false,
           });
         }
         entries.push({
           id: 'cm_spell_learn',
-          label: `Learn “${wordHit.word}”`,
+          label: t('editorContextMenu.learnWord', { word: wordHit.word }),
           onSelect: () => {
             spellResultCache.delete(wordHit.word.toLowerCase());
             void osSpellLearnWord(wordHit.word);
@@ -335,15 +336,15 @@ export async function openEditorContextMenu(
     entries.push(
       {
         id: 'cm_link_open',
-        label: 'Open Link',
+        label: t('editorContextMenu.openLink'),
         onSelect: () => void openExternalUrl(linkUrl),
       },
       {
         id: 'cm_link_copy',
-        label: 'Copy Link Address',
+        label: t('editorContextMenu.copyLinkAddress'),
         onSelect: () => {
           void navigator.clipboard.writeText(linkUrl).catch(() => {
-            showToast('Could not copy link address.');
+            showToast(t('editorContextMenu.couldNotCopyLink'));
           });
         },
       },
@@ -368,7 +369,7 @@ export async function openEditorContextMenu(
   entries.push(
     {
       id: 'cm_editor_cut',
-      label: 'Cut',
+      label: t('common.cut'),
       accelerator: isMac ? 'Cmd+X' : 'Ctrl+X',
       enabled: !readOnly && hasSelection,
       onSelect: async () => {
@@ -376,25 +377,25 @@ export async function openEditorContextMenu(
           await navigator.clipboard.writeText(view.state.sliceDoc(activeSel.from, activeSel.to));
           dispatchEditorChange(view, activeSel.from, activeSel.to, '', 'delete', activeSel.from);
         } catch {
-          showToast('Could not cut to the clipboard.');
+          showToast(t('editorContextMenu.couldNotCut'));
         }
       },
     },
     {
       id: 'cm_editor_copy',
-      label: 'Copy',
+      label: t('common.copy'),
       accelerator: isMac ? 'Cmd+C' : 'Ctrl+C',
       enabled: hasSelection,
       onSelect: () => {
         void navigator.clipboard
           .writeText(view.state.sliceDoc(activeSel.from, activeSel.to))
-          .catch(() => showToast('Could not copy to the clipboard.'));
+          .catch(() => showToast(t('editorContextMenu.couldNotCopy')));
       },
     },
     !readOnly
       ? {
           id: 'cm_editor_paste',
-          label: 'Paste',
+          label: t('common.paste'),
           accelerator: isMac ? 'Cmd+V' : 'Ctrl+V',
           enabled: true,
           onSelect: () => pasteIntoEditor(view, activeSel, options.imageContext),
@@ -403,7 +404,7 @@ export async function openEditorContextMenu(
     !readOnly
       ? {
           id: 'cm_editor_delete',
-          label: 'Delete',
+          label: t('common.delete'),
           enabled: hasSelection,
           danger: true,
           onSelect: () => {
@@ -415,7 +416,7 @@ export async function openEditorContextMenu(
     { divider: true },
     {
       id: 'cm_editor_select_all',
-      label: 'Select All',
+      label: t('common.selectAll'),
       accelerator: isMac ? 'Cmd+A' : 'Ctrl+A',
       enabled: view.state.doc.length > 0,
       onSelect: () => {
@@ -433,11 +434,11 @@ export async function openEditorContextMenu(
       const addNote = options.onAddNote;
       entries.push({
         id: 'cm_editor_add_note',
-        label: 'Add Note…',
+        label: t('editorContextMenu.addNoteMenu'),
         enabled: hasSelection,
         onSelect: async () => {
           const { showPromptDialog } = await import('../lib/tauriDialog');
-          const note = await showPromptDialog('Add Note', 'Enter note:');
+          const note = await showPromptDialog(t('editorContextMenu.addNoteTitle'), t('editorContextMenu.addNotePrompt'));
           if (note?.trim()) {
             await addNote(note.trim(), activeSel);
           }
@@ -448,86 +449,86 @@ export async function openEditorContextMenu(
     entries.push(
       {
         id: 'cm_editor_format_sub',
-        label: 'Format',
+        label: t('editorContextMenu.format'),
         subitems: [
           {
             id: 'cm_fmt_bold',
-            label: 'Bold',
+            label: t('editorContextMenu.bold'),
             accelerator: isMac ? 'Cmd+B' : 'Ctrl+B',
             onSelect: () => boldCommand.apply(view),
           },
           {
             id: 'cm_fmt_italic',
-            label: 'Italic',
+            label: t('editorContextMenu.italic'),
             accelerator: isMac ? 'Cmd+I' : 'Ctrl+I',
             onSelect: () => italicCommand.apply(view),
           },
           {
             id: 'cm_fmt_strike',
-            label: 'Strikethrough',
+            label: t('editorContextMenu.strikethrough'),
             onSelect: () => strikethroughCommand.apply(view),
           },
           {
             id: 'cm_fmt_code',
-            label: 'Inline Code',
+            label: t('editorContextMenu.inlineCode'),
             accelerator: isMac ? 'Cmd+E' : 'Ctrl+E',
             onSelect: () => codeCommand.apply(view),
           },
           { divider: true },
           {
             id: 'cm_fmt_h1',
-            label: 'Heading 1',
+            label: t('editorContextMenu.heading1'),
             onSelect: () => setHeadingLevel(view, 1),
           },
           {
             id: 'cm_fmt_h2',
-            label: 'Heading 2',
+            label: t('editorContextMenu.heading2'),
             onSelect: () => setHeadingLevel(view, 2),
           },
           {
             id: 'cm_fmt_h3',
-            label: 'Heading 3',
+            label: t('editorContextMenu.heading3'),
             onSelect: () => setHeadingLevel(view, 3),
           },
           { divider: true },
           {
             id: 'cm_fmt_quote',
-            label: 'Blockquote',
+            label: t('editorContextMenu.blockquote'),
             onSelect: () => toggleLinePrefix(view, '> ', /^\s{0,3}>\s?/),
           },
           {
             id: 'cm_fmt_bullet',
-            label: 'Bullet List',
+            label: t('editorContextMenu.bulletList'),
             onSelect: () => toggleLinePrefix(view, '- ', /^\s*[-*+]\s+/),
           },
           {
             id: 'cm_fmt_task',
-            label: 'Task List',
+            label: t('editorContextMenu.taskList'),
             onSelect: () => toggleLinePrefix(view, '- [ ] ', /^\s*[-*+]\s+\[[ xX]\]\s+/),
           },
         ],
       },
       {
         id: 'cm_editor_insert_sub',
-        label: 'Insert',
+        label: t('editorContextMenu.insert'),
         subitems: [
           {
             id: 'cm_ins_link',
-            label: 'Link…',
+            label: t('editorContextMenu.linkEllipsis'),
             accelerator: isMac ? 'Cmd+K' : 'Ctrl+K',
             onSelect: () => linkCommand.apply(view),
           },
           options.allowReferenceInsert
             ? {
                 id: 'cm_ins_ref',
-                label: 'Reference',
+                label: t('editorContextMenu.reference'),
                 onSelect: () => insertReferenceSyntax(view),
               }
             : null,
           { divider: true },
           {
             id: 'cm_ins_table',
-            label: 'Table',
+            label: t('editorContextMenu.table'),
             onSelect: () =>
               insertMarkdownBlock(
                 view,
@@ -537,18 +538,18 @@ export async function openEditorContextMenu(
           },
           {
             id: 'cm_ins_math',
-            label: 'Math Block',
+            label: t('editorContextMenu.mathBlock'),
             onSelect: () => insertMarkdownBlock(view, '$$\n\n$$', 3),
           },
           {
             id: 'cm_ins_mermaid',
-            label: 'Mermaid Diagram',
+            label: t('editorContextMenu.mermaidDiagram'),
             onSelect: () =>
               insertMarkdownBlock(view, '```mermaid\ngraph LR\n  A --> B\n```', 11),
           },
           {
             id: 'cm_ins_codeblock',
-            label: 'Code Block',
+            label: t('editorContextMenu.codeBlock'),
             onSelect: () => insertMarkdownBlock(view, '```\n\n```', 4),
           },
         ],
@@ -634,13 +635,13 @@ export function EditorContextMenu({
           if (spell.suggestions.length === 0) {
             entries.push({
               id: 'cm_spell_none',
-              label: 'No spelling suggestions',
+              label: t('editorContextMenu.noSpellingSuggestions'),
               enabled: false,
             });
           }
           entries.push({
             id: 'cm_spell_learn',
-            label: `Learn “${word}”`,
+            label: t('editorContextMenu.learnWord', { word }),
             onSelect: () => {
               spellResultCache.delete(word.toLowerCase());
               void osSpellLearnWord(word);
@@ -653,21 +654,21 @@ export function EditorContextMenu({
       entries.push(
         {
           id: 'cm_editor_cut',
-          label: 'Cut',
+          label: t('common.cut'),
           accelerator: isMac ? 'Cmd+X' : 'Ctrl+X',
           enabled: sel,
           onSelect: () => cut(),
         },
         {
           id: 'cm_editor_copy',
-          label: 'Copy',
+          label: t('common.copy'),
           accelerator: isMac ? 'Cmd+C' : 'Ctrl+C',
           enabled: sel,
           onSelect: () => copy(),
         },
         {
           id: 'cm_editor_paste',
-          label: 'Paste',
+          label: t('common.paste'),
           accelerator: isMac ? 'Cmd+V' : 'Ctrl+V',
           enabled: true,
           onSelect: () => paste(),
@@ -678,11 +679,11 @@ export function EditorContextMenu({
       if (addNote) {
         entries.push({
           id: 'cm_editor_add_note',
-          label: 'Add Note…',
+          label: t('editorContextMenu.addNoteMenu'),
           enabled: sel,
           onSelect: async () => {
             const { showPromptDialog } = await import('../lib/tauriDialog');
-            const note = await showPromptDialog('Add Note', 'Enter note:');
+            const note = await showPromptDialog(t('editorContextMenu.addNoteTitle'), t('editorContextMenu.addNotePrompt'));
             if (note?.trim()) {
               addNote(note.trim());
             }
@@ -693,14 +694,14 @@ export function EditorContextMenu({
       entries.push(
         {
           id: 'cm_editor_insert_link',
-          label: 'Insert Link…',
+          label: t('editorContextMenu.insertLinkMenu'),
           accelerator: isMac ? 'Cmd+K' : 'Ctrl+K',
           onSelect: () => insertLink(),
         },
         { divider: true },
         {
           id: 'cm_editor_delete',
-          label: 'Delete',
+          label: t('common.delete'),
           enabled: sel,
           danger: true,
           onSelect: () => del(),

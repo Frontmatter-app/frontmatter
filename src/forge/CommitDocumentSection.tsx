@@ -13,6 +13,7 @@
  * quietly missing, or present and inert, is the outcome worth avoiding.
  */
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type * as Y from 'yjs';
 import { DsButton, DsTextarea } from '../design/components';
 import { automaticCommitMessage } from './commitPolicy';
@@ -30,6 +31,7 @@ interface Props {
 }
 
 export function CommitDocumentSection({ workspacePath, documentId, filePath, ydoc, active }: Props) {
+  const { t } = useTranslation();
   const {
     readiness, binding, hasChanges, isCommitting, lastOutcome,
     commit, dismissOutcome, refresh, refreshChanges,
@@ -57,34 +59,35 @@ export function CommitDocumentSection({ workspacePath, documentId, filePath, ydo
 
   return (
     <section className="commit-doc">
-      <h4 className="commit-doc__title">Commit this document</h4>
+      <h4 className="commit-doc__title">{t('forge.commitSection.title')}</h4>
 
-      {readiness === 'resolving' && <p className="commit-doc__hint">Checking the repository…</p>}
+      {readiness === 'resolving' && <p className="commit-doc__hint">{t('forge.commitSection.checkingRepository')}</p>}
 
       {readiness === 'disconnected' && (
         <p className="commit-doc__hint">
-          Connect a git provider under Settings → Version Control to commit this document.
+          {t('forge.commitSection.disconnected')}
         </p>
       )}
 
       {readiness === 'unsupported-provider' && (
         <p className="commit-doc__hint">
-          {binding?.status === 'bound' ? binding.forge.kind : 'This provider'} cannot be committed to
-          yet. GitHub is the only provider with an adapter so far.
+          {t('forge.commitSection.unsupportedProvider', {
+            provider: binding?.status === 'bound' ? binding.forge.kind : t('forge.commitSection.thisProvider'),
+          })}
         </p>
       )}
 
       {readiness === 'unbound' && binding?.status === 'unbound' && (
-        <p className="commit-doc__hint">{UNBOUND_MESSAGES[binding.reason]}</p>
+        <p className="commit-doc__hint">{t(`forge.commitSection.unbound.${binding.reason}`)}</p>
       )}
 
       {readiness === 'binding-failed' && (
         <div className="commit-doc__row">
           <p className="commit-doc__hint">
-            Could not read this file from the repository — check the connection and try again.
+            {t('forge.commitSection.bindingFailed')}
           </p>
           <DsButton size="sm" variant="ghost" onClick={refresh}>
-            Retry
+            {t('common.retry')}
           </DsButton>
         </div>
       )}
@@ -93,7 +96,7 @@ export function CommitDocumentSection({ workspacePath, documentId, filePath, ydo
         <>
           <p className="commit-doc__target">
             <span className="commit-doc__repo">{target.repo}</span>
-            <span className="commit-doc__separator">on</span>
+            <span className="commit-doc__separator">{t('forge.commitSection.onBranchSeparator')}</span>
             <span className="commit-doc__branch">{target.branch}</span>
           </p>
           <p className="commit-doc__path" title={target.path}>
@@ -102,8 +105,8 @@ export function CommitDocumentSection({ workspacePath, documentId, filePath, ydo
 
           <p className="commit-doc__hint">
             {hasChanges
-              ? 'This document differs from the committed version.'
-              : 'Up to date with the branch.'}
+              ? t('forge.commitSection.differsFromCommitted')
+              : t('forge.commitSection.upToDate')}
           </p>
 
           <DsTextarea
@@ -117,7 +120,7 @@ export function CommitDocumentSection({ workspacePath, documentId, filePath, ydo
             // straight for Commit would otherwise find it disabled for another
             // second. Touching the message box is the moment to be certain.
             onFocus={refreshChanges}
-            aria-label="Commit message"
+            aria-label={t('forge.commitSection.commitMessageAria')}
           />
 
           <DsButton
@@ -126,7 +129,7 @@ export function CommitDocumentSection({ workspacePath, documentId, filePath, ydo
             disabled={isCommitting || !hasChanges}
             onClick={submit}
           >
-            {isCommitting ? 'Committing…' : 'Commit'}
+            {isCommitting ? t('forge.commitSection.committing') : t('forge.commitSection.commit')}
           </DsButton>
         </>
       )}
@@ -136,15 +139,6 @@ export function CommitDocumentSection({ workspacePath, documentId, filePath, ydo
   );
 }
 
-/**
- * What the last commit did.
- *
- * A reconciled commit is reported as its own outcome rather than folded into
- * success: the document on screen changed as part of committing it, because the
- * branch had moved, and someone who is not told that will wonder who edited
- * their text. A rejected hunk is stronger still — a commit that exists on the
- * branch could not be placed, and only a person can decide what to do about it.
- */
 function CommitOutcomeNotice({
   outcome,
   onDismiss,
@@ -152,10 +146,11 @@ function CommitOutcomeNotice({
   outcome: NonNullable<ReturnType<typeof useDocumentCommit>['lastOutcome']>;
   onDismiss: () => void;
 }) {
+  const { t } = useTranslation();
   if (outcome.status === 'unchanged') {
     return (
       <p className="commit-doc__notice" onClick={onDismiss}>
-        Nothing to commit — the branch already has this version.
+        {t('forge.commitSection.nothingToCommit')}
       </p>
     );
   }
@@ -173,17 +168,17 @@ function CommitOutcomeNotice({
   return (
     <div className="commit-doc__notice commit-doc__notice--success">
       <p>
-        Committed as{' '}
+        {t('forge.commitSection.committedAs')}{' '}
         <a href={outcome.commit.url} target="_blank" rel="noreferrer">
           {shortSha}
         </a>
-        {outcome.status === 'reconciled' && ' after merging changes from the branch'}.
+        {outcome.status === 'reconciled' && t('forge.commitSection.afterMerging')}.
       </p>
       {outcome.status === 'reconciled' && outcome.rejected.length > 0 && (
         <p className="commit-doc__notice--warning">
-          {outcome.rejected.length === 1 ? 'One change' : `${outcome.rejected.length} changes`} from
-          the branch could not be placed in this document and were left out. Review the branch
-          before continuing.
+          {outcome.rejected.length === 1
+            ? t('forge.commitSection.rejectedOne')
+            : t('forge.commitSection.rejectedMany', { count: outcome.rejected.length })}
         </p>
       )}
     </div>

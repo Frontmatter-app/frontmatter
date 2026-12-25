@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   Ban,
   Check,
@@ -103,6 +104,7 @@ function FocusIssueCard({
   onDismiss: () => void;
   onHideRule: () => void;
 }) {
+  const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
   const tier = tierOf(issue);
   const fixes = issue.replacements.filter(Boolean);
@@ -121,7 +123,7 @@ function FocusIssueCard({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <span className={cn("w-2 h-2 rounded-full flex-shrink-0", TIER_DOT[tier])} />
-          <span className={reviewPillClass}>{TIER_LABEL[tier]}</span>
+          <span className={reviewPillClass}>{t(`revise.tiers.${tier}`)}</span>
         </div>
         <span className="text-[9px] theme-text-meta flex-shrink-0">{getIssueLocationText(issue)}</span>
       </div>
@@ -166,14 +168,14 @@ function FocusIssueCard({
         <div className="relative ml-auto">
           <button
             type="button"
-            title="Dismiss options"
+            title={t("revise.dismissOptions")}
             onClick={(e) => {
               e.stopPropagation();
               setMenuOpen((open) => !open);
             }}
             className={reviewActionClass}
           >
-            Ignore
+            {t("revise.ignore")}
           </button>
           {menuOpen && (
             <div
@@ -188,7 +190,7 @@ function FocusIssueCard({
                 }}
                 className="flex items-center gap-2 px-2.5 py-1.5 text-[11px] text-left theme-hover-bg-subtle cursor-pointer"
               >
-                <EyeOff className="w-3 h-3 opacity-70" /> Dismiss
+                <EyeOff className="w-3 h-3 opacity-70" /> {t("revise.dismiss")}
               </button>
               <button
                 type="button"
@@ -198,7 +200,7 @@ function FocusIssueCard({
                 }}
                 className="flex items-center gap-2 px-2.5 py-1.5 text-[11px] text-left theme-hover-bg-subtle cursor-pointer"
               >
-                <Ban className="w-3 h-3 opacity-70" /> Hide rule
+                <Ban className="w-3 h-3 opacity-70" /> {t("revise.hideRule")}
               </button>
             </div>
           )}
@@ -209,6 +211,7 @@ function FocusIssueCard({
 }
 
 export function ReviseView(props: ReviseViewProps) {
+  const { t } = useTranslation();
   const {
     docText,
     lintIssues,
@@ -356,13 +359,15 @@ export function ReviseView(props: ReviseViewProps) {
         setDeepCheckProgress({ done: i + 1, total: chunks.length });
       }
       if (deepCheckCancelledRef.current) {
-        showToast("Deep check cancelled.");
+        showToast(t("revise.deepCheckCancelled"));
       } else {
         setLocalLlmIssues(found);
         showToast(
           found.length === 0
-            ? "Local model found no additional suggestions."
-            : `Local model found ${found.length} suggestion${found.length === 1 ? "" : "s"}.`,
+            ? t("revise.deepCheckNoSuggestions")
+            : found.length === 1
+              ? t("revise.deepCheckFoundOne")
+              : t("revise.deepCheckFoundMany", { count: found.length }),
         );
       }
     } catch (err) {
@@ -378,9 +383,9 @@ export function ReviseView(props: ReviseViewProps) {
   };
 
   const tabs: { key: ReviewTab; label: string; count: number }[] = [
-    { key: "issues", label: "Issues", count: visibleIssues.length },
-    { key: "changes", label: "Changes", count: suggestions.length },
-    { key: "notes", label: "Notes", count: annotations.length },
+    { key: "issues", label: t("revise.tabs.issues"), count: visibleIssues.length },
+    { key: "changes", label: t("revise.tabs.changes"), count: suggestions.length },
+    { key: "notes", label: t("revise.tabs.notes"), count: annotations.length },
   ];
 
   return (
@@ -401,14 +406,14 @@ export function ReviseView(props: ReviseViewProps) {
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <div className="text-[11px] font-semibold text-[var(--editor-text-color)]">
-              Revise
+              {t("revise.title")}
             </div>
           <div className="flex items-center gap-1">
             {localLlmEnabled && localLlmModelId && (
               deepChecking ? (
                 <button
                   type="button"
-                  title="Cancel deep check"
+                  title={t("revise.cancelDeepCheck")}
                   onClick={cancelDeepCheck}
                   className="px-2 py-1 rounded-md border theme-border bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[10px] font-medium text-[var(--editor-text-color)] flex items-center gap-1 cursor-pointer"
                 >
@@ -421,18 +426,18 @@ export function ReviseView(props: ReviseViewProps) {
               ) : (
                 <button
                   type="button"
-                  title="Run local model deep check"
+                  title={t("revise.runDeepCheckTooltip")}
                   onClick={() => void runDeepCheck()}
                   className="px-2 py-1 rounded-md border theme-border bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[10px] font-medium text-[var(--editor-text-color)] flex items-center gap-1 cursor-pointer"
                 >
                   <Sparkles className="w-3 h-3 opacity-75" />
-                  <span>Check</span>
+                  <span>{t("revise.check")}</span>
                 </button>
               )
             )}
             <button
               type="button"
-              title="Previous"
+              title={t("revise.previous")}
               onClick={() => dispatchStepIssue(-1)}
               className="p-1 rounded-md border theme-border-soft bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[var(--editor-text-color)] opacity-75 hover:opacity-100 cursor-pointer"
             >
@@ -440,7 +445,7 @@ export function ReviseView(props: ReviseViewProps) {
             </button>
             <button
               type="button"
-              title="Next"
+              title={t("revise.next")}
               onClick={() => dispatchStepIssue(1)}
               className="p-1 rounded-md border theme-border-soft bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[var(--editor-text-color)] opacity-75 hover:opacity-100 cursor-pointer"
             >
@@ -449,7 +454,7 @@ export function ReviseView(props: ReviseViewProps) {
             <div ref={menuRef} className="relative">
               <button
                 type="button"
-                title="Tools"
+                title={t("revise.tools")}
                 onClick={() => setMenuOpen((o) => !o)}
                 className="p-1 rounded-md border theme-border-soft bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] text-[var(--editor-text-color)] opacity-75 hover:opacity-100 cursor-pointer"
               >
@@ -466,7 +471,7 @@ export function ReviseView(props: ReviseViewProps) {
                     onClick={openCorrectionPreview}
                     className="flex items-center gap-2 px-3 py-1.5 text-left theme-hover-bg-subtle cursor-pointer"
                   >
-                    <Wand2 className="w-3.5 h-3.5 opacity-70" /> Correct draft
+                    <Wand2 className="w-3.5 h-3.5 opacity-70" /> {t("revise.correctDraft")}
                   </button>
                   {localLlmEnabled && localLlmModelId && (
                     <button
@@ -475,24 +480,24 @@ export function ReviseView(props: ReviseViewProps) {
                       onClick={() => void runDeepCheck()}
                       className="flex items-center gap-2 px-3 py-1.5 text-left theme-hover-bg-subtle disabled:opacity-40 cursor-pointer"
                     >
-                      <Sparkles className="w-3.5 h-3.5 opacity-70" /> Deep check
+                      <Sparkles className="w-3.5 h-3.5 opacity-70" /> {t("revise.deepCheck")}
                     </button>
                   )}
                   <div className="my-1 border-t theme-border-soft" />
                   <button
                     type="button"
-                    title="Record your edits in Revise as accept/reject suggestions"
+                    title={t("revise.trackChangesTooltip")}
                     onClick={() => updateSettings({ trackChanges: !trackChanges })}
                     className="flex items-center justify-between gap-2 px-3 py-1.5 text-left theme-hover-bg-subtle cursor-pointer"
                   >
-                    <span>Track changes</span>
-                    <span className="text-[10px] opacity-60">{trackChanges ? "On" : "Off"}</span>
+                    <span>{t("revise.trackChanges")}</span>
+                    <span className="text-[10px] opacity-60">{trackChanges ? t("common.on") : t("common.off")}</span>
                   </button>
                   {lintIgnoreState.ignoredRules.length > 0 && (
                     <>
                       <div className="my-1 border-t theme-border-soft" />
                       <div className="px-3 py-1 text-[9px] font-bold uppercase tracking-wider opacity-50">
-                        Hidden rules
+                        {t("revise.hiddenRules")}
                       </div>
                       {lintIgnoreState.ignoredRules.map((rule) => (
                         <button
@@ -507,7 +512,7 @@ export function ReviseView(props: ReviseViewProps) {
                           className="flex items-center justify-between gap-2 px-3 py-1 text-left font-mono text-[10px] theme-hover-bg-subtle cursor-pointer"
                         >
                           <span className="truncate">{rule}</span>
-                          <span className="opacity-60">Show</span>
+                          <span className="opacity-60">{t("revise.show")}</span>
                         </button>
                       ))}
                     </>
@@ -541,7 +546,7 @@ export function ReviseView(props: ReviseViewProps) {
 
         {grammarError && (
           <div className="rounded-md border theme-border-warning theme-bg-warning-soft px-2.5 py-2 text-[10px] leading-relaxed theme-text-warning">
-            Grammar check unavailable.
+            {t("revise.grammarUnavailable")}
             <span className="mt-0.5 block font-mono opacity-70 break-all">{grammarError}</span>
           </div>
         )}
@@ -565,14 +570,14 @@ export function ReviseView(props: ReviseViewProps) {
                   )}
                 >
                   <span className={cn("w-1.5 h-1.5 rounded-full", TIER_DOT[tier])} />
-                  {TIER_LABEL[tier]} {tierCounts[tier]}
+                  {t(`revise.tiers.${tier}`)} {tierCounts[tier]}
                 </button>
               );
             })}
           </div>
 
           {!focusedIssue ? (
-            <div className="text-xs theme-text-meta py-8 text-center">No issues in view.</div>
+            <div className="text-xs theme-text-meta py-8 text-center">{t("revise.noIssuesInView")}</div>
           ) : (
             <>
               <FocusIssueCard
@@ -626,7 +631,7 @@ export function ReviseView(props: ReviseViewProps) {
                   onClick={() => setRowLimit((n) => n + ROW_PAGE_SIZE)}
                   className="w-full rounded-md border theme-border bg-[var(--editor-secondary-bg)] hover:bg-[var(--editor-bg-color)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--editor-text-color)] opacity-80 hover:opacity-100 cursor-pointer"
                 >
-                  Show {Math.min(hiddenRowCount, ROW_PAGE_SIZE)} more ({hiddenRowCount} left)
+                  {t("revise.showMore", { count: Math.min(hiddenRowCount, ROW_PAGE_SIZE), remaining: hiddenRowCount })}
                 </button>
               )}
             </>
@@ -643,19 +648,19 @@ export function ReviseView(props: ReviseViewProps) {
                 onClick={() => onSettleAllSuggestions("accepted")}
                 className={reviewActionClass}
               >
-                <Check className="w-3 h-3" /> Accept all ({suggestions.length})
+                <Check className="w-3 h-3" /> {t("revise.acceptAll", { count: suggestions.length })}
               </button>
               <button
                 type="button"
                 onClick={() => onSettleAllSuggestions("rejected")}
                 className={reviewActionClass}
               >
-                <X className="w-3 h-3" /> Reject all
+                <X className="w-3 h-3" /> {t("revise.rejectAll")}
               </button>
             </div>
           )}
           {suggestions.length === 0 ? (
-            <div className="text-xs theme-text-meta py-8 text-center">No pending changes.</div>
+            <div className="text-xs theme-text-meta py-8 text-center">{t("revise.noPendingChanges")}</div>
           ) : (
             suggestions.map((sug) => (
               <SuggestionCard
@@ -678,7 +683,7 @@ export function ReviseView(props: ReviseViewProps) {
       {reviewTab === "notes" && (
         <div className="flex flex-col gap-2.5">
           {annotations.length === 0 ? (
-            <div className="text-xs theme-text-meta py-8 text-center">No notes yet.</div>
+            <div className="text-xs theme-text-meta py-8 text-center">{t("revise.noNotesYet")}</div>
           ) : (
             annotations.map((ann) => (
               <div
@@ -712,7 +717,7 @@ export function ReviseView(props: ReviseViewProps) {
                     }}
                     className={reviewActionClass}
                   >
-                    <Check className="w-3 h-3" /> Resolve
+                    <Check className="w-3 h-3" /> {t("revise.resolve")}
                   </button>
                 </div>
                 {ann.replies && ann.replies.length > 0 && (
@@ -746,9 +751,13 @@ export function ReviseView(props: ReviseViewProps) {
           const applied = dispatchApplyCorrectionEdits(edits, options);
           setPreviewOpen(false);
           if (applied === 0) {
-            showToast("No corrections applied.");
+            showToast(t("revise.noCorrectionsApplied"));
           } else {
-            showToast(applied === 1 ? "Applied 1 correction." : `Applied ${applied} corrections.`);
+            showToast(
+              applied === 1
+                ? t("revise.appliedOneCorrection")
+                : t("revise.appliedManyCorrections", { count: applied }),
+            );
           }
         }}
       />
@@ -757,8 +766,8 @@ export function ReviseView(props: ReviseViewProps) {
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 flex items-end justify-center pb-1">
           <button
             type="button"
-            title="Scroll to bottom"
-            aria-label="Scroll to last item"
+            title={t("revise.scrollToBottom")}
+            aria-label={t("revise.scrollToLastItem")}
             onClick={() => {
               const el = scrollRef.current;
               if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });

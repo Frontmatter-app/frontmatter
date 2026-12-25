@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.0
+
+- Centralized all UI labels into a typed `i18next` + `react-i18next` setup under `src/i18n/`.
+- Added multi-language support for English, Spanish, French, German, Japanese, and Chinese (Simplified), selectable in **Settings → Appearance** and persisted across sessions.
+
+
+
 ## v1.1.1
 
 - Added `@frontmattercode/react` (`0.2.0`) as a dependency so release builds bundle the sandbox widget out of the box.
@@ -9,13 +16,7 @@
 ## v1.1.0
 
 - Enabled the `local-llm` (`llama-cpp-2`) Cargo feature in release builds with `cmake` across macOS, Windows, and Linux.
-- Simplified **Settings** from 8 tabs to 6 with no duplicate toggles (`General` merged into `Editor`, `Colours` merged into `Appearance`).
-- Added **Advanced** settings to toggle optional editor and workspace features on or off.
-- Unified select controls across Settings using `DsSelect`.
-- Simplified **Activity Monitor** layout and stats cards.
-- Fixed missing utility spacing classes in Settings and Activity Monitor.
-- Extracted `activity-monitor`, `keyboard-shortcuts`, `repo-picker`, and `git-sync` into standalone shell features.
-- Updated `PromptDialog` with native styling for macOS, Windows, and Linux and removed the duplicated description.
+
 
 ## v1.0.0
 

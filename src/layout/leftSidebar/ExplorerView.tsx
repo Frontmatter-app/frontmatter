@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChevronsDownUp, FilePlus, FolderOpen, FolderPlus, Search, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import type { ExplorerNode as Node } from './explorerModel';
@@ -46,6 +47,7 @@ export function ExplorerView({
   onCommitRename,
   onCancelRename,
 }: ExplorerViewProps) {
+  const { t } = useTranslation();
   const visible = sources.filter(source => source.tree || source.unavailableMessage);
 
   // One index over all trees so a drop can resolve both dragged and target
@@ -89,7 +91,7 @@ export function ExplorerView({
   if (visible.length === 0) {
     return (
       <div className="text-xs theme-text-meta p-2 text-center select-none theme-bg-subtle rounded-lg border border-dashed theme-border-soft">
-        Nothing to show yet.
+        {t('explorer.nothingToShow')}
       </div>
     );
   }
@@ -149,6 +151,7 @@ function ExplorerSection({
   onCommitRename,
   onCancelRename,
 }: ExplorerSectionProps) {
+  const { t } = useTranslation();
   const [isDropTarget, setIsDropTarget] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
   const [filterQuery, setFilterQuery] = useState('');
@@ -245,8 +248,8 @@ function ExplorerSection({
                 if (showFilter) clearFilter();
                 else setShowFilter(true);
               }}
-              title="Filter files"
-              aria-label="Filter files"
+              title={t('explorer.filterFiles')}
+              aria-label={t('explorer.filterFiles')}
               className={cn(
                 'theme-text-meta theme-hover-text p-1 theme-hover-bg-subtle rounded cursor-pointer',
                 showFilter && 'theme-text theme-bg-subtle',
@@ -258,8 +261,8 @@ function ExplorerSection({
           {hasExpandedFolder && (
             <button
               onClick={() => collapseAll(folderKeys)}
-              title="Collapse folders"
-              aria-label="Collapse folders"
+              title={t('explorer.collapseFolders')}
+              aria-label={t('explorer.collapseFolders')}
               className="theme-text-meta theme-hover-text p-1 theme-hover-bg-subtle rounded cursor-pointer"
             >
               <ChevronsDownUp className="w-3.5 h-3.5" />
@@ -281,8 +284,8 @@ function ExplorerSection({
                 if (source.tree) expand(source.tree.key);
                 onStartInlineCreate?.('file', null, source);
               }}
-              title={`New file in ${source.label}`}
-              aria-label={`New file in ${source.label}`}
+              title={t('explorer.newFileIn', { label: source.label })}
+              aria-label={t('explorer.newFileIn', { label: source.label })}
               className="theme-text-meta theme-hover-text p-1 theme-hover-bg-subtle rounded cursor-pointer"
             >
               <FilePlus className="w-3.5 h-3.5" />
@@ -294,8 +297,8 @@ function ExplorerSection({
                 if (source.tree) expand(source.tree.key);
                 onStartInlineCreate?.('folder', null, source);
               }}
-              title={`New folder in ${source.label}`}
-              aria-label={`New folder in ${source.label}`}
+              title={t('explorer.newFolderIn', { label: source.label })}
+              aria-label={t('explorer.newFolderIn', { label: source.label })}
               className="theme-text-meta theme-hover-text p-1 theme-hover-bg-subtle rounded cursor-pointer"
             >
               <FolderPlus className="w-3.5 h-3.5" />
@@ -332,14 +335,14 @@ function ExplorerSection({
                     clearFilter();
                   }
                 }}
-                placeholder="Filter..."
-                aria-label="Filter files"
+                placeholder={t('explorer.filterPlaceholder')}
+                aria-label={t('explorer.filterFiles')}
                 className="flex-1 min-w-0 bg-transparent text-xs theme-text outline-none border-none p-0 m-0 theme-placeholder"
               />
               <button
                 type="button"
                 onClick={clearFilter}
-                aria-label="Clear filter"
+                aria-label={t('explorer.clearFilter')}
                 className="theme-text-meta theme-hover-text cursor-pointer"
               >
                 <X className="w-3 h-3" />
@@ -378,7 +381,7 @@ function ExplorerSection({
           ))}
           {isEmpty && !showRootInlineCreate && (
             <div className="text-xs italic theme-text-meta px-2 py-2">
-              {isFiltering ? 'No matching files.' : source.emptyMessage}
+              {isFiltering ? t('explorer.noMatchingFiles') : source.emptyMessage}
             </div>
           )}
         </>
@@ -390,7 +393,7 @@ function ExplorerSection({
               onClick={source.onActivate}
               className="mt-2 text-xs font-semibold theme-text-primary theme-hover-text-primary cursor-pointer"
             >
-              {source.activateLabel ?? 'Open'}
+              {source.activateLabel ?? t('common.open')}
             </button>
           )}
         </div>

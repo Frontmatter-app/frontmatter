@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { AccountAvatar } from './AccountAvatar';
 import { User } from '../types';
 
@@ -8,6 +9,7 @@ interface ActiveAccountCardProps {
 }
 
 export function ActiveAccountCard({ user, planLabel }: ActiveAccountCardProps) {
+  const { t } = useTranslation();
   return (
     <div className="account__identity">
       <AccountAvatar name={user.display_name} photoURL={user.avatar_url} size="lg" />
@@ -16,7 +18,7 @@ export function ActiveAccountCard({ user, planLabel }: ActiveAccountCardProps) {
           <span>{user.display_name}</span>
           <span className="account__badge">{planLabel}</span>
         </div>
-        <p className="account__identity-email">{user.email || 'No email on this account'}</p>
+        <p className="account__identity-email">{user.email || t('account.noEmail')}</p>
       </div>
     </div>
   );

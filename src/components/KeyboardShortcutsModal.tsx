@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getShortcutGroups } from '../keyboard/shortcuts';
 import { DsInput, DsModal } from '../design/components';
 import './keyboardShortcutsModal.css';
@@ -30,16 +31,17 @@ export function filterShortcutGroups(
 }
 
 export function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsModalProps) {
+  const { t, i18n } = useTranslation();
   const [query, setQuery] = useState('');
-  const allGroups = useMemo(() => getShortcutGroups(), []);
+  const allGroups = useMemo(() => getShortcutGroups(), [i18n.language]);
   const groups = useMemo(() => filterShortcutGroups(allGroups, query), [allGroups, query]);
 
   return (
     <DsModal
       open={isOpen}
       onClose={onClose}
-      title="Keyboard Shortcuts"
-      subtitle="Every command available from the keyboard."
+      title={t('shortcuts.title')}
+      subtitle={t('shortcuts.subtitle')}
       wide
     >
       <div className="shortcuts__search">
@@ -47,14 +49,14 @@ export function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsMod
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search shortcuts"
-          aria-label="Search shortcuts"
+          placeholder={t('shortcuts.searchPlaceholder')}
+          aria-label={t('shortcuts.searchPlaceholder')}
           autoComplete="off"
         />
       </div>
 
       {groups.length === 0 ? (
-        <p className="shortcuts__empty">Nothing matches “{query.trim()}”.</p>
+        <p className="shortcuts__empty">{t('common.noMatches', { query: query.trim() })}</p>
       ) : (
         <div className="shortcuts">
           {groups.map((group) => (

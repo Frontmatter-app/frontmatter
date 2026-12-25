@@ -11,6 +11,7 @@
  * another.
  */
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { DsButton } from '../design/components';
 import { useForgeConnection } from './useForgeConnection';
 import type { ForgeKind } from './types';
@@ -23,27 +24,29 @@ const LABELS: Record<ForgeKind, string> = {
 };
 
 export function ConnectForgePanel({ kind = 'github' as ForgeKind }) {
+  const { t } = useTranslation();
   const { status, account, grant, error, secondsLeft, connect, cancel, disconnect } =
     useForgeConnection(kind);
   const label = LABELS[kind];
 
   if (status === 'checking') {
-    return <p className="forge-panel__hint">Checking connection…</p>;
+    return <p className="forge-panel__hint">{t('forge.connectPanel.checkingConnection')}</p>;
   }
 
   if (status === 'awaitingUser' && grant) {
     const minutes = secondsLeft !== null ? Math.floor(secondsLeft / 60) : 0;
     const seconds = secondsLeft !== null ? secondsLeft % 60 : 0;
+    const timeStr = `${minutes}:${String(seconds).padStart(2, '0')}`;
 
     return (
       <div className="forge-panel">
-        <h4 className="forge-panel__title">Finish connecting {label}</h4>
+        <h4 className="forge-panel__title">{t('forge.connectPanel.finishConnecting', { provider: label })}</h4>
         <p className="forge-panel__hint">
-          Enter this code at{' '}
+          {t('forge.connectPanel.enterCodePrefix')}{' '}
           <a href={grant.verificationUri} target="_blank" rel="noreferrer">
             {grant.verificationUri.replace(/^https?:\/\//, '')}
           </a>
-          . Your browser should already be there.
+          {t('forge.connectPanel.enterCodeSuffix')}
         </p>
 
         <output className="forge-panel__code" aria-live="polite">
@@ -52,13 +55,13 @@ export function ConnectForgePanel({ kind = 'github' as ForgeKind }) {
 
         <p className="forge-panel__hint">
           {secondsLeft !== null && secondsLeft > 0
-            ? `Waiting for you to authorise — expires in ${minutes}:${String(seconds).padStart(2, '0')}`
-            : 'Waiting for you to authorise…'}
+            ? t('forge.connectPanel.waitingExpires', { time: timeStr })
+            : t('forge.connectPanel.waiting')}
         </p>
 
         <div className="forge-panel__actions">
           <DsButton variant="ghost" size="sm" onClick={cancel}>
-            Cancel
+            {t('common.cancel')}
           </DsButton>
         </div>
       </div>
@@ -82,12 +85,12 @@ export function ConnectForgePanel({ kind = 'github' as ForgeKind }) {
 
         <span className="forge-panel__status">
           <span className="forge-panel__dot" aria-hidden="true" />
-          Connected
+          {t('forge.connectPanel.connected')}
         </span>
 
         <div className="forge-panel__actions">
           <DsButton variant="danger" size="sm" onClick={() => void disconnect()}>
-            Disconnect
+            {t('forge.connectPanel.disconnect')}
           </DsButton>
         </div>
       </div>
@@ -99,12 +102,11 @@ export function ConnectForgePanel({ kind = 'github' as ForgeKind }) {
       <h4 className="forge-panel__title">{label}</h4>
       {error && <p className="forge-panel__error">{error}</p>}
       <p className="forge-panel__hint">
-        Connect an account to open repositories and commit from Frontmatter. You will be shown a
-        short code to enter at {label}.
+        {t('forge.connectPanel.connectHint', { provider: label })}
       </p>
       <div className="forge-panel__actions">
         <DsButton variant="primary" size="sm" onClick={() => void connect()} disabled={status === 'connecting'}>
-          {status === 'connecting' ? 'Starting…' : `Connect ${label}`}
+          {status === 'connecting' ? t('forge.connectPanel.starting') : t('forge.connectPanel.connectProvider', { provider: label })}
         </DsButton>
       </div>
     </div>

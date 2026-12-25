@@ -2,6 +2,12 @@ import { create } from "zustand";
 import type { CommitPolicy } from "../forge/commitPolicy";
 import type { ReviewTier } from "../review/reviewTiers";
 import {
+  DEFAULT_LANGUAGE,
+  isSupportedLanguage,
+  setAppLanguage,
+  type LanguageCode,
+} from "../i18n";
+import {
   updateThemeConfig, 
   githubLightDefault,
   githubLightHighContrast,
@@ -71,6 +77,7 @@ export interface VersionControlSettings {
 }
 
 export interface Settings {
+  language: LanguageCode;
   autoSave: boolean;
   themeType: GitHubThemeId;
   customColors: {
@@ -166,6 +173,7 @@ export const DEFAULT_VERSION_CONTROL: VersionControlSettings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
+  language: DEFAULT_LANGUAGE,
   autoSave: true,
   themeType: "github_light_default",
   customColors: {
@@ -276,6 +284,10 @@ const loadSettings = (): Settings => {
       if (!Array.isArray(parsed.disabledFeatures)) {
         merged.disabledFeatures = [];
       }
+      if (!isSupportedLanguage(merged.language)) {
+        merged.language = DEFAULT_LANGUAGE;
+      }
+      setAppLanguage(merged.language);
       // Apply theme on load
       applyThemeFromSettings(merged);
       return merged;
@@ -283,6 +295,7 @@ const loadSettings = (): Settings => {
   } catch (e) {
     console.error("Failed to load settings:", e);
   }
+  setAppLanguage(DEFAULT_SETTINGS.language);
   // Apply default theme
   applyThemeFromSettings(DEFAULT_SETTINGS);
   return DEFAULT_SETTINGS;
@@ -297,9 +310,13 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   updateSettings: (newSettings) => {
     set((state) => {
       const updated = { ...state.settings, ...newSettings };
+      if (!isSupportedLanguage(updated.language)) {
+        updated.language = DEFAULT_LANGUAGE;
+      }
       try {
         localStorage.setItem("frontmatter_settings", JSON.stringify(updated));
       } catch (e) {}
+      setAppLanguage(updated.language);
       applyThemeFromSettings(updated);
       return { settings: updated };
     });

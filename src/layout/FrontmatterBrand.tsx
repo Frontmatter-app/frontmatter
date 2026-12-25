@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 /**
  * Frontmatter brand mark: a rounded square carrying the Markdown "#" heading
@@ -47,18 +48,24 @@ const Wordmark: React.FC = () => (
   </h1>
 );
 
-export const FrontmatterEmptyState: React.FC = () => (
-  <div className="fm-stage select-none pointer-events-none">
-    <FrontmatterMark size={72} />
-    <Wordmark />
-    <p className="fm-hint">Open a file to start writing</p>
-  </div>
-);
+export const FrontmatterEmptyState: React.FC = () => {
+  const { t } = useTranslation();
+  return (
+    <div className="fm-stage select-none pointer-events-none">
+      <FrontmatterMark size={72} />
+      <Wordmark />
+      <p className="fm-hint">{t('brand.openFileHint')}</p>
+    </div>
+  );
+};
 
-export const FrontmatterLoading: React.FC = () => (
-  <div className="fm-stage" role="status" aria-live="polite">
-    <FrontmatterMark size={72} loading />
-    <Wordmark />
-    <p className="fm-hint">Opening your document…</p>
-  </div>
-);
+export const FrontmatterLoading: React.FC = () => {
+  const { t } = useTranslation();
+  return (
+    <div className="fm-stage" role="status" aria-live="polite">
+      <FrontmatterMark size={72} loading />
+      <Wordmark />
+      <p className="fm-hint">{t('brand.openingDocument')}</p>
+    </div>
+  );
+};

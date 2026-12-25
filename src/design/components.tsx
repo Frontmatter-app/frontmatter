@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useId, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import './system.css';
 
 /**
@@ -160,6 +161,7 @@ export function DsModal({
   children,
   dismissable = true,
 }: DsModalProps) {
+  const { t } = useTranslation();
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -231,7 +233,7 @@ export function DsModal({
             {subtitle && <p className="ds-modal__subtitle">{subtitle}</p>}
           </div>
           {dismissable && (
-            <DsButton variant="ghost" iconOnly aria-label="Close" onClick={onClose}>
+            <DsButton variant="ghost" iconOnly aria-label={t('common.close')} onClick={onClose}>
               ✕
             </DsButton>
           )}

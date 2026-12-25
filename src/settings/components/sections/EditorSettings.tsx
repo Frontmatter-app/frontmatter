@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { DsInput, DsSelect, DsToggle } from '../../../design/components';
 import { useSettingsStore, DEFAULT_SETTINGS, Settings } from '../../settingsStore';
 import { SettingRow } from '../SettingRow';
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export function EditorSettings({ matches }: Props) {
+  const { t } = useTranslation();
   const { settings, updateSettings } = useSettingsStore();
   const isModified = (key: keyof Settings) =>
     JSON.stringify(settings[key]) !== JSON.stringify(DEFAULT_SETTINGS[key]);
@@ -17,27 +19,27 @@ export function EditorSettings({ matches }: Props) {
 
   return (
     <div className="flex flex-col">
-      {matches('Auto Save', 'Automatically save document edits', 'autoSave') && (
+      {matches(t('settings.editor.autoSave'), t('settings.editor.autoSaveDesc'), 'autoSave') && (
         <SettingRow
           settingKey="autoSave"
-          label="Auto Save"
-          description="Automatically save document edits"
+          label={t('settings.editor.autoSave')}
+          description={t('settings.editor.autoSaveDesc')}
           modified={isModified('autoSave')}
           onReset={() => resetSetting('autoSave')}
         >
           <DsToggle
             checked={settings.autoSave}
             onChange={(autoSave) => updateSettings({ autoSave })}
-            label="Auto Save"
+            label={t('settings.editor.autoSave')}
           />
         </SettingRow>
       )}
 
-      {matches('Editor Width', 'Horizontal reading space width', 'editorWidth') && (
+      {matches(t('settings.editor.editorWidth'), t('settings.editor.editorWidthDesc'), 'editorWidth') && (
         <SettingRow
           settingKey="editorWidth"
-          label="Editor Width"
-          description="Horizontal reading space width"
+          label={t('settings.editor.editorWidth')}
+          description={t('settings.editor.editorWidthDesc')}
           modified={isModified('editorWidth')}
           onReset={() => resetSetting('editorWidth')}
         >
@@ -56,14 +58,14 @@ export function EditorSettings({ matches }: Props) {
                   type="button"
                   onClick={() => updateSettings({ editorWidth: opt })}
                   aria-pressed={active}
-                  className="py-1 px-2.5 rounded-md text-xs font-medium capitalize transition-colors cursor-pointer"
+                  className="py-1 px-2.5 rounded-md text-xs font-medium transition-colors cursor-pointer"
                   style={{
                     backgroundColor: active ? 'var(--ds-surface)' : 'transparent',
                     color: active ? 'var(--ds-fg)' : 'var(--ds-fg-muted)',
                     boxShadow: active ? 'var(--ds-ring)' : 'none',
                   }}
                 >
-                  {opt}
+                  {t(`settings.editor.widths.${opt}`)}
                 </button>
               );
             })}
@@ -71,11 +73,11 @@ export function EditorSettings({ matches }: Props) {
         </SettingRow>
       )}
 
-      {matches('Font Family', 'Editor font family typography', 'fontFamily') && (
+      {matches(t('settings.editor.fontFamily'), t('settings.editor.fontFamilyDesc'), 'fontFamily') && (
         <SettingRow
           settingKey="fontFamily"
-          label="Font Family"
-          description="Editor font family typography"
+          label={t('settings.editor.fontFamily')}
+          description={t('settings.editor.fontFamilyDesc')}
           modified={isModified('fontFamily')}
           onReset={() => resetSetting('fontFamily')}
         >
@@ -86,17 +88,17 @@ export function EditorSettings({ matches }: Props) {
         </SettingRow>
       )}
 
-      {matches('Font Size', 'Editor font size', 'fontSize') && (
+      {matches(t('settings.editor.fontSize'), t('settings.editor.fontSizeDesc'), 'fontSize') && (
         <SettingRow
           settingKey="fontSize"
-          label="Font Size"
-          description="Editor font size"
+          label={t('settings.editor.fontSize')}
+          description={t('settings.editor.fontSizeDesc')}
           modified={isModified('fontSize')}
           onReset={() => resetSetting('fontSize')}
         >
           <DsInput
             type="text"
-            aria-label="Font Size"
+            aria-label={t('settings.editor.fontSize')}
             value={settings.fontSize}
             onChange={(e) => updateSettings({ fontSize: e.target.value })}
             className="text-center"
@@ -105,17 +107,17 @@ export function EditorSettings({ matches }: Props) {
         </SettingRow>
       )}
 
-      {matches('Line Height', 'Line height multiplier', 'lineHeight') && (
+      {matches(t('settings.editor.lineHeight'), t('settings.editor.lineHeightDesc'), 'lineHeight') && (
         <SettingRow
           settingKey="lineHeight"
-          label="Line Height"
-          description="Line height multiplier"
+          label={t('settings.editor.lineHeight')}
+          description={t('settings.editor.lineHeightDesc')}
           modified={isModified('lineHeight')}
           onReset={() => resetSetting('lineHeight')}
         >
           <DsInput
             type="text"
-            aria-label="Line Height"
+            aria-label={t('settings.editor.lineHeight')}
             value={settings.lineHeight}
             onChange={(e) => updateSettings({ lineHeight: e.target.value })}
             className="text-center"
@@ -124,64 +126,64 @@ export function EditorSettings({ matches }: Props) {
         </SettingRow>
       )}
 
-      {matches('Typewriter Mode', 'Vertical cursor centering', 'typewriterMode') && (
+      {matches(t('settings.editor.typewriterMode'), t('settings.editor.typewriterModeDesc'), 'typewriterMode') && (
         <SettingRow
           settingKey="typewriterMode"
-          label="Typewriter Mode"
-          description="Vertical cursor centering"
+          label={t('settings.editor.typewriterMode')}
+          description={t('settings.editor.typewriterModeDesc')}
           modified={isModified('typewriterMode')}
           onReset={() => resetSetting('typewriterMode')}
         >
           <DsToggle
             checked={settings.typewriterMode}
             onChange={(typewriterMode) => updateSettings({ typewriterMode })}
-            label="Typewriter Mode"
+            label={t('settings.editor.typewriterMode')}
           />
         </SettingRow>
       )}
 
-      {matches('Spell Check', 'Native spell check', 'spellCheck') && (
+      {matches(t('settings.editor.spellCheck'), t('settings.editor.spellCheckDesc'), 'spellCheck') && (
         <SettingRow
           settingKey="spellCheck"
-          label="Spell Check"
-          description="Native spell check"
+          label={t('settings.editor.spellCheck')}
+          description={t('settings.editor.spellCheckDesc')}
           modified={isModified('spellCheck')}
           onReset={() => resetSetting('spellCheck')}
         >
           <DsToggle
             checked={settings.spellCheck}
             onChange={(spellCheck) => updateSettings({ spellCheck })}
-            label="Spell Check"
+            label={t('settings.editor.spellCheck')}
           />
         </SettingRow>
       )}
 
-      {matches('Grammar Check', 'Offline grammar and spelling checking', 'grammarCheck') && (
+      {matches(t('settings.editor.grammarCheck'), t('settings.editor.grammarCheckDesc'), 'grammarCheck') && (
         <SettingRow
           settingKey="grammarCheck"
-          label="Grammar Check"
-          description="Offline grammar and spelling checking"
+          label={t('settings.editor.grammarCheck')}
+          description={t('settings.editor.grammarCheckDesc')}
           modified={isModified('grammarCheck')}
           onReset={() => resetSetting('grammarCheck')}
         >
           <DsToggle
             checked={settings.grammarCheck}
             onChange={(grammarCheck) => updateSettings({ grammarCheck })}
-            label="Grammar Check"
+            label={t('settings.editor.grammarCheck')}
           />
         </SettingRow>
       )}
 
-      {matches('Grammar Dialect', 'American British Canadian Australian Indian', 'grammarDialect') && (
+      {matches(t('settings.editor.grammarDialect'), t('settings.editor.grammarDialectDesc'), 'grammarDialect') && (
         <SettingRow
           settingKey="grammarDialect"
-          label="Grammar Dialect"
-          description="American British Canadian Australian Indian"
+          label={t('settings.editor.grammarDialect')}
+          description={t('settings.editor.grammarDialectDesc')}
           modified={isModified('grammarDialect')}
           onReset={() => resetSetting('grammarDialect')}
         >
           <DsSelect
-            aria-label="Grammar Dialect"
+            aria-label={t('settings.editor.grammarDialect')}
             value={settings.grammarDialect}
             onChange={(e) =>
               updateSettings({
@@ -189,75 +191,75 @@ export function EditorSettings({ matches }: Props) {
               })
             }
           >
-            <option value="american">American</option>
-            <option value="british">British</option>
-            <option value="canadian">Canadian</option>
-            <option value="australian">Australian</option>
-            <option value="indian">Indian</option>
+            <option value="american">{t('settings.editor.dialects.american')}</option>
+            <option value="british">{t('settings.editor.dialects.british')}</option>
+            <option value="canadian">{t('settings.editor.dialects.canadian')}</option>
+            <option value="australian">{t('settings.editor.dialects.australian')}</option>
+            <option value="indian">{t('settings.editor.dialects.indian')}</option>
           </DsSelect>
         </SettingRow>
       )}
 
-      {matches('Auto Correct', 'Capitalization and spacing while revising', 'autoCorrect') && (
+      {matches(t('settings.editor.autoCorrect'), t('settings.editor.autoCorrectDesc'), 'autoCorrect') && (
         <SettingRow
           settingKey="autoCorrect"
-          label="Auto Correct"
-          description="Capitalization and spacing while revising"
+          label={t('settings.editor.autoCorrect')}
+          description={t('settings.editor.autoCorrectDesc')}
           modified={isModified('autoCorrect')}
           onReset={() => resetSetting('autoCorrect')}
         >
           <DsToggle
             checked={settings.autoCorrect}
             onChange={(autoCorrect) => updateSettings({ autoCorrect })}
-            label="Auto Correct"
+            label={t('settings.editor.autoCorrect')}
           />
         </SettingRow>
       )}
 
-      {matches('Smart Punctuation', 'Curly quotes, em dashes and ellipses while revising', 'smartPunctuation') && (
+      {matches(t('settings.editor.smartPunctuation'), t('settings.editor.smartPunctuationDesc'), 'smartPunctuation') && (
         <SettingRow
           settingKey="smartPunctuation"
-          label="Smart Punctuation"
-          description="Curly quotes, em dashes and ellipses while revising"
+          label={t('settings.editor.smartPunctuation')}
+          description={t('settings.editor.smartPunctuationDesc')}
           modified={isModified('smartPunctuation')}
           onReset={() => resetSetting('smartPunctuation')}
         >
           <DsToggle
             checked={settings.smartPunctuation}
             onChange={(smartPunctuation) => updateSettings({ smartPunctuation })}
-            label="Smart Punctuation"
+            label={t('settings.editor.smartPunctuation')}
           />
         </SettingRow>
       )}
 
-      {matches('Track Changes', 'Record Revise edits as suggestions', 'trackChanges') && (
+      {matches(t('settings.editor.trackChanges'), t('settings.editor.trackChangesDesc'), 'trackChanges') && (
         <SettingRow
           settingKey="trackChanges"
-          label="Track Changes"
-          description="Record Revise edits as suggestions"
+          label={t('settings.editor.trackChanges')}
+          description={t('settings.editor.trackChangesDesc')}
           modified={isModified('trackChanges')}
           onReset={() => resetSetting('trackChanges')}
         >
           <DsToggle
             checked={settings.trackChanges}
             onChange={(trackChanges) => updateSettings({ trackChanges })}
-            label="Track Changes"
+            label={t('settings.editor.trackChanges')}
           />
         </SettingRow>
       )}
 
-      {matches('Provenance', 'Highlight externally pasted text', 'showProvenance') && (
+      {matches(t('settings.editor.pasteProvenance'), t('settings.editor.pasteProvenanceDesc'), 'showProvenance') && (
         <SettingRow
           settingKey="showProvenance"
-          label="Paste Provenance"
-          description="Highlight externally pasted text"
+          label={t('settings.editor.pasteProvenance')}
+          description={t('settings.editor.pasteProvenanceDesc')}
           modified={isModified('showProvenance')}
           onReset={() => resetSetting('showProvenance')}
         >
           <DsToggle
             checked={settings.showProvenance}
             onChange={(showProvenance) => updateSettings({ showProvenance })}
-            label="Paste Provenance"
+            label={t('settings.editor.pasteProvenance')}
           />
         </SettingRow>
       )}

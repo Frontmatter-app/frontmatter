@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ExplorerNode } from './explorerModel';
 import { classifyExplorerFile, formatMarkdownImageLink } from './explorerFileKind';
 import type { ExplorerSource } from './explorerSource';
@@ -34,6 +35,7 @@ export function ContextMenuActions({
   onStartInlineCreate,
   onStartInlineRename,
 }: ContextMenuActionsProps) {
+  const { t } = useTranslation();
   const expand = useExplorerExpansion(state => state.expand);
 
   useEffect(() => {
@@ -46,7 +48,7 @@ export function ContextMenuActions({
       if (caps.createFile) {
         entries.push({
           id: 'cm_explorer_root_new_file',
-          label: 'New File',
+          label: t('explorer.contextMenu.newFile'),
           onSelect: () => {
             if (source.tree) expand(source.tree.key);
             onStartInlineCreate('file', null, source);
@@ -56,7 +58,7 @@ export function ContextMenuActions({
       if (caps.createFolder) {
         entries.push({
           id: 'cm_explorer_root_new_folder',
-          label: 'New Folder',
+          label: t('explorer.contextMenu.newFolder'),
           onSelect: () => {
             if (source.tree) expand(source.tree.key);
             onStartInlineCreate('folder', null, source);
@@ -74,7 +76,7 @@ export function ContextMenuActions({
       if (caps.createFile) {
         entries.push({
           id: 'cm_explorer_new_file',
-          label: 'New File',
+          label: t('explorer.contextMenu.newFile'),
           onSelect: () => {
             expand(node.key);
             onStartInlineCreate('file', node, source);
@@ -84,7 +86,7 @@ export function ContextMenuActions({
       if (caps.createFolder) {
         entries.push({
           id: 'cm_explorer_new_folder',
-          label: 'New Folder',
+          label: t('explorer.contextMenu.newFolder'),
           onSelect: () => {
             expand(node.key);
             onStartInlineCreate('folder', node, source);
@@ -96,7 +98,7 @@ export function ContextMenuActions({
       if (kind === 'image') {
         entries.push({
           id: 'cm_explorer_preview_image',
-          label: 'Preview Image',
+          label: t('explorer.contextMenu.previewImage'),
           onSelect: () => {
             void source.open(node);
           },
@@ -104,7 +106,7 @@ export function ContextMenuActions({
         if (node.path) {
           entries.push({
             id: 'cm_explorer_copy_md_image',
-            label: 'Copy Markdown Link',
+            label: t('explorer.contextMenu.copyMarkdownLink'),
             onSelect: () => {
               void navigator.clipboard?.writeText(formatMarkdownImageLink(node.path, workspacePath));
             },
@@ -113,7 +115,7 @@ export function ContextMenuActions({
       } else if (kind !== 'unsupported') {
         entries.push({
           id: 'cm_explorer_open',
-          label: 'Open',
+          label: t('explorer.contextMenu.open'),
           onSelect: () => {
             void source.open(node);
           },
@@ -125,7 +127,7 @@ export function ContextMenuActions({
     if (canRename) {
       entries.push({
         id: 'cm_explorer_rename',
-        label: 'Rename',
+        label: t('explorer.contextMenu.rename'),
         onSelect: () => {
           onStartInlineRename(node, source);
         },
@@ -135,7 +137,7 @@ export function ContextMenuActions({
     if (node.path) {
       entries.push({
         id: 'cm_explorer_copy_path',
-        label: 'Copy Path',
+        label: t('explorer.contextMenu.copyPath'),
         onSelect: () => {
           void navigator.clipboard?.writeText(node.path);
         },
@@ -145,7 +147,7 @@ export function ContextMenuActions({
     if (caps.revealInFinder && source.revealInFinder) {
       entries.push({
         id: 'cm_explorer_reveal',
-        label: isMac ? 'Reveal in Finder' : 'Reveal in File Explorer',
+        label: isMac ? t('explorer.contextMenu.revealInFinder') : t('explorer.contextMenu.revealInFileExplorer'),
         onSelect: () => {
           void source.revealInFinder!(node);
         },
@@ -157,7 +159,7 @@ export function ContextMenuActions({
       entries.push({ divider: true });
       entries.push({
         id: 'cm_explorer_delete',
-        label: 'Delete',
+        label: t('explorer.contextMenu.delete'),
         danger: true,
         onSelect: () => {
           void source.remove(node);
@@ -167,7 +169,7 @@ export function ContextMenuActions({
 
     void showNativeContextMenu(entries, { x, y });
     onClose();
-  }, [target, workspacePath, onClose, expand, onStartInlineCreate, onStartInlineRename]);
+  }, [target, workspacePath, onClose, expand, onStartInlineCreate, onStartInlineRename, t]);
 
   return null;
 }

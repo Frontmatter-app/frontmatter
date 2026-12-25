@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { listen } from '@tauri-apps/api/event';
 import { useSettingsStore } from './settingsStore';
 import {
@@ -22,6 +23,7 @@ import { AdvancedSettings } from './components/sections/AdvancedSettings';
 interface SettingsModalProps { onClose?: () => void; }
 
 export function SettingsModal({ onClose }: SettingsModalProps) {
+  const { t } = useTranslation();
   const { settings, updateSettings, isSettingsOpen, activeSettingsCategory, openSettings, closeSettings } = useSettingsStore();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -53,9 +55,18 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   };
 
   const availableNav = visibleSettingsNav(SETTINGS_NAV);
-  const navGroups = searchSettingsNav(availableNav, searchQuery);
+  const localizedNav = availableNav.map((group) => ({
+    ...group,
+    label: t(`settings.groups.${group.id}` as 'settings.groups.workspace', { defaultValue: group.label }),
+    categories: group.categories.map((cat) => ({
+      ...cat,
+      label: t(`settings.categories.${cat.id}.label` as 'settings.categories.editor.label', { defaultValue: cat.label }),
+      description: t(`settings.categories.${cat.id}.description` as 'settings.categories.editor.description', { defaultValue: cat.description }),
+    })),
+  }));
+  const navGroups = searchSettingsNav(localizedNav, searchQuery);
   const activeCategory = resolveActiveCategory(navGroups, activeSettingsCategory);
-  const activeSpec = activeCategory ? findCategory(availableNav, activeCategory) : undefined;
+  const activeSpec = activeCategory ? findCategory(localizedNav, activeCategory) : undefined;
 
   const handleJsonChange = (val: string) => {
     setJsonText(val);
@@ -64,10 +75,10 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
       if (typeof parsed === 'object' && parsed !== null) {
         const requiredKeys = ['autoSave', 'themeType', 'editorWidth', 'fontFamily', 'fontSize', 'lineHeight'];
         const missing = requiredKeys.filter(k => !(k in parsed));
-        if (missing.length > 0) { setJsonError(`JSON is missing required settings keys: ${missing.join(', ')}`); return; }
+        if (missing.length > 0) { setJsonError(t('settings.json.missingKeys', { keys: missing.join(', ') })); return; }
         updateSettings(parsed); setJsonError(null);
-      } else { setJsonError("Settings must be a valid JSON Object."); }
-    } catch (e: any) { setJsonError(e.message || "Invalid JSON syntax"); }
+      } else { setJsonError(t('settings.json.mustBeObject')); }
+    } catch (e: any) { setJsonError(e.message || t('settings.json.invalidSyntax')); }
   };
 
   const sectionProps = { matches };
@@ -94,7 +105,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
         }
       }}
     >
-      <div className="ds-modal ds-modal--wide" role="dialog" aria-modal="true" aria-label="Settings" style={{ height: '82vh', maxHeight: '720px' }}>
+      <div className="ds-modal ds-modal--wide" role="dialog" aria-modal="true" aria-label={t('settings.title')} style={{ height: '82vh', maxHeight: '720px' }}>
         <SettingsModalHeader
           mode={mode}
           searchQuery={searchQuery}

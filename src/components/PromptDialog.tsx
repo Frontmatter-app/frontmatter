@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import './promptDialog.css';
 
@@ -46,6 +47,7 @@ export function showNativePrompt(
 }
 
 export function PromptDialog() {
+  const { t } = useTranslation();
   const [state, setState] = useState<PromptState | null>(null);
   const [value, setValue] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -147,7 +149,7 @@ export function PromptDialog() {
             <button
               type="button"
               className="fm-prompt__close"
-              aria-label="Close"
+              aria-label={t('common.close')}
               onClick={() => close(null)}
             >
               <X className="w-4 h-4" aria-hidden="true" />
@@ -181,14 +183,14 @@ export function PromptDialog() {
               className="fm-prompt__btn fm-prompt__btn--cancel"
               onClick={() => close(null)}
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
               className="fm-prompt__btn fm-prompt__btn--primary"
               disabled={!value.trim()}
             >
-              {state.confirmLabel ?? 'Continue'}
+              {state.confirmLabel ?? t('common.continue')}
             </button>
           </div>
         </form>

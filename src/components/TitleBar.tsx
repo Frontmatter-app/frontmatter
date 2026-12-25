@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSettingsStore } from '../settings/settingsStore';
 import { useWorkspace } from '../workspace/WorkspaceProvider';
 import { useDirtyDocsStore, useSaveStatusStore } from '../yjs/DocumentRegistry';
@@ -26,6 +27,7 @@ const isMac =
 import { showNativeContextMenu } from '../menu/nativeContextMenu';
 
 function UserAvatarMenu() {
+  const { t } = useTranslation();
   const { openSettings } = useSettingsStore();
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -40,23 +42,23 @@ function UserAvatarMenu() {
     void showNativeContextMenu([
       {
         id: 'settings_preferences',
-        label: 'Preferences...',
+        label: t('titleBar.preferences'),
         accelerator: isMac ? 'Cmd+,' : 'Ctrl+,',
         onSelect: () => openSettings('editor'),
       },
       {
         id: 'settings_activity_monitor',
-        label: 'Activity Monitor',
+        label: t('titleBar.activityMonitor'),
         onSelect: () => { window.dispatchEvent(new CustomEvent('open-activity-monitor')); },
       },
       {
         id: 'settings_keyboard_shortcuts',
-        label: 'Keyboard Shortcuts',
+        label: t('titleBar.keyboardShortcuts'),
         accelerator: isMac ? 'Cmd+Shift+K' : 'Ctrl+Shift+K',
         onSelect: () => { window.dispatchEvent(new CustomEvent('open-keyboard-shortcuts')); },
       },
     ], pos);
-  }, [openSettings]);
+  }, [openSettings, t]);
 
   return (
     <button
@@ -65,7 +67,7 @@ function UserAvatarMenu() {
       onClick={openNativeMenu}
       onContextMenu={openNativeMenu}
       className="w-7 h-7 rounded-[var(--ds-radius-md)] flex items-center justify-center transition-all cursor-pointer overflow-hidden flex-shrink-0 text-[var(--ds-fg-secondary)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-tint)]"
-      aria-label="Settings menu"
+      aria-label={t('titleBar.settingsMenu')}
     >
       <Settings className="w-3.5 h-3.5" />
     </button>
@@ -83,19 +85,20 @@ function WindowControls({
   onMaximize: () => void;
   onMinimize: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="flex items-center" style={{ marginLeft: '4px' }}>
       <button
         onClick={onMinimize}
         className="w-11 h-8 flex items-center justify-center theme-hover-bg-subtle transition cursor-pointer"
-        aria-label="Minimize"
+        aria-label={t('titleBar.minimize')}
       >
         <Minimize className="w-4 h-4 theme-text-muted" />
       </button>
       <button
         onClick={onMaximize}
         className="w-11 h-8 flex items-center justify-center theme-hover-bg-subtle transition cursor-pointer"
-        aria-label={isMaximized ? 'Restore' : 'Maximize'}
+        aria-label={isMaximized ? t('titleBar.restore') : t('titleBar.maximize')}
       >
         {isMaximized ? (
           <Square className="w-3.5 h-3.5 theme-text-muted" />
@@ -106,7 +109,7 @@ function WindowControls({
       <button
         onClick={onClose}
         className="w-11 h-8 flex items-center justify-center theme-hover-bg-danger theme-hover-text-contrast transition cursor-pointer group"
-        aria-label="Close"
+        aria-label={t('titleBar.close')}
       >
         <X className="w-4 h-4 theme-text-muted theme-group-hover-contrast" />
       </button>
@@ -115,6 +118,7 @@ function WindowControls({
 }
 
 export function TitleBar() {
+  const { t } = useTranslation();
   const { currentDocumentId, documents } = useWorkspace();
   const { settings } = useSettingsStore();
   const gitStatus = useGitStore((s) => s.status);
@@ -135,7 +139,7 @@ export function TitleBar() {
 
   const currentDoc = documents.find((d) => d.id === currentDocumentId);
 
-  const docTitle = currentDoc?.title || 'Untitled Document';
+  const docTitle = currentDoc?.title || t('common.untitledDocument');
   const menuTitle = currentDocumentId ? `${docTitle} - ${APP_NAME}` : APP_NAME;
 
   useEffect(() => {
@@ -223,21 +227,21 @@ export function TitleBar() {
         {currentDocumentId && saveStatus === 'error' && (
           <span
             className="text-[11px] font-medium theme-text-danger whitespace-nowrap"
-            title={saveError || 'Failed to save to disk'}
+            title={saveError || t('titleBar.saveFailedTooltip')}
           >
-            Save failed
+            {t('titleBar.saveFailed')}
           </span>
         )}
         {currentDocumentId && saveStatus === 'saving' && (
           <span className="text-[11px] opacity-50 whitespace-nowrap">
-            Saving…
+            {t('titleBar.saving')}
           </span>
         )}
         {currentDocumentId && saveStatus !== 'error' && saveStatus !== 'saving' && isDirty && (
           <span
             className="w-1.5 h-1.5 rounded-full bg-[var(--editor-text-color)] opacity-50 flex-shrink-0"
-            title="Unsaved changes"
-            aria-label="Unsaved changes"
+            title={t('titleBar.unsavedChanges')}
+            aria-label={t('titleBar.unsavedChanges')}
           />
         )}
       </div>
@@ -256,8 +260,8 @@ export function TitleBar() {
           const handleClick = () => {
             if (hasConflict) {
               void showAlertDialog(
-                'Merge Conflicts',
-                `Resolve conflicts in:\n${uniqueConflicts.join('\n')}`,
+                t('titleBar.mergeConflictsTitle'),
+                t('titleBar.mergeConflictsMessage', { files: uniqueConflicts.join('\n') }),
               );
               return;
             }
@@ -279,10 +283,10 @@ export function TitleBar() {
               }}
               title={
                 hasConflict
-                  ? 'Click to view conflicted files'
+                  ? t('titleBar.conflictTooltip')
                   : hasRemote && (gitStatus.ahead > 0 || gitStatus.behind > 0)
-                    ? 'Click to sync with remote'
-                    : 'Click to refresh git status'
+                    ? t('titleBar.syncTooltip')
+                    : t('titleBar.refreshGitTooltip')
               }
             >
               <span
@@ -297,9 +301,9 @@ export function TitleBar() {
               />
               <span>
                 {hasConflict
-                  ? 'Conflict'
+                  ? t('titleBar.conflict')
                   : gitStatus.dirty
-                    ? 'Uncommitted'
+                    ? t('titleBar.uncommitted')
                     : ''}
                 {gitStatus.ahead > 0 ? `${hasConflict || gitStatus.dirty ? ' · ' : ''}↑${gitStatus.ahead}` : ''}
                 {gitStatus.behind > 0 ? `${hasConflict || gitStatus.dirty || gitStatus.ahead > 0 ? ' · ' : ''}↓${gitStatus.behind}` : ''}

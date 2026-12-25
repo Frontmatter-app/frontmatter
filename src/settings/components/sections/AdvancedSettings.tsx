@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { RotateCcw } from 'lucide-react';
 import { DsButton, DsToggle } from '../../../design/components';
 import { DEFAULT_SETTINGS, useSettingsStore } from '../../settingsStore';
@@ -21,6 +22,7 @@ interface FeatureGroup {
 }
 
 export function AdvancedSettings({ matches }: Props) {
+  const { t } = useTranslation();
   const { settings, updateSettings } = useSettingsStore();
   const disabled = settings.disabledFeatures ?? [];
 
@@ -39,39 +41,39 @@ export function AdvancedSettings({ matches }: Props) {
   // Only features that do not already have a dedicated toggle in another tab.
   const groups: FeatureGroup[] = [
     {
-      title: 'Editor',
+      title: t('settings.advanced.editorGroup'),
       items: [
         {
           id: 'inline-preview',
-          label: 'Inline Preview',
+          label: t('settings.advanced.features.inlinePreview'),
           checked: isRegistryEnabled('inline-preview'),
           modified: !isRegistryEnabled('inline-preview'),
           onToggle: (next) => toggleRegistryFeature('inline-preview', next),
         },
         {
           id: 'focus-mode',
-          label: 'Focus Mode',
+          label: t('settings.advanced.features.focusMode'),
           checked: isRegistryEnabled('focus-mode'),
           modified: !isRegistryEnabled('focus-mode'),
           onToggle: (next) => toggleRegistryFeature('focus-mode', next),
         },
         {
           id: 'annotations',
-          label: 'Annotations',
+          label: t('settings.advanced.features.annotations'),
           checked: isRegistryEnabled('annotations'),
           modified: !isRegistryEnabled('annotations'),
           onToggle: (next) => toggleRegistryFeature('annotations', next),
         },
         {
           id: 'references',
-          label: 'References & Transclusions',
+          label: t('settings.advanced.features.references'),
           checked: isRegistryEnabled('references'),
           modified: !isRegistryEnabled('references'),
           onToggle: (next) => toggleRegistryFeature('references', next),
         },
         {
           id: 'frontmatterCodeEnabled',
-          label: 'Frontmatter Code Playgrounds',
+          label: t('settings.advanced.features.frontmatterCode'),
           checked: settings.frontmatterCodeEnabled && isRegistryEnabled('frontmatter-code'),
           modified:
             settings.frontmatterCodeEnabled !== DEFAULT_SETTINGS.frontmatterCodeEnabled ||
@@ -84,25 +86,25 @@ export function AdvancedSettings({ matches }: Props) {
       ],
     },
     {
-      title: 'Workspace',
+      title: t('settings.advanced.workspaceGroup'),
       items: [
         {
           id: 'drawing-canvas',
-          label: 'Drawing Canvas',
+          label: t('settings.advanced.features.drawingCanvas'),
           checked: isRegistryEnabled('drawing-canvas'),
           modified: !isRegistryEnabled('drawing-canvas'),
           onToggle: (next) => toggleRegistryFeature('drawing-canvas', next),
         },
         {
           id: 'activity-monitor',
-          label: 'Activity Monitor',
+          label: t('settings.advanced.features.activityMonitor'),
           checked: isRegistryEnabled('activity-monitor'),
           modified: !isRegistryEnabled('activity-monitor'),
           onToggle: (next) => toggleRegistryFeature('activity-monitor', next),
         },
         {
           id: 'productivity-metrics',
-          label: 'Productivity Metrics',
+          label: t('settings.advanced.features.productivityMetrics'),
           checked: isRegistryEnabled('productivity-metrics'),
           modified: !isRegistryEnabled('productivity-metrics'),
           onToggle: (next) => toggleRegistryFeature('productivity-metrics', next),
@@ -170,7 +172,7 @@ export function AdvancedSettings({ matches }: Props) {
         <div className="flex justify-end pt-1">
           <DsButton variant="ghost" size="sm" onClick={resetAll}>
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            Reset defaults
+            {t('settings.resetDefaults')}
           </DsButton>
         </div>
       )}

@@ -3,11 +3,15 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
+import { DEFAULT_LANGUAGE, setAppLanguage } from './i18n';
 
 // Testing Library only auto-cleans when Vitest globals are enabled. They are
 // not, so unmount explicitly — otherwise each render leaks into the next test
 // and queries start finding duplicates.
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  setAppLanguage(DEFAULT_LANGUAGE);
+});
 
 // jsdom 30 does not expose Web Storage unless it is constructed with a storage
 // quota, so `localStorage` is undefined here while it always exists in a real

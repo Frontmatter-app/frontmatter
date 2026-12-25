@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, Minus } from 'lucide-react';
 import { UserMetricsData } from './metricsTypes';
 
@@ -88,49 +89,50 @@ export function StatsPanel({
   wordsLastWeek,
   focusSessionsThisWeek,
 }: StatsPanelProps) {
+  const { t } = useTranslation();
   const hasSpeedSample = metrics.typingSpeed.sampleCount > 0;
 
   return (
     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
       <StatTile
-        label="Words"
+        label={t('activityMonitor.words')}
         value={formatCompact(wordsThisWeek)}
         delta={
           wordsLastWeek > 0
             ? {
                 value: wordsThisWeek - wordsLastWeek,
                 unit: '',
-                period: 'vs last week',
+                period: t('activityMonitor.vsLastWeek'),
                 upIsGood: true,
               }
             : undefined
         }
-        meta="Last 7 days"
+        meta={t('activityMonitor.last7Days')}
       />
 
       <StatTile
-        label="Time today"
+        label={t('activityMonitor.timeToday')}
         value={timeTodayStr}
-        meta={`${weeklyTimeStr} this week`}
+        meta={t('activityMonitor.thisWeek', { time: weeklyTimeStr })}
       />
 
       <StatTile
-        label="Focus sessions"
+        label={t('activityMonitor.focusSessions')}
         value={String(focusSessionsThisWeek)}
         meta={
           metrics.focusSessions.totalCount > 0
-            ? `${metrics.focusSessions.avgDurationMin}m avg · ${metrics.focusSessions.totalCount} total`
-            : 'Last 7 days'
+            ? t('activityMonitor.focusMeta', { avg: metrics.focusSessions.avgDurationMin, total: metrics.focusSessions.totalCount })
+            : t('activityMonitor.last7Days')
         }
       />
 
       <StatTile
-        label="Speed"
-        value={hasSpeedSample ? `${metrics.typingSpeed.avgWpm} WPM` : '—'}
+        label={t('activityMonitor.speed')}
+        value={hasSpeedSample ? t('activityMonitor.wpm', { count: metrics.typingSpeed.avgWpm }) : '—'}
         meta={
           hasSpeedSample
-            ? `Peak ${metrics.typingSpeed.peakWpm} WPM`
-            : 'No samples yet'
+            ? t('activityMonitor.peakWpm', { count: metrics.typingSpeed.peakWpm })
+            : t('activityMonitor.noSamplesYet')
         }
       />
     </div>

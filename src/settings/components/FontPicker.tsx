@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Search, ChevronDown, Clock } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 
@@ -83,6 +84,7 @@ function addToLastUsed(fontName: string, current: string[]): string[] {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function FontPicker({ value, onChange }: FontPickerProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [allFonts, setAllFonts] = useState<string[]>([]);
@@ -180,7 +182,7 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
         className="flex items-center gap-2 py-1.5 px-3 text-xs theme-bg-subtle border theme-border rounded-xl outline-none theme-hover-bg-warm transition-all cursor-pointer min-w-[180px] justify-between select-none"
         style={{ fontFamily: value }}
       >
-        <span className="truncate max-w-[140px]">{currentName || 'Select font…'}</span>
+        <span className="truncate max-w-[140px]">{currentName || t('settings.fontPicker.selectFont')}</span>
         <ChevronDown
           className={`w-3.5 h-3.5 opacity-50 flex-shrink-0 transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
         />
@@ -204,7 +206,7 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
                 type="text"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                placeholder="Search fonts…"
+                placeholder={t('settings.fontPicker.searchPlaceholder')}
                 className="flex-1 bg-transparent outline-none text-xs placeholder:opacity-40"
                 style={{ color: 'var(--editor-text-color)' }}
               />
@@ -219,7 +221,7 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
           >
             {loading && (
               <li className="px-4 py-6 text-center text-xs opacity-40">
-                Loading fonts…
+                {t('settings.fontPicker.loadingFonts')}
               </li>
             )}
 
@@ -228,7 +230,7 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
                 {/* Last used header */}
                 <li className="px-3 pt-2.5 pb-1 flex items-center gap-1.5 opacity-50">
                   <Clock className="w-3 h-3" />
-                  <span className="text-[10px] font-semibold uppercase tracking-wider">Recent</span>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider">{t('settings.fontPicker.recent')}</span>
                 </li>
 
                 {visibleLastUsed.map(font => (
@@ -250,7 +252,7 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
 
             {!loading && mainList.length === 0 && visibleLastUsed.length === 0 && (
               <li className="px-4 py-6 text-center text-xs opacity-40">
-                No fonts match &ldquo;{search}&rdquo;
+                {t('settings.fontPicker.noFontsMatch', { query: search })}
               </li>
             )}
 
@@ -267,7 +269,7 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
           {/* Footer hint */}
           {!loading && allFonts.length > 0 && (
             <div className="px-3 py-2 border-t theme-border-soft text-[10px] opacity-35 text-center">
-              {allFonts.length} fonts available
+              {t('settings.fontPicker.fontsAvailable', { count: allFonts.length })}
             </div>
           )}
         </div>

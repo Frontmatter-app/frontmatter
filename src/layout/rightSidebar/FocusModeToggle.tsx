@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
 
 interface FocusModeToggleProps {
@@ -9,6 +10,7 @@ interface FocusModeToggleProps {
 }
 
 export function FocusModeToggle({ focusMode, focusSessionWords, wordCount, onToggle }: FocusModeToggleProps) {
+  const { t } = useTranslation();
   return (
     <div
       style={{
@@ -24,7 +26,7 @@ export function FocusModeToggle({ focusMode, focusSessionWords, wordCount, onTog
     >
       <button
         onClick={onToggle}
-        title={focusMode ? "Exit focus mode (Esc or ⌘⇧F)" : "Enter focus mode (⌘⇧F)"}
+        title={focusMode ? t('focusMode.exitTooltip') : t('focusMode.enterTooltip')}
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -44,7 +46,7 @@ export function FocusModeToggle({ focusMode, focusSessionWords, wordCount, onTog
             letterSpacing: 'var(--ds-tracking-label, 0.01em)',
           }}
         >
-          focus mode
+          {t('focusMode.label')}
         </span>
         <span
           style={{
@@ -73,12 +75,12 @@ export function FocusModeToggle({ focusMode, focusSessionWords, wordCount, onTog
 
       {(focusMode || focusSessionWords > 0) && (
         <div style={{ fontSize: 'var(--ds-text-xs, 11px)', color: 'var(--ds-fg-meta)', fontWeight: 500 }}>
-          {focusSessionWords.toLocaleString()} words in focus
+          {t('focusMode.wordsInFocus', { count: focusSessionWords })}
         </div>
       )}
 
       <div style={{ fontSize: 'var(--ds-text-xs, 11px)', color: 'var(--ds-fg-meta)', fontWeight: 500 }}>
-        {wordCount.toLocaleString()} words total
+        {t('focusMode.wordsTotal', { count: wordCount })}
       </div>
     </div>
   );

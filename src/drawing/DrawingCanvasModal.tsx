@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { getStroke } from 'perfect-freehand';
 import {
   ArrowUpRight,
@@ -161,6 +162,7 @@ function renderItemSvg(item: DrawItem): React.ReactNode {
 }
 
 export function DrawingCanvasModal() {
+  const { t } = useTranslation();
   const { isOpen, mode, imageUrl, imageAlt, documentId, ydoc, sourceFrom, close } = useDrawingStore();
   const { documents, currentDocumentId } = useWorkspace();
   const currentDoc = documents.find((d) => d.id === (documentId ?? currentDocumentId));
@@ -228,7 +230,7 @@ export function DrawingCanvasModal() {
     };
     img.onerror = () => {
       if (!active) return;
-      setSaveError('Could not load the image to annotate.');
+      setSaveError(t('drawing.couldNotLoadImage'));
     };
     img.src = resolved;
 
@@ -390,7 +392,7 @@ export function DrawingCanvasModal() {
 
   const handleSave = useCallback(async () => {
     if (!imageContext) {
-      setSaveError('Save this document first so images have a folder.');
+      setSaveError(t('drawing.saveDocumentFirst'));
       return;
     }
     setSaving(true);
@@ -468,7 +470,7 @@ export function DrawingCanvasModal() {
           ? err.message
           : typeof err === 'string' && err.trim()
             ? err
-            : 'Could not save drawing.';
+            : t('drawing.couldNotSaveDrawing');
       setSaveError(message);
     } finally {
       setSaving(false);
@@ -478,11 +480,11 @@ export function DrawingCanvasModal() {
   if (!isOpen) return null;
 
   const toolButtons: { id: Tool; icon: React.ReactNode; label: string }[] = [
-    { id: 'pen', icon: <Pen size={15} />, label: 'Pen' },
-    { id: 'highlighter', icon: <Highlighter size={15} />, label: 'Highlighter' },
-    { id: 'arrow', icon: <ArrowUpRight size={15} />, label: 'Arrow' },
-    { id: 'rect', icon: <Square size={15} />, label: 'Rectangle' },
-    { id: 'eraser', icon: <Eraser size={15} />, label: 'Eraser' },
+    { id: 'pen', icon: <Pen size={15} />, label: t('drawing.pen') },
+    { id: 'highlighter', icon: <Highlighter size={15} />, label: t('drawing.highlighter') },
+    { id: 'arrow', icon: <ArrowUpRight size={15} />, label: t('drawing.arrow') },
+    { id: 'rect', icon: <Square size={15} />, label: t('drawing.rectangle') },
+    { id: 'eraser', icon: <Eraser size={15} />, label: t('drawing.eraser') },
   ];
 
   const allItems = draft ? [...items, draft] : items;
@@ -600,7 +602,7 @@ export function DrawingCanvasModal() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <button
               type="button"
-              title="Undo"
+              title={t('common.undo')}
               disabled={items.length === 0}
               onClick={handleUndo}
               style={{
@@ -621,7 +623,7 @@ export function DrawingCanvasModal() {
             </button>
             <button
               type="button"
-              title="Redo"
+              title={t('common.redo')}
               disabled={redoStack.length === 0}
               onClick={handleRedo}
               style={{
@@ -642,7 +644,7 @@ export function DrawingCanvasModal() {
             </button>
             <button
               type="button"
-              title="Clear"
+              title={t('common.clear')}
               disabled={items.length === 0}
               onClick={handleClear}
               style={{
@@ -698,7 +700,7 @@ export function DrawingCanvasModal() {
                 opacity: saving ? 0.65 : 1,
               }}
             >
-              {saving ? 'Saving…' : 'Save'}
+              {saving ? t('common.saving') : t('common.save')}
             </button>
           </div>
         </div>

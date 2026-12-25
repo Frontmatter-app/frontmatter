@@ -1,6 +1,7 @@
 import { Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { showNativePrompt } from '../../components/PromptDialog';
+import { t } from '../../i18n';
 import type { FormatCommand } from './types';
 
 function wrapDouble(view: EditorView, ch: string): void {
@@ -183,14 +184,14 @@ export function applyImage(view: EditorView, url: string, alt?: string): void {
 }
 
 async function promptLink(view: EditorView): Promise<void> {
-  const url = await showNativePrompt('Insert Link', 'Enter the URL', 'https://');
+  const url = await showNativePrompt(t('formatting.insertLinkTitle'), t('formatting.enterUrlPrompt'), 'https://');
   if (url) applyLink(view, url);
 }
 
 async function promptImage(view: EditorView): Promise<void> {
-  const url = await showNativePrompt('Insert Image', 'Enter image URL', 'https://');
+  const url = await showNativePrompt(t('selectionToolbar.insertImageTitle'), t('selectionToolbar.enterImageUrl'), 'https://');
   if (!url) return;
-  const alt = await showNativePrompt('Insert Image', 'Enter alt text (optional)');
+  const alt = await showNativePrompt(t('selectionToolbar.insertImageTitle'), t('selectionToolbar.enterAltText'));
   applyImage(view, url, alt || undefined);
 }
 

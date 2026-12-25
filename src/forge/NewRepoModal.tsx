@@ -12,6 +12,7 @@
  * every screen downstream would have to carry a case for.
  */
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { DsButton, DsField, DsInput, DsSelect, DsModal, DsToggle } from '../design/components';
 import { forgeFor } from './useForgeConnection';
 import type { ForgeOrganization, Repo } from './types';
@@ -34,6 +35,7 @@ interface Props {
 const VALID_NAME = /^[A-Za-z0-9._-]+$/;
 
 export function NewRepoModal({ open, onClose, onCreated }: Props) {
+  const { t } = useTranslation();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [owner, setOwner] = useState('');
@@ -75,7 +77,7 @@ export function NewRepoModal({ open, onClose, onCreated }: Props) {
   const nameError =
     trimmed.length === 0 || VALID_NAME.test(trimmed)
       ? null
-      : 'Use letters, digits, hyphens, underscores and dots only.';
+      : t('forge.newRepo.nameInvalid');
 
   const submit = async () => {
     if (!trimmed || nameError) return;
@@ -92,7 +94,7 @@ export function NewRepoModal({ open, onClose, onCreated }: Props) {
       onCreated(repo);
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not create the repository.');
+      setError(cause instanceof Error ? cause.message : t('forge.newRepo.createFailed'));
     } finally {
       setIsCreating(false);
     }
@@ -102,30 +104,30 @@ export function NewRepoModal({ open, onClose, onCreated }: Props) {
     <DsModal
       open={open}
       onClose={onClose}
-      title="New collaborative space"
-      subtitle="A repository everyone you invite can write in together."
+      title={t('forge.newRepo.title')}
+      subtitle={t('forge.newRepo.subtitle')}
       footer={
         <>
           <DsButton variant="ghost" onClick={onClose} disabled={isCreating}>
-            Cancel
+            {t('common.cancel')}
           </DsButton>
           <DsButton
             variant="primary"
             onClick={() => void submit()}
             disabled={isCreating || !trimmed || nameError !== null}
           >
-            {isCreating ? 'Creating…' : 'Create'}
+            {isCreating ? t('common.creating') : t('common.create')}
           </DsButton>
         </>
       }
     >
       <div className="new-repo">
-        <DsField label="Name" error={nameError ?? undefined}>
+        <DsField label={t('forge.newRepo.nameLabel')} error={nameError ?? undefined}>
           {(fieldProps) => (
             <DsInput
               {...fieldProps}
               value={name}
-              placeholder="handbook"
+              placeholder={t('forge.newRepo.namePlaceholder')}
               disabled={isCreating}
               autoFocus
               onChange={(event) => setName(event.target.value)}
@@ -141,8 +143,8 @@ export function NewRepoModal({ open, onClose, onCreated }: Props) {
 
         {organizations.length > 0 && (
           <DsField
-            label="Owner"
-            hint="A repository cannot be moved later without breaking every clone."
+            label={t('forge.newRepo.ownerLabel')}
+            hint={t('forge.newRepo.ownerHint')}
           >
             {(fieldProps) => (
               <DsSelect
@@ -151,7 +153,7 @@ export function NewRepoModal({ open, onClose, onCreated }: Props) {
                 disabled={isCreating}
                 onChange={(event) => setOwner(event.target.value)}
               >
-                <option value="">{ownLogin ?? 'My account'}</option>
+                <option value="">{ownLogin ?? t('forge.newRepo.myAccount')}</option>
                 {organizations.map((organization) => (
                   <option key={organization.login} value={organization.login}>
                     {organization.login}
@@ -162,12 +164,12 @@ export function NewRepoModal({ open, onClose, onCreated }: Props) {
           </DsField>
         )}
 
-        <DsField label="Description" hint="Optional.">
+        <DsField label={t('forge.newRepo.descriptionLabel')} hint={t('common.optional')}>
           {(fieldProps) => (
             <DsInput
               {...fieldProps}
               value={description}
-              placeholder="What this space is for"
+              placeholder={t('forge.newRepo.descriptionPlaceholder')}
               disabled={isCreating}
               onChange={(event) => setDescription(event.target.value)}
             />
@@ -179,13 +181,12 @@ export function NewRepoModal({ open, onClose, onCreated }: Props) {
             checked={isPrivate}
             onChange={setIsPrivate}
             disabled={isCreating}
-            label="Private repository"
+            label={t('forge.newRepo.privateToggleAria')}
           />
           <div>
-            <p className="new-repo__toggle-label">Private</p>
+            <p className="new-repo__toggle-label">{t('forge.newRepo.privateLabel')}</p>
             <p className="new-repo__toggle-hint">
-              Only you and the people you invite can see it. Default, because a space made for a
-              few named people is rarely meant for everyone.
+              {t('forge.newRepo.privateHint')}
             </p>
           </div>
         </div>

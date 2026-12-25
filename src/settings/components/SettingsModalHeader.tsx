@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Code, Layout, Search, X } from 'lucide-react';
 import { DsButton } from '../../design/components';
 
@@ -16,6 +17,7 @@ export function SettingsModalHeader({
   onSearchChange,
   onClose,
 }: SettingsModalHeaderProps) {
+  const { t } = useTranslation();
   return (
     <div
       className="flex items-center justify-between gap-4 px-6 py-3 border-b flex-shrink-0"
@@ -29,7 +31,7 @@ export function SettingsModalHeader({
           className="font-medium text-base select-none whitespace-nowrap"
           style={{ color: 'var(--ds-fg)' }}
         >
-          Settings
+          {t('settings.title')}
         </h2>
 
         <div className="relative flex-1 min-w-0">
@@ -45,8 +47,8 @@ export function SettingsModalHeader({
           />
           <input
             type="text"
-            placeholder="Search"
-            aria-label="Search settings"
+            placeholder={t('common.search')}
+            aria-label={t('settings.searchAriaLabel')}
             value={searchQuery}
             onChange={(event) => onSearchChange(event.target.value)}
             className="ds-input"
@@ -62,7 +64,7 @@ export function SettingsModalHeader({
             <button
               type="button"
               onClick={() => onSearchChange('')}
-              aria-label="Clear search"
+              aria-label={t('common.clearSearch')}
               className="absolute p-0.5 rounded cursor-pointer opacity-60 hover:opacity-100 transition-opacity bg-transparent"
               style={{
                 color: 'var(--ds-fg-secondary)',
@@ -98,7 +100,7 @@ export function SettingsModalHeader({
             }}
           >
             <Layout className="w-3.5 h-3.5" aria-hidden="true" />
-            UI
+            {t('settings.modeUi')}
           </button>
           <button
             type="button"
@@ -112,11 +114,11 @@ export function SettingsModalHeader({
             }}
           >
             <Code className="w-3.5 h-3.5" aria-hidden="true" />
-            JSON
+            {t('settings.modeJson')}
           </button>
         </div>
 
-        <DsButton variant="ghost" iconOnly aria-label="Close" onClick={onClose}>
+        <DsButton variant="ghost" iconOnly aria-label={t('common.close')} onClick={onClose}>
           <X className="w-4 h-4" aria-hidden="true" />
         </DsButton>
       </div>

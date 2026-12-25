@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { DsToggle } from '../../../design/components';
 import { useSettingsStore, DEFAULT_LIVE_PREVIEW, DEFAULT_LIVE_PREVIEW_HIDE_SYNTAX } from '../../settingsStore';
 import type { LivePreviewElementKey, LivePreviewHideSyntaxKey } from '../../settingsStore';
@@ -26,6 +27,7 @@ const ITEMS: { key: LivePreviewElementKey; label: string; desc: string }[] = [
 ];
 
 export function LivePreviewSettings({ matches }: Props) {
+  const { t } = useTranslation();
   const { settings, updateSettings } = useSettingsStore();
   const livePreview = settings.livePreview;
 
@@ -71,8 +73,9 @@ export function LivePreviewSettings({ matches }: Props) {
 
   return (
     <div className="flex flex-col">
-      {ITEMS.map(({ key, label, desc }) =>
-        matches(label, desc, `livePreview.${key}`) ? (
+      {ITEMS.map(({ key, desc }) => {
+        const label = t(`settings.livePreview.items.${key}`);
+        return matches(label, desc, `livePreview.${key}`) ? (
           <SettingRow
             key={key}
             settingKey={`livePreview.${key}`}
@@ -99,7 +102,7 @@ export function LivePreviewSettings({ matches }: Props) {
                     boxShadow: 'var(--ds-ring)',
                   }}
                 >
-                  Hide syntax
+                  {t('settings.livePreview.hideSyntax')}
                 </button>
               )}
               <DsToggle
@@ -109,8 +112,8 @@ export function LivePreviewSettings({ matches }: Props) {
               />
             </div>
           </SettingRow>
-        ) : null,
-      )}
+        ) : null;
+      })}
     </div>
   );
 }

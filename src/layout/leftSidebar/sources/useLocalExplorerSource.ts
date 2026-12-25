@@ -7,6 +7,7 @@
  */
 
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { invoke } from '../../../filesystem/tauriCommands';
 import { showAlertDialog, showConfirmDialog } from '../../../lib/tauriDialog';
 import { guardRepoAuth, guardRepoPermission } from '../../../permissions/permissionGuards';
@@ -39,6 +40,7 @@ const parentDirOf = (path: string) => {
 };
 
 export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource {
+  const { t } = useTranslation();
   const {
     workspacePath, directoryTree, isRepoContext, user, perms,
     openFileFromPath, createFileInWorkspace, createFolderInWorkspace,
@@ -77,14 +79,14 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
 
     return {
       id: 'local',
-      label: 'Files',
+      label: t('explorer.filesLabel'),
       tree,
       capabilities,
-      emptyMessage: 'This folder is empty.',
-      unavailableMessage: workspacePath ? undefined : 'No folder open.',
+      emptyMessage: t('explorer.folderEmptyMessage'),
+      unavailableMessage: workspacePath ? undefined : t('explorer.noFolderOpen'),
       onActivate: workspacePath ? undefined : openWorkspace,
-      activateLabel: 'Open Folder',
-      headerAction: { label: 'Open a different folder', run: openWorkspace },
+      activateLabel: t('explorer.openFolder'),
+      headerAction: { label: t('explorer.openDifferentFolder'), run: openWorkspace },
 
       open: async (node) => {
         if (node.isDir) return;
@@ -95,14 +97,14 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
         }
         if (kind === 'unsupported') {
           const reveal = await showConfirmDialog(
-            'Unsupported File',
-            `"${node.name}" cannot be opened in the editor. Reveal it in your file manager instead?`,
+            t('explorer.dialogs.unsupportedFileTitle'),
+            t('explorer.dialogs.unsupportedFileMessage', { name: node.name }),
           );
           if (reveal) {
             try {
               await invoke('reveal_in_folder', { path: node.path });
             } catch (e) {
-              await showAlertDialog('Error', `Failed to reveal file: ${e}`);
+              await showAlertDialog(t('common.error'), t('explorer.dialogs.revealFailed', { error: String(e) }));
             }
           }
           return;
@@ -117,7 +119,10 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
         try {
           await createFileInWorkspace(dir, name);
         } catch (e) {
-          await showAlertDialog('Create File Failed', `Could not create file: ${e}`);
+          await showAlertDialog(
+            t('explorer.dialogs.createFileFailedTitle'),
+            t('explorer.dialogs.createFileFailedMessage', { error: String(e) }),
+          );
         }
       },
 
@@ -128,7 +133,10 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
         try {
           await createFolderInWorkspace(dir, name);
         } catch (e) {
-          await showAlertDialog('Create Folder Failed', `Could not create folder: ${e}`);
+          await showAlertDialog(
+            t('explorer.dialogs.createFolderFailedTitle'),
+            t('explorer.dialogs.createFolderFailedMessage', { error: String(e) }),
+          );
         }
       },
 
@@ -140,15 +148,18 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
           await invoke('move_or_rename_on_disk', { oldPath: node.path, newPath: destination });
           await refreshDirectoryTree();
         } catch (e) {
-          await showAlertDialog('Rename Failed', `Rename failed: ${e}`);
+          await showAlertDialog(
+            t('explorer.dialogs.renameFailedTitle'),
+            t('explorer.dialogs.renameFailedMessage', { error: String(e) }),
+          );
         }
       },
 
       remove: async (node) => {
         if (!(await guard('delete files', capabilities.deleteFile))) return;
         const confirmed = await showConfirmDialog(
-          node.isDir ? 'Delete Folder' : 'Delete File',
-          `Delete "${node.name}"? This cannot be undone.`,
+          node.isDir ? t('explorer.dialogs.deleteFolderTitle') : t('explorer.dialogs.deleteFileTitle'),
+          t('explorer.dialogs.deleteConfirmMessage', { name: node.name }),
         );
         if (!confirmed) return;
         await deleteFileOrFolderFromWorkspace(node.path);
@@ -162,7 +173,7 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
         // Dropping a folder inside itself would move the tree out from under
         // the drop target; `fs::rename` reports this as a generic OS error.
         if (node.isDir && isDescendantPath(node.path, dir)) {
-          await showAlertDialog('Move Failed', 'A folder cannot be moved inside itself.');
+          await showAlertDialog(t('explorer.dialogs.moveFailedTitle'), t('explorer.dialogs.moveIntoSelfMessage'));
           return;
         }
 
@@ -172,7 +183,10 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
           await invoke('move_or_rename_on_disk', { oldPath: node.path, newPath: destination });
           await refreshDirectoryTree();
         } catch (e) {
-          await showAlertDialog('Move Failed', `Move failed: ${e}`);
+          await showAlertDialog(
+            t('explorer.dialogs.moveFailedTitle'),
+            t('explorer.dialogs.moveFailedMessage', { error: String(e) }),
+          );
         }
       },
 
@@ -180,12 +194,12 @@ export function useLocalExplorerSource(opts: LocalSourceOptions): ExplorerSource
         try {
           await invoke('reveal_in_folder', { path: node.path });
         } catch (e) {
-          await showAlertDialog('Error', `Failed to reveal in Finder: ${e}`);
+          await showAlertDialog(t('common.error'), t('explorer.dialogs.revealInFinderFailed', { error: String(e) }));
         }
       },
     };
   }, [
-    tree, capabilities, workspacePath, isRepoContext, user, openWorkspace,
+    t, tree, capabilities, workspacePath, isRepoContext, user, openWorkspace,
     openFileFromPath, createFileInWorkspace, createFolderInWorkspace,
     deleteFileOrFolderFromWorkspace, refreshDirectoryTree,
   ]);

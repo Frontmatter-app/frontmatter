@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Check, Code } from 'lucide-react';
 import { DEFAULT_SETTINGS, Settings } from '../settingsStore';
 import { showConfirmDialog } from '../../lib/tauriDialog';
@@ -15,6 +16,7 @@ export function JsonSettingsEditor({
   onJsonChange,
   onResetAll,
 }: JsonSettingsEditorProps) {
+  const { t } = useTranslation();
   return (
     <div className="h-full flex flex-col gap-4">
       <div className="flex items-center justify-between border-b theme-border pb-3">
@@ -24,17 +26,17 @@ export function JsonSettingsEditor({
             settings.json
           </h3>
           <p className="text-xs opacity-50 mt-1 select-none">
-            Directly edit configuration values. Syntactical changes are parsed and validated in real-time.
+            {t('settings.json.description')}
           </p>
         </div>
         <button
           onClick={async () => {
-            const confirmed = await showConfirmDialog('Reset Settings', 'Reset ALL settings to default values? This cannot be undone.');
+            const confirmed = await showConfirmDialog(t('settings.json.resetConfirmTitle'), t('settings.json.resetConfirmMessage'));
             if (confirmed) onResetAll(DEFAULT_SETTINGS);
           }}
           className="py-1 px-3 theme-bg-danger-soft theme-hover-bg-danger-soft border theme-border-danger-soft theme-text-danger theme-hover-text-danger rounded-xl font-bold text-xs select-none cursor-pointer"
         >
-          Reset All Defaults
+          {t('settings.json.resetAllDefaults')}
         </button>
       </div>
 
@@ -47,18 +49,18 @@ export function JsonSettingsEditor({
             fontFamily: 'var(--font-mono), monospace',
             lineHeight: '1.6',
           }}
-          placeholder="// Settings JSON loading..."
+          placeholder={t('settings.json.placeholder')}
           spellCheck={false}
         />
 
         {jsonError && (
           <div className="mt-3 p-4 rounded-xl theme-bg-danger-soft border theme-border-danger-soft theme-text-danger font-mono text-[11px] leading-relaxed select-none">
-            <strong>Syntax Error:</strong> {jsonError}
+            <strong>{t('settings.json.syntaxError')}</strong> {jsonError}
           </div>
         )}
         {!jsonError && (
           <div className="mt-3 p-3.5 rounded-xl bg-[var(--editor-secondary-bg)] border border-[var(--editor-fenced-code-border)] text-[var(--ds-success,var(--editor-link-color))] font-semibold text-[11px] select-none flex items-center gap-1.5">
-            <Check className="w-3.5 h-3.5" /> settings.json parsed successfully. App configuration synchronized.
+            <Check className="w-3.5 h-3.5" /> {t('settings.json.parsedSuccess')}
           </div>
         )}
       </div>

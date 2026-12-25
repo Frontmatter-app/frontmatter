@@ -61,9 +61,9 @@ export const SETTINGS_NAV: SettingsGroupSpec[] = [
       {
         id: 'appearance',
         label: 'Appearance',
-        description: 'Themes, icon style, and custom colour overrides.',
+        description: 'Language, themes, icon style, and custom colour overrides.',
         icon: Palette,
-        keywords: ['dark', 'light', 'theme', 'icon', 'colour', 'color', 'accent', 'highlight', 'palette'],
+        keywords: ['language', 'locale', 'i18n', 'translation', 'dark', 'light', 'theme', 'icon', 'colour', 'color', 'accent', 'highlight', 'palette'],
       },
       {
         id: 'localModel',

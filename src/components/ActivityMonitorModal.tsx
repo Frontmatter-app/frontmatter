@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { DsModal } from '../design/components';
 import { RecentActivityDashboard } from '../settings/metrics/RecentActivityDashboard';
 
@@ -12,6 +13,7 @@ export function ActivityMonitorModal({
   isOpen,
   onClose,
 }: ActivityMonitorModalProps) {
+  const { t } = useTranslation();
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -25,7 +27,7 @@ export function ActivityMonitorModal({
     <DsModal
       open={isOpen}
       onClose={onClose}
-      title="Activity Monitor"
+      title={t('activityMonitor.title')}
       wide
     >
       <div className="pt-2 pb-2">

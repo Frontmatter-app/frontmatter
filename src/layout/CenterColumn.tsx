@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useWorkspace } from '../workspace/WorkspaceProvider';
 import { registry } from '../yjs/DocumentRegistry';
 import * as Y from 'yjs';
@@ -19,13 +20,14 @@ import { EditorSkeleton } from '../design/SkeletonLoader';
 import { EmptyDocumentState } from './EmptyDocumentState';
 
 export function CenterColumn({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  const { t } = useTranslation();
   const {
     openTabs, currentDocumentId, activeVersionId, setActiveVersionId,
     documents, workspacePath, openDocument, createDocument,
   } = useWorkspace();
   const [ydoc, setYdoc] = useState<Y.Doc | null>(null);
   const [stage, setStage] = useState<Stage>('write');
-  const [title, setTitle] = useState("Untitled Document");
+  const [title, setTitle] = useState<string>(() => t('common.untitledDocument'));
   const [focusMode, setFocusMode] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
 
@@ -55,8 +57,8 @@ export function CenterColumn({ className, style }: { className?: string; style?:
         setStage(metaStage);
 
         const updateTitle = () => {
-          const t = doc.getMap('meta').get('title') as string;
-          setTitle(t || "Untitled Document");
+          const docTitle = doc.getMap('meta').get('title') as string;
+          setTitle(docTitle || t('common.untitledDocument'));
         };
 
         updateTitle();
@@ -64,8 +66,8 @@ export function CenterColumn({ className, style }: { className?: string; style?:
         metaObserver = () => {
           const s = doc.getMap('meta').get('stage') as Stage;
           if (s) setStage(s);
-          const t = doc.getMap('meta').get('title') as string;
-          if (t !== undefined) setTitle(t || "Untitled Document");
+          const docTitle = doc.getMap('meta').get('title') as string;
+          if (docTitle !== undefined) setTitle(docTitle || t('common.untitledDocument'));
         };
         doc.getMap('meta').observe(metaObserver);
       }
@@ -273,7 +275,7 @@ export function CenterColumn({ className, style }: { className?: string; style?:
         {showBackToTop && (
           <button
             onClick={scrollToTop}
-            title="Back to top"
+            title={t('emptyState.backToTop')}
             className="absolute bottom-6 right-6 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer z-10 border border-[var(--ds-border,var(--editor-fenced-code-border))] bg-[var(--editor-bg-color)] text-[var(--editor-text-color)] opacity-70 hover:opacity-100"
           >
             <ArrowUp style={{ width: '14px', height: '14px' }} />

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Check, Wand2, X } from "lucide-react";
 import { correctionEdits, type CorrectionEdit } from "../../review/correctDocument";
 import { reviewActionClass } from "./reviewCards";
@@ -14,16 +15,16 @@ interface CorrectionPreviewModalProps {
   onApply: (edits: CorrectionEdit[], options: { trackChanges: boolean }) => void;
 }
 
-const RULE_LABELS: Record<string, string> = {
-  typo: "Typo",
-  capitalize: "Capitalize",
-  "pronoun-i": "Pronoun I",
-  "double-space": "Spacing",
-  ellipsis: "Ellipsis",
-  "em-dash": "Em dash",
-  "en-dash": "En dash",
-  "double-quote": "Quotes",
-  "single-quote": "Quotes",
+const RULE_LABEL_KEYS: Record<string, 'correctionPreview.rules.typo' | 'correctionPreview.rules.capitalize' | 'correctionPreview.rules.pronounI' | 'correctionPreview.rules.doubleSpace' | 'correctionPreview.rules.ellipsis' | 'correctionPreview.rules.emDash' | 'correctionPreview.rules.enDash' | 'correctionPreview.rules.doubleQuote' | 'correctionPreview.rules.singleQuote'> = {
+  typo: "correctionPreview.rules.typo",
+  capitalize: "correctionPreview.rules.capitalize",
+  "pronoun-i": "correctionPreview.rules.pronounI",
+  "double-space": "correctionPreview.rules.doubleSpace",
+  ellipsis: "correctionPreview.rules.ellipsis",
+  "em-dash": "correctionPreview.rules.emDash",
+  "en-dash": "correctionPreview.rules.enDash",
+  "double-quote": "correctionPreview.rules.doubleQuote",
+  "single-quote": "correctionPreview.rules.singleQuote",
 };
 
 function contextSnippet(source: string, from: number, to: number): { before: string; after: string } {
@@ -44,6 +45,7 @@ export function CorrectionPreviewModal({
   onClose,
   onApply,
 }: CorrectionPreviewModalProps) {
+  const { t } = useTranslation();
   const [includeSmartPunct, setIncludeSmartPunct] = useState(defaultSmartPunctuation);
   const [trackAsSuggestions, setTrackAsSuggestions] = useState(defaultTrackChanges);
   const [excluded, setExcluded] = useState<Set<number>>(new Set());
@@ -103,12 +105,12 @@ export function CorrectionPreviewModal({
           <div className="flex items-center gap-2">
             <Wand2 className="w-4 h-4 text-[var(--editor-text-color)] opacity-80" />
             <h3 className="text-sm font-semibold text-[var(--editor-text-color)]">
-              Correct draft ({selectedEdits.length}/{edits.length})
+              {t('correctionPreview.title', { selected: selectedEdits.length, total: edits.length })}
             </h3>
           </div>
           <button
             type="button"
-            title="Close"
+            title={t('common.close')}
             onClick={onClose}
             className="p-1 rounded theme-hover-bg-subtle text-[var(--editor-text-color)] opacity-70 hover:opacity-100 cursor-pointer"
           >
@@ -124,7 +126,7 @@ export function CorrectionPreviewModal({
               onChange={(e) => setIncludeSmartPunct(e.target.checked)}
               className="theme-accent-primary"
             />
-            Smart punctuation
+            {t('correctionPreview.smartPunctuation')}
           </label>
           <label className="flex items-center gap-1.5 cursor-pointer select-none">
             <input
@@ -133,7 +135,7 @@ export function CorrectionPreviewModal({
               onChange={(e) => setTrackAsSuggestions(e.target.checked)}
               className="theme-accent-primary"
             />
-            Track as suggestions
+            {t('correctionPreview.trackAsSuggestions')}
           </label>
           {edits.length > 0 && (
             <button
@@ -141,7 +143,7 @@ export function CorrectionPreviewModal({
               onClick={toggleAll}
               className="ml-auto text-[10px] font-semibold opacity-75 hover:opacity-100 cursor-pointer"
             >
-              {selectedEdits.length === edits.length ? "Clear all" : "Select all"}
+              {selectedEdits.length === edits.length ? t('correctionPreview.clearAll') : t('correctionPreview.selectAll')}
             </button>
           )}
         </div>
@@ -149,7 +151,7 @@ export function CorrectionPreviewModal({
         <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-1.5">
           {edits.length === 0 ? (
             <div className="py-10 text-center text-xs theme-text-meta">
-              No unambiguous corrections found.
+              {t('correctionPreview.noCorrectionsFound')}
             </div>
           ) : (
             edits.map((edit, idx) => {
@@ -169,7 +171,7 @@ export function CorrectionPreviewModal({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-0.5">
                       <span className="text-[9px] font-bold uppercase tracking-wider opacity-60">
-                        {RULE_LABELS[edit.rule] ?? edit.rule}
+                        {RULE_LABEL_KEYS[edit.rule] ? t(RULE_LABEL_KEYS[edit.rule]) : edit.rule}
                       </span>
                     </div>
                     <div className="font-mono text-[11px] break-words">
@@ -192,7 +194,7 @@ export function CorrectionPreviewModal({
 
         <div className="flex items-center justify-end gap-2 px-4 py-3 border-t theme-border-soft">
           <button type="button" onClick={onClose} className={reviewActionClass}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -201,7 +203,7 @@ export function CorrectionPreviewModal({
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-md theme-bg-primary theme-hover-bg-primary disabled:opacity-40 disabled:cursor-not-allowed theme-text-contrast text-[11px] font-semibold cursor-pointer transition-colors"
           >
             <Check className="w-3.5 h-3.5" />
-            Apply {selectedEdits.length}
+            {t('correctionPreview.applyCount', { count: selectedEdits.length })}
           </button>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useLayoutEffect, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { EditorView } from '@codemirror/view';
 import { formatCommands, applyImage } from '../editor/formatting/commands';
 import { showNativePrompt } from './PromptDialog';
@@ -82,6 +83,7 @@ function computeToolbarPosition(
 }
 
 export function SelectionToolbar({ view, from, to, onClose, documentId, imageContext }: SelectionToolbarProps) {
+  const { t } = useTranslation();
   const isDrawingOpen = useDrawingStore((s) => s.isOpen);
   const ref = useRef<HTMLDivElement>(null);
   const submenuRef = useRef<HTMLDivElement>(null);
@@ -166,9 +168,9 @@ export function SelectionToolbar({ view, from, to, onClose, documentId, imageCon
     if (!view) return;
     setImageMenuOpen(false);
     onCloseRef.current();
-    const url = await showNativePrompt('Insert Image', 'Enter image URL');
+    const url = await showNativePrompt(t('selectionToolbar.insertImageTitle'), t('selectionToolbar.enterImageUrl'));
     if (url) {
-      const alt = await showNativePrompt('Insert Image', 'Enter alt text (optional)');
+      const alt = await showNativePrompt(t('selectionToolbar.insertImageTitle'), t('selectionToolbar.enterAltText'));
       let finalUrl = url;
       if (imageContext && (url.startsWith('http://') || url.startsWith('https://'))) {
         try {
@@ -286,7 +288,7 @@ export function SelectionToolbar({ view, from, to, onClose, documentId, imageCon
           <button
             key={cmd.id}
             type="button"
-            title={`${cmd.label}${cmd.shortcut ? ` (${cmd.shortcut})` : ''}`}
+            title={`${t(`formatting.${cmd.id}` as 'formatting.bold', { defaultValue: cmd.label })}${cmd.shortcut ? ` (${cmd.shortcut})` : ''}`}
             onMouseDown={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -336,9 +338,9 @@ export function SelectionToolbar({ view, from, to, onClose, documentId, imageCon
             userSelect: 'none',
           }}
         >
-          {menuItem('Enter URL', handleEnterUrl)}
-          {menuItem('Choose from computer', handleChooseFile)}
-          {menuItem('Open Drawing Canvas', handleWhiteboard)}
+          {menuItem(t('selectionToolbar.enterUrl'), handleEnterUrl)}
+          {menuItem(t('selectionToolbar.chooseFromComputer'), handleChooseFile)}
+          {menuItem(t('selectionToolbar.openDrawingCanvas'), handleWhiteboard)}
         </div>
       )}
     </>,

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
 import { Compartment } from '@codemirror/state';
@@ -19,6 +20,7 @@ const WIDTH_MAP: Record<string, string> = {
 };
 
 export function DraftView({ ydoc }: { ydoc: Y.Doc; title?: string }) {
+  const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<EditorHandle | null>(null);
   const spellCheckCompartmentRef = useRef<Compartment>(new Compartment());
@@ -60,7 +62,7 @@ export function DraftView({ ydoc }: { ydoc: Y.Doc; title?: string }) {
       awareness,
       [
         draftTheme,
-        placeholder('Draft freely...'),
+        placeholder(t('draft.placeholder')),
         spellCheckCompartmentRef.current.of(
           EditorView.contentAttributes.of({ spellcheck: String(settings.spellCheck ?? true) })
         ),

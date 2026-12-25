@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { SidebarSection } from './SidebarSection';
 
 interface OutlineViewProps {
@@ -14,9 +15,10 @@ interface OutlineViewProps {
  * files while writing meant switching back and forth.
  */
 export function OutlineView({ outline, hasDocument }: OutlineViewProps) {
+  const { t } = useTranslation();
   return (
     <SidebarSection
-      label="Outline"
+      label={t('outline.label')}
       badge={
         outline.length > 0
           ? <span className="text-[10px] font-medium theme-text-meta tabular-nums">{outline.length}</span>
@@ -25,9 +27,9 @@ export function OutlineView({ outline, hasDocument }: OutlineViewProps) {
     >
       <div className="flex flex-col gap-0.5">
         {!hasDocument ? (
-          <p className="text-xs theme-text-meta italic px-2 py-1">Open a document to see its outline.</p>
+          <p className="text-xs theme-text-meta italic px-2 py-1">{t('outline.openDocumentHint')}</p>
         ) : outline.length === 0 ? (
-          <p className="text-xs theme-text-meta italic px-2 py-1">No headings yet.</p>
+          <p className="text-xs theme-text-meta italic px-2 py-1">{t('outline.noHeadingsYet')}</p>
         ) : (
           outline.map(section => {
             const lineIndex = parseInt(section.id.replace('sec-', ''), 10);

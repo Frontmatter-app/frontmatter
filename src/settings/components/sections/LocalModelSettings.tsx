@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Check, Download, Loader2, Sparkles, Trash2, X } from "lucide-react";
 import { DsSelect } from "../../../design/components";
 import { useSettingsStore, DEFAULT_SETTINGS } from "../../settingsStore";
@@ -35,6 +36,7 @@ function formatSize(bytes: number): string {
 }
 
 export function LocalModelSettings() {
+  const { t } = useTranslation();
   const settings = useSettingsStore((s) => s.settings);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
   const profile = useWriterProfileStore((s) => s.profile);
@@ -81,7 +83,7 @@ export function LocalModelSettings() {
         updateSettings({ localLlmModelId: info.id, localLlmEnabled: true });
       }
       await refresh();
-      showToast(`Downloaded ${info.name}.`);
+      showToast(t("settings.localModel.downloadedToast", { name: info.name }));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (!msg.toLowerCase().includes("cancel")) {
@@ -102,7 +104,7 @@ export function LocalModelSettings() {
         updateSettings({ localLlmModelId: null, localLlmEnabled: false });
       }
       await refresh();
-      showToast(`Deleted ${model.name}.`);
+      showToast(t("settings.localModel.deletedToast", { name: model.name }));
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     }
@@ -119,13 +121,13 @@ export function LocalModelSettings() {
     <div className="flex flex-col gap-4">
       <h3 className="text-base font-bold flex items-center gap-2">
         <Sparkles className="w-5 h-5 text-[var(--editor-link-color)]" />
-        Local Model
+        {t("settings.localModel.title")}
       </h3>
 
       <SettingRow
         settingKey="localLlmEnabled"
-        label="Deep Check"
-        description="Run grammar and rewrite checks on this machine with llama.cpp."
+        label={t("settings.localModel.deepCheck")}
+        description={t("settings.localModel.deepCheckDesc")}
         modified={settings.localLlmEnabled !== DEFAULT_SETTINGS.localLlmEnabled}
         onReset={() => updateSettings({ localLlmEnabled: DEFAULT_SETTINGS.localLlmEnabled })}
       >
@@ -135,25 +137,25 @@ export function LocalModelSettings() {
           className="cursor-pointer py-1.5 px-3 theme-bg-subtle border theme-border rounded-xl font-medium text-xs flex items-center gap-2 select-none theme-hover-bg-warm"
         >
           <span className={`w-2 h-2 rounded-full ${settings.localLlmEnabled ? "theme-bg-success" : "theme-bg-meta"}`} />
-          {settings.localLlmEnabled ? "Enabled" : "Disabled"}
+          {settings.localLlmEnabled ? t("common.enabled") : t("common.disabled")}
         </button>
       </SettingRow>
 
       <SettingRow
         settingKey="localLlmLanguage"
-        label="Language"
-        description="Keep corrections in this language without translating."
+        label={t("settings.localModel.language")}
+        description={t("settings.localModel.languageDesc")}
         modified={settings.localLlmLanguage !== DEFAULT_SETTINGS.localLlmLanguage}
         onReset={() => updateSettings({ localLlmLanguage: DEFAULT_SETTINGS.localLlmLanguage })}
       >
         <DsSelect
-          aria-label="Language"
+          aria-label={t("settings.localModel.language")}
           value={settings.localLlmLanguage}
           onChange={(e) => updateSettings({ localLlmLanguage: e.target.value })}
         >
           {LOCAL_MODEL_LANGUAGES.map((lang) => (
             <option key={lang.value} value={lang.value}>
-              {lang.label}
+              {lang.value === "auto" ? t("settings.localModel.autoDetect") : lang.label}
             </option>
           ))}
         </DsSelect>
@@ -161,7 +163,7 @@ export function LocalModelSettings() {
 
       {runtimeUnavailable && (
         <div className="rounded-xl border theme-border-warning-soft theme-bg-warning-soft px-3 py-2 text-[11px] leading-relaxed theme-text-warning">
-          Built without <span className="font-mono">local-llm</span> (requires <span className="font-mono">cmake</span>). Rebuild with <span className="font-mono">--features local-llm</span> to run inference.
+          {t("settings.localModel.runtimeUnavailablePrefix")} <span className="font-mono">local-llm</span> ({t("settings.localModel.runtimeUnavailableRequires")} <span className="font-mono">cmake</span>). {t("settings.localModel.runtimeUnavailableRebuild")} <span className="font-mono">--features local-llm</span> {t("settings.localModel.runtimeUnavailableSuffix")}
         </div>
       )}
 
@@ -173,7 +175,7 @@ export function LocalModelSettings() {
 
       {loading ? (
         <div className="flex items-center gap-2 text-xs opacity-60 py-2">
-          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading models…
+          <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t("settings.localModel.loadingModels")}
         </div>
       ) : (
         <div className="flex flex-col gap-2">
@@ -197,18 +199,18 @@ export function LocalModelSettings() {
                       <span className="text-xs font-semibold">{model.name}</span>
                       {model.recommended && (
                         <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded theme-bg-tint theme-text-primary">
-                          Recommended
+                          {t("settings.localModel.recommended")}
                         </span>
                       )}
                       {isActive && (
                         <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded theme-bg-success-soft theme-text-success">
-                          Active
+                          {t("settings.localModel.active")}
                         </span>
                       )}
                     </div>
                     <div className="text-[11px] opacity-70 mt-0.5">{model.description}</div>
                     <div className="text-[10px] opacity-55 mt-1 font-mono">
-                      {formatSize(model.sizeBytes)} &middot; ~{(model.ramMb / 1000).toFixed(1)} GB RAM &middot; {model.languages}
+                      {formatSize(model.sizeBytes)} &middot; ~{(model.ramMb / 1000).toFixed(1)} {t("settings.localModel.ramSuffix")} &middot; {model.languages}
                     </div>
                   </div>
 
@@ -219,7 +221,7 @@ export function LocalModelSettings() {
                         onClick={() => void handleCancel(model.id)}
                         className="cursor-pointer py-1 px-2.5 rounded-lg border theme-border theme-bg-subtle text-[11px] font-medium flex items-center gap-1 theme-hover-bg-warm"
                       >
-                        <X className="w-3 h-3" /> Cancel
+                        <X className="w-3 h-3" /> {t("common.cancel")}
                       </button>
                     ) : model.downloaded ? (
                       <>
@@ -229,12 +231,12 @@ export function LocalModelSettings() {
                             onClick={() => handleSelect(model.id)}
                             className="cursor-pointer py-1 px-2.5 rounded-lg theme-bg-primary theme-hover-bg-primary theme-text-contrast text-[11px] font-medium flex items-center gap-1"
                           >
-                            <Check className="w-3 h-3" /> Use
+                            <Check className="w-3 h-3" /> {t("settings.localModel.use")}
                           </button>
                         )}
                         <button
                           type="button"
-                          title={`Delete ${model.name}`}
+                          title={t("settings.localModel.deleteModelTitle", { name: model.name })}
                           onClick={() => void handleDelete(model)}
                           className="cursor-pointer p-1.5 rounded-lg border theme-border theme-hover-bg-danger-soft theme-hover-border-danger theme-hover-text-danger"
                         >
@@ -247,7 +249,7 @@ export function LocalModelSettings() {
                         onClick={() => void handleDownload(model.id)}
                         className="cursor-pointer py-1 px-2.5 rounded-lg border theme-border theme-bg-subtle theme-hover-bg-warm text-[11px] font-medium flex items-center gap-1"
                       >
-                        <Download className="w-3 h-3" /> Download
+                        <Download className="w-3 h-3" /> {t("settings.localModel.download")}
                       </button>
                     )}
                   </div>
@@ -275,11 +277,11 @@ export function LocalModelSettings() {
       <div className="pt-3 border-t theme-border flex flex-col gap-2.5">
         <SettingRow
           settingKey="adaptiveLearning"
-          label="Adaptive Writing Profile"
+          label={t("settings.localModel.adaptiveProfile")}
           description={
             learnedRuleCount > 0 || profile.preferredEdits.length > 0
-              ? `Tracking ${learnedRuleCount} rules and ${profile.preferredEdits.length} preferred edits.`
-              : "Learns locally from accepted fixes and dismissals."
+              ? t("settings.localModel.adaptiveProfileTracking", { rules: learnedRuleCount, edits: profile.preferredEdits.length })
+              : t("settings.localModel.adaptiveProfileDesc")
           }
           modified={settings.adaptiveLearning !== DEFAULT_SETTINGS.adaptiveLearning}
           onReset={() => updateSettings({ adaptiveLearning: DEFAULT_SETTINGS.adaptiveLearning })}
@@ -291,17 +293,17 @@ export function LocalModelSettings() {
               className="cursor-pointer py-1.5 px-3 theme-bg-subtle border theme-border rounded-xl font-medium text-xs flex items-center gap-2 select-none theme-hover-bg-warm"
             >
               <span className={`w-2 h-2 rounded-full ${settings.adaptiveLearning ? "theme-bg-success" : "theme-bg-meta"}`} />
-              {settings.adaptiveLearning ? "On" : "Off"}
+              {settings.adaptiveLearning ? t("common.on") : t("common.off")}
             </button>
             <button
               type="button"
               onClick={() => {
                 resetProfile();
-                showToast("Writing profile reset.");
+                showToast(t("settings.localModel.profileResetToast"));
               }}
               className="cursor-pointer py-1.5 px-2.5 rounded-xl border theme-border text-[11px] font-medium opacity-75 hover:opacity-100 theme-hover-bg-subtle"
             >
-              Reset
+              {t("common.reset")}
             </button>
           </div>
         </SettingRow>
@@ -316,7 +318,7 @@ export function LocalModelSettings() {
                 {word}
                 <button
                   type="button"
-                  title={`Remove "${word}"`}
+                  title={t("settings.localModel.removeWordTitle", { word })}
                   onClick={() => forgetWord(word)}
                   className="opacity-50 hover:opacity-100 cursor-pointer"
                 >

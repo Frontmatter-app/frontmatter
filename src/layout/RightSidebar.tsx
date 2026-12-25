@@ -1,4 +1,5 @@
 import React, { useEffect, useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import { useWorkspace } from "../workspace/WorkspaceProvider";
 import { Stage } from "../types";
 import { cn } from "../lib/utils";
@@ -22,6 +23,7 @@ import { useGitStore } from "../git/gitStore";
 import { checkpointBeforeRestore, replaceTextMinimally } from "../yjs/restoreText";
 
 export function RightSidebar({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  const { t } = useTranslation();
   const { currentDocumentId, activeHeading, activeVersionId, setActiveVersionId, documents, workspacePath } = useWorkspace();
   const { user, isRepoContext, isAdmin, currentUserName, perms } = useSidebarContext();
   const { ydoc, stage, setStage, docText, focusMode, setFocusMode, lintIgnoreState, updateLintIgnoreState } = useYjsDocument(currentDocumentId);
@@ -51,12 +53,12 @@ export function RightSidebar({ className, style }: { className?: string; style?:
 
   const handleRestoreFromGit = useCallback(async (commitHash: string) => {
     if (!(await guardRepoAuth(isRepoContext, user, 'restore from git history'))) return;
-    if (!canWrite) { showAlertDialog('Permission Denied', 'You do not have permission to restore from git history.'); return; }
+    if (!canWrite) { showAlertDialog(t('common.permissionDenied'), t('history.dialogs.noRestorePermission')); return; }
     if (!ydoc || !currentDocumentId) return;
 
     const confirmed = await showConfirmDialog(
-      'Restore from Commit',
-      'Replace this document with the version from that commit? Your current version is saved as a checkpoint first, so you can come back to it.',
+      t('history.dialogs.restoreCommitTitle'),
+      t('history.dialogs.restoreCommitMessage'),
     );
     if (!confirmed) return;
 
@@ -71,8 +73,8 @@ export function RightSidebar({ className, style }: { className?: string; style?:
       const saved = await createCheckpoint(currentDocPath, `Before restoring ${commitHash.slice(0, 7)}`);
       if (!saved) {
         const proceed = await showConfirmDialog(
-          'Restore Without a Checkpoint?',
-          'The current version could not be saved as a git checkpoint first, so this restore cannot be undone. Restore anyway?',
+          t('history.dialogs.restoreWithoutCheckpointTitle'),
+          t('history.dialogs.restoreWithoutCheckpointMessage'),
         );
         if (!proceed) return;
       }
@@ -85,46 +87,46 @@ export function RightSidebar({ className, style }: { className?: string; style?:
     ydoc.transact(() => {
       replaceTextMinimally(ydoc.getText('markdown'), content);
     }, 'git-restore');
-  }, [ydoc, currentDocumentId, restoreFromCommit, isRepoContext, user, canWrite, currentUserName, isGitRepo, currentDocPath, fetchSnapshots]);
+  }, [ydoc, currentDocumentId, restoreFromCommit, isRepoContext, user, canWrite, currentUserName, isGitRepo, currentDocPath, fetchSnapshots, t]);
 
   const handleCommitFile = useCallback(async (pushAfter = false) => {
     if (!currentDocPath) return;
     if (!(await guardRepoAuth(isRepoContext, user, 'commit'))) return;
     if (!canWrite || !(isAdmin || !isRepoContext || perms.gitCommit)) {
-      showAlertDialog('Permission Denied', 'You do not have permission to commit.');
+      showAlertDialog(t('common.permissionDenied'), t('history.dialogs.noCommitPermission'));
       return;
     }
     const title = currentDoc?.title || 'document';
-    const dialogTitle = pushAfter ? 'Commit & Push Document' : 'Commit Document';
-    const message = await showPromptDialog(dialogTitle, 'Commit message:', `Update ${title}`);
+    const dialogTitle = pushAfter ? t('history.dialogs.commitAndPushTitle') : t('history.dialogs.commitDocumentTitle');
+    const message = await showPromptDialog(dialogTitle, t('history.dialogs.commitMessagePrompt'), `Update ${title}`);
     if (message === null || !message.trim()) return;
     await commitFile(currentDocPath, message, { push: pushAfter });
-  }, [currentDocPath, currentDoc, isRepoContext, user, canWrite, isAdmin, perms]);
+  }, [currentDocPath, currentDoc, isRepoContext, user, canWrite, isAdmin, perms, t]);
 
   const handleUndoCommit = useCallback(async () => {
     if (!(await guardRepoAuth(isRepoContext, user, 'undo commit'))) return;
     if (!canWrite || !(isAdmin || !isRepoContext || perms.gitCommit)) {
-      showAlertDialog('Permission Denied', 'You do not have permission to undo commits.');
+      showAlertDialog(t('common.permissionDenied'), t('history.dialogs.noUndoCommitPermission'));
       return;
     }
     const confirmed = await showConfirmDialog(
-      'Undo Last Commit',
-      'Move HEAD back one commit while keeping your changes staged?',
+      t('history.dialogs.undoCommitTitle'),
+      t('history.dialogs.undoCommitMessage'),
     );
     if (!confirmed) return;
     await gitUndoCommit();
-  }, [isRepoContext, user, canWrite, isAdmin, perms]);
+  }, [isRepoContext, user, canWrite, isAdmin, perms, t]);
 
   const guardedCreateSnapshot = useCallback(async (label?: string) => {
     if (!(await guardRepoAuth(isRepoContext, user, 'create snapshots'))) return;
-    if (!canWrite) { showAlertDialog('Permission Denied', 'You do not have permission to create snapshots.'); return; }
+    if (!canWrite) { showAlertDialog(t('common.permissionDenied'), t('history.dialogs.noCreateSnapshotPermission')); return; }
 
     let name = label;
     if (name === undefined) {
       // Matches the checkpoint prompt in the left sidebar. A dismissed prompt
       // returns null; an empty string is a deliberate "no name", and still
       // marks the version as one a person asked for.
-      const answer = await showPromptDialog('New Checkpoint', 'Name this checkpoint (optional):');
+      const answer = await showPromptDialog(t('history.dialogs.newCheckpointTitle'), t('history.dialogs.newCheckpointPrompt'));
       if (answer === null) return;
       name = answer.trim();
     }
@@ -133,22 +135,22 @@ export function RightSidebar({ className, style }: { className?: string; style?:
     } else {
       await createSnapshot(name);
     }
-  }, [createSnapshot, isRepoContext, user, canWrite, isGitRepo, currentDocPath]);
+  }, [createSnapshot, isRepoContext, user, canWrite, isGitRepo, currentDocPath, t]);
 
   const guardedRestoreSnap = useCallback(async (snapId: string) => {
-    if (!canWrite) { showAlertDialog('Permission Denied', 'You do not have permission to restore snapshots.'); return; }
+    if (!canWrite) { showAlertDialog(t('common.permissionDenied'), t('history.dialogs.noRestoreSnapshotPermission')); return; }
     await handleRestoreSnap(snapId);
-  }, [handleRestoreSnap, canWrite]);
+  }, [handleRestoreSnap, canWrite, t]);
 
   const guardedDeleteSnap = useCallback(async (snapId: string) => {
-    if (!canWrite) { showAlertDialog('Permission Denied', 'You do not have permission to delete snapshots.'); return; }
+    if (!canWrite) { showAlertDialog(t('common.permissionDenied'), t('history.dialogs.noDeleteSnapshotPermission')); return; }
     await handleDeleteSnap(snapId);
-  }, [handleDeleteSnap, canWrite]);
+  }, [handleDeleteSnap, canWrite, t]);
 
   const guardedClearHistory = useCallback(async () => {
-    if (!canWrite) { showAlertDialog('Permission Denied', 'You do not have permission to clear snapshot history.'); return; }
+    if (!canWrite) { showAlertDialog(t('common.permissionDenied'), t('history.dialogs.noClearHistoryPermission')); return; }
     await handleClearHistory();
-  }, [handleClearHistory, canWrite]);
+  }, [handleClearHistory, canWrite, t]);
 
   if (!currentDocumentId || !ydoc) {
     return <div className={cn("flex flex-col h-full", className)} style={style} />;
@@ -198,7 +200,7 @@ export function RightSidebar({ className, style }: { className?: string; style?:
             {suggestions.length > 0 && (
               <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-[10px] font-bold theme-text-meta tracking-wider text-right uppercase">Suggestions</h4>
+                  <h4 className="text-[10px] font-bold theme-text-meta tracking-wider text-right uppercase">{t('revise.suggestionsHeading')}</h4>
                   <span className="text-[10px] theme-text-meta font-semibold">
                     {suggestions.length}
                   </span>

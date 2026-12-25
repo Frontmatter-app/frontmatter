@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { loadLocalMetrics, loadLocalMetricsSync, UserMetricsData } from './metricsSync';
 import {
   useHeatmapGrid,
@@ -29,6 +30,7 @@ function formatDuration(seconds: number): string {
 export function RecentActivityDashboard({
   metricsOverride,
 }: RecentActivityDashboardProps) {
+  const { t } = useTranslation();
   const uid = 'local';
 
   const [metrics, setMetrics] = useState<UserMetricsData>(() =>
@@ -113,7 +115,7 @@ export function RecentActivityDashboard({
         <div className="flex items-center justify-between gap-3 mb-3">
           <div className="flex items-center gap-2.5">
             <h4 className="text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--ds-fg-meta)' }}>
-              Last {HEATMAP_WEEKS} weeks
+              {t('activityMonitor.lastWeeks', { count: HEATMAP_WEEKS })}
             </h4>
             {insights.streak > 0 && (
               <span
@@ -124,12 +126,12 @@ export function RecentActivityDashboard({
                 }}
               >
                 <Flame className="w-3 h-3" aria-hidden />
-                {insights.streak}d streak
+                {t('activityMonitor.streak', { count: insights.streak })}
               </span>
             )}
           </div>
           <span className="text-[11px] tabular-nums" style={{ color: 'var(--ds-fg-muted)' }}>
-            {insights.activeDays} active days · best {insights.bestStreak}d
+            {t('activityMonitor.activeDaysSummary', { days: insights.activeDays, streak: insights.bestStreak })}
           </span>
         </div>
 
@@ -159,9 +161,9 @@ export function RecentActivityDashboard({
                 color: 'var(--ds-fg-meta)',
               }}
             >
-              <span>Mon</span>
-              <span>Wed</span>
-              <span>Fri</span>
+              <span>{t('activityMonitor.days.mon')}</span>
+              <span>{t('activityMonitor.days.wed')}</span>
+              <span>{t('activityMonitor.days.fri')}</span>
             </div>
 
             <div className="flex" style={{ gap: geometry.gap }}>
@@ -205,13 +207,13 @@ export function RecentActivityDashboard({
         >
           <span className="tabular-nums">{gridCells[0]?.dateStr} — {todayStr}</span>
           <div className="flex items-center gap-1">
-            <span>Less</span>
+            <span>{t('activityMonitor.less')}</span>
             <div className="w-2.5 h-2.5 theme-bg-subtle border theme-border-soft" style={{ borderRadius: '2px' }} />
             <div className="w-2.5 h-2.5 theme-heat-1" style={{ borderRadius: '2px' }} />
             <div className="w-2.5 h-2.5 theme-heat-2" style={{ borderRadius: '2px' }} />
             <div className="w-2.5 h-2.5 theme-heat-3" style={{ borderRadius: '2px' }} />
             <div className="w-2.5 h-2.5 theme-heat-4" style={{ borderRadius: '2px' }} />
-            <span>More</span>
+            <span>{t('activityMonitor.more')}</span>
           </div>
         </div>
 
@@ -228,7 +230,7 @@ export function RecentActivityDashboard({
               boxShadow: 'var(--ds-shadow-raised)',
             }}
           >
-            <span>{hoveredCell.count === 0 ? 'No activity' : `${hoveredCell.count} edit bursts`}</span>
+            <span>{hoveredCell.count === 0 ? t('activityMonitor.noActivity') : t('activityMonitor.editBursts', { count: hoveredCell.count })}</span>
             <span className="opacity-70 text-[10px] tabular-nums">{hoveredCell.date}</span>
           </div>
         )}
@@ -243,11 +245,11 @@ export function RecentActivityDashboard({
       >
         <div className="flex items-baseline justify-between mb-3">
           <h4 className="text-xs font-medium uppercase tracking-wider m-0" style={{ color: 'var(--ds-fg-meta)' }}>
-            Time of day · 7 days
+            {t('activityMonitor.timeOfDay')}
           </h4>
           {peakHour && (
             <span className="text-[11px]" style={{ color: 'var(--ds-fg-muted)' }}>
-              Peak {peakHour}
+              {t('activityMonitor.peakHour', { hour: peakHour })}
             </span>
           )}
         </div>

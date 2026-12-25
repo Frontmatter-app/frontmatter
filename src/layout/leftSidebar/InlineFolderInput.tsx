@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FileText, Folder } from 'lucide-react';
 import { getFileIcon } from './fileIcons';
 
@@ -23,6 +24,7 @@ export function InlineNodeInput({
   onCommit,
   onCancel,
 }: InlineNodeInputProps) {
+  const { t } = useTranslation();
   const [value, setValue] = useState(initialValue);
   const inputRef = useRef<HTMLInputElement>(null);
   const committedRef = useRef(false);
@@ -83,7 +85,7 @@ export function InlineNodeInput({
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={handleKeyDown}
         onBlur={handleCommit}
-        placeholder={placeholder ?? (kind === 'folder' ? 'Folder name' : 'File name')}
+        placeholder={placeholder ?? (kind === 'folder' ? t('explorer.folderNamePlaceholder') : t('explorer.fileNamePlaceholder'))}
         className="flex-1 min-w-0 bg-transparent text-xs theme-text outline-none border-none p-0 m-0 font-medium theme-placeholder"
       />
     </div>

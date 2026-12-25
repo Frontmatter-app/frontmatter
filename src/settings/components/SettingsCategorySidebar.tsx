@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import type { SettingsGroupSpec } from '../settingsNav';
 import './settingsSidebar.css';
 
@@ -22,18 +23,19 @@ export function SettingsCategorySidebar({
   onSelectCategory,
   searchQuery,
 }: SettingsCategorySidebarProps) {
+  const { t } = useTranslation();
   if (groups.length === 0) {
     return (
-      <nav className="settings-nav" aria-label="Settings categories">
+      <nav className="settings-nav" aria-label={t('settings.categoriesAriaLabel')}>
         <p className="settings-nav__empty">
-          Nothing matches “{searchQuery.trim()}”.
+          {t('common.noMatches', { query: searchQuery.trim() })}
         </p>
       </nav>
     );
   }
 
   return (
-    <nav className="settings-nav" aria-label="Settings categories">
+    <nav className="settings-nav" aria-label={t('settings.categoriesAriaLabel')}>
       {groups.map((group) => (
         <div key={group.id} className="settings-nav__group">
           <h3 className="settings-nav__heading">{group.label}</h3>

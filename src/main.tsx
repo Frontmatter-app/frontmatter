@@ -4,6 +4,7 @@
 // misses them. See lib/runStorageMigration.ts.
 import './lib/runStorageMigration';
 import './lib/tauriFallback';
+import './i18n';
 
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';

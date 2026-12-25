@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronRight, Folder, FolderOpen } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import type { ExplorerNode as Node, ExplorerSourceId } from './explorerModel';
@@ -78,6 +79,7 @@ export function ExplorerNode({
   onCancelRename,
   forceExpand = false,
 }: ExplorerNodeProps) {
+  const { t } = useTranslation();
   const isStoredExpanded = useExplorerExpansion(state => state.expanded.has(node.key));
   const toggle = useExplorerExpansion(state => state.toggle);
   const [isDropTarget, setIsDropTarget] = React.useState(false);
@@ -306,7 +308,7 @@ export function ExplorerNode({
               style={{ paddingLeft: `${(level + 1) * 10 + 6}px` }}
               className="text-xs italic theme-text-meta py-1 px-2"
             >
-              Empty folder
+              {t('explorer.emptyFolder')}
             </div>
           )}
         </div>

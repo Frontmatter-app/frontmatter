@@ -1,7 +1,9 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { RotateCcw } from 'lucide-react';
 import { DsButton, DsInput, DsSelect } from '../../../design/components';
 import { useSettingsStore, DEFAULT_SETTINGS, Settings, GitHubThemeId } from '../../settingsStore';
+import { SUPPORTED_LANGUAGES, type LanguageCode } from '../../../i18n';
 import { SettingRow } from '../SettingRow';
 
 interface Props {
@@ -9,16 +11,17 @@ interface Props {
 }
 
 const COLOR_FIELDS = [
-  { key: 'textColor' as const, label: 'Text', desc: 'color text foreground', hasPicker: true },
-  { key: 'backgroundColor' as const, label: 'Canvas Background', desc: 'color background canvas', hasPicker: true },
-  { key: 'secondaryBgColor' as const, label: 'Sidebar Background', desc: 'color secondary sidebar', hasPicker: true },
-  { key: 'noteBgColor' as const, label: 'Note Background', desc: 'color note card', hasPicker: true },
-  { key: 'caretColor' as const, label: 'Caret', desc: 'color cursor caret', hasPicker: true },
-  { key: 'selectionBgColor' as const, label: 'Selection', desc: 'color selection highlight', hasPicker: false },
-  { key: 'linkColor' as const, label: 'Link', desc: 'color link accent', hasPicker: true },
+  { key: 'textColor' as const, desc: 'color text foreground', hasPicker: true },
+  { key: 'backgroundColor' as const, desc: 'color background canvas', hasPicker: true },
+  { key: 'secondaryBgColor' as const, desc: 'color secondary sidebar', hasPicker: true },
+  { key: 'noteBgColor' as const, desc: 'color note card', hasPicker: true },
+  { key: 'caretColor' as const, desc: 'color cursor caret', hasPicker: true },
+  { key: 'selectionBgColor' as const, desc: 'color selection highlight', hasPicker: false },
+  { key: 'linkColor' as const, desc: 'color link accent', hasPicker: true },
 ] as const;
 
 export function AppearanceSettings({ matches }: Props) {
+  const { t } = useTranslation();
   const { settings, updateSettings } = useSettingsStore();
   const isModified = (key: keyof Settings) =>
     JSON.stringify(settings[key]) !== JSON.stringify(DEFAULT_SETTINGS[key]);
@@ -41,45 +44,74 @@ export function AppearanceSettings({ matches }: Props) {
     updateColor(colorKey, DEFAULT_SETTINGS.customColors[colorKey]);
   };
 
-  const visibleColors = COLOR_FIELDS.filter(({ key, label, desc }) =>
-    matches(label, desc, key),
+  const visibleColors = COLOR_FIELDS.filter(({ key, desc }) =>
+    matches(t(`settings.appearance.colors.${key}`), desc, key),
   );
+
+  const languageLabel = t('settings.appearance.language');
+  const languageDesc = t('settings.appearance.languageDesc');
+  const colorThemeLabel = t('settings.appearance.colorTheme');
+  const colorThemeDesc = t('settings.appearance.colorThemeDesc');
+  const iconStyleLabel = t('settings.appearance.iconStyle');
+  const iconStyleDesc = t('settings.appearance.iconStyleDesc');
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col">
-        {matches('Color Theme', 'Choose color theme for the editor and application', 'themeType') && (
+        {matches(languageLabel, languageDesc, 'language') && (
           <SettingRow
-            settingKey="themeType"
-            label="Color Theme"
-            description="Choose color theme for the editor and application"
-            modified={isModified('themeType')}
-            onReset={() => resetSetting('themeType')}
+            settingKey="language"
+            label={languageLabel}
+            description={languageDesc}
+            modified={isModified('language')}
+            onReset={() => resetSetting('language')}
           >
             <DsSelect
-              aria-label="Color Theme"
-              value={settings.themeType}
-              onChange={(e) => updateSettings({ themeType: e.target.value as GitHubThemeId })}
+              aria-label={languageLabel}
+              value={settings.language}
+              onChange={(e) => updateSettings({ language: e.target.value as LanguageCode })}
             >
-              <option value="github_light_default">GitHub Light Default</option>
-              <option value="github_light_high_contrast">GitHub Light High Contrast</option>
-              <option value="github_light_colorblind">GitHub Light Colorblind</option>
-              <option value="github_light_legacy">GitHub Light (legacy)</option>
-              <option value="github_dark_default">GitHub Dark Default</option>
-              <option value="github_dark_high_contrast">GitHub Dark High Contrast</option>
-              <option value="github_dark_colorblind">GitHub Dark Colorblind</option>
-              <option value="github_dark_dimmed">GitHub Dark Dimmed</option>
-              <option value="github_dark_legacy">GitHub Dark (legacy)</option>
-              <option value="custom">Custom</option>
+              {SUPPORTED_LANGUAGES.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.nativeName} ({lang.name})
+                </option>
+              ))}
             </DsSelect>
           </SettingRow>
         )}
 
-        {matches('Icon Style', 'Stroke weight of Lucide icons', 'iconStyle') && (
+        {matches(colorThemeLabel, colorThemeDesc, 'themeType') && (
+          <SettingRow
+            settingKey="themeType"
+            label={colorThemeLabel}
+            description={colorThemeDesc}
+            modified={isModified('themeType')}
+            onReset={() => resetSetting('themeType')}
+          >
+            <DsSelect
+              aria-label={colorThemeLabel}
+              value={settings.themeType}
+              onChange={(e) => updateSettings({ themeType: e.target.value as GitHubThemeId })}
+            >
+              <option value="github_light_default">{t('settings.appearance.themes.github_light_default')}</option>
+              <option value="github_light_high_contrast">{t('settings.appearance.themes.github_light_high_contrast')}</option>
+              <option value="github_light_colorblind">{t('settings.appearance.themes.github_light_colorblind')}</option>
+              <option value="github_light_legacy">{t('settings.appearance.themes.github_light_legacy')}</option>
+              <option value="github_dark_default">{t('settings.appearance.themes.github_dark_default')}</option>
+              <option value="github_dark_high_contrast">{t('settings.appearance.themes.github_dark_high_contrast')}</option>
+              <option value="github_dark_colorblind">{t('settings.appearance.themes.github_dark_colorblind')}</option>
+              <option value="github_dark_dimmed">{t('settings.appearance.themes.github_dark_dimmed')}</option>
+              <option value="github_dark_legacy">{t('settings.appearance.themes.github_dark_legacy')}</option>
+              <option value="custom">{t('settings.appearance.themes.custom')}</option>
+            </DsSelect>
+          </SettingRow>
+        )}
+
+        {matches(iconStyleLabel, iconStyleDesc, 'iconStyle') && (
           <SettingRow
             settingKey="iconStyle"
-            label="Icon Style"
-            description="Stroke weight of Lucide icons"
+            label={iconStyleLabel}
+            description={iconStyleDesc}
             modified={isModified('iconStyle')}
             onReset={() => resetSetting('iconStyle')}
           >
@@ -98,14 +130,14 @@ export function AppearanceSettings({ matches }: Props) {
                     type="button"
                     onClick={() => updateSettings({ iconStyle: style })}
                     aria-pressed={active}
-                    className="py-1 px-2.5 rounded-md text-xs font-medium capitalize transition-colors cursor-pointer"
+                    className="py-1 px-2.5 rounded-md text-xs font-medium transition-colors cursor-pointer"
                     style={{
                       backgroundColor: active ? 'var(--ds-surface)' : 'transparent',
                       color: active ? 'var(--ds-fg)' : 'var(--ds-fg-muted)',
                       boxShadow: active ? 'var(--ds-ring)' : 'none',
                     }}
                   >
-                    {style}
+                    {t(`settings.appearance.iconStyles.${style}`)}
                   </button>
                 );
               })}
@@ -121,7 +153,7 @@ export function AppearanceSettings({ matches }: Props) {
               className="text-[11px] font-medium uppercase tracking-wider m-0"
               style={{ color: 'var(--ds-fg-meta)' }}
             >
-              Custom colors
+              {t('settings.appearance.customColors')}
             </h3>
             {anyColorModified && (
               <DsButton
@@ -135,43 +167,46 @@ export function AppearanceSettings({ matches }: Props) {
                 }
               >
                 <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                Reset colors
+                {t('settings.appearance.resetColors')}
               </DsButton>
             )}
           </div>
 
           <div className="flex flex-col">
-            {visibleColors.map(({ key, label, desc, hasPicker }) => (
-              <SettingRow
-                key={key}
-                settingKey={`customColors.${key}`}
-                label={label}
-                description={desc}
-                modified={isColorModified(key)}
-                onReset={() => resetColor(key)}
-              >
-                <div className="flex items-center gap-2">
-                  {hasPicker && (
-                    <input
-                      type="color"
-                      aria-label={label}
+            {visibleColors.map(({ key, desc, hasPicker }) => {
+              const label = t(`settings.appearance.colors.${key}`);
+              return (
+                <SettingRow
+                  key={key}
+                  settingKey={`customColors.${key}`}
+                  label={label}
+                  description={desc}
+                  modified={isColorModified(key)}
+                  onReset={() => resetColor(key)}
+                >
+                  <div className="flex items-center gap-2">
+                    {hasPicker && (
+                      <input
+                        type="color"
+                        aria-label={label}
+                        value={settings.customColors[key]}
+                        onChange={(e) => updateColor(key, e.target.value)}
+                        className="w-7 h-7 rounded border outline-none cursor-pointer"
+                        style={{ borderColor: 'var(--ds-border)' }}
+                      />
+                    )}
+                    <DsInput
+                      type="text"
+                      aria-label={t('settings.appearance.colorHexAria', { label })}
                       value={settings.customColors[key]}
                       onChange={(e) => updateColor(key, e.target.value)}
-                      className="w-7 h-7 rounded border outline-none cursor-pointer"
-                      style={{ borderColor: 'var(--ds-border)' }}
+                      className="font-mono text-center"
+                      style={{ width: '92px', padding: '5px 8px', fontSize: 'var(--ds-text-xs)' }}
                     />
-                  )}
-                  <DsInput
-                    type="text"
-                    aria-label={`${label} hex`}
-                    value={settings.customColors[key]}
-                    onChange={(e) => updateColor(key, e.target.value)}
-                    className="font-mono text-center"
-                    style={{ width: '92px', padding: '5px 8px', fontSize: 'var(--ds-text-xs)' }}
-                  />
-                </div>
-              </SettingRow>
-            ))}
+                  </div>
+                </SettingRow>
+              );
+            })}
           </div>
         </section>
       )}

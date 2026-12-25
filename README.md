@@ -36,6 +36,10 @@ Free and open source under the [AGPL-3.0](LICENSE).
 
 ![Annotating an image inside Frontmatter](docs/assets/banana.png)
 
+**Multi-language** — use Frontmatter in English, Spanish, French, German, Japanese, or Chinese (Simplified), switchable anytime from Settings → Appearance.
+
+![Frontmatter in multiple languages](docs/assets/languages.png)
+
 **Git** — open a folder, init a repo, commit, branch, and push to GitHub. Connect a GitHub account to clone repos and commit the open document through the API, with conflict reconciliation.
 
 **Local-first** — a SQLite index per workspace, a file watcher that picks up external edits, full-text search, and version snapshots.

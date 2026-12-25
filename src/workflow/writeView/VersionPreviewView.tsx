@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import * as Y from 'yjs';
 import { invoke } from '../../filesystem/tauriCommands';
 import { ArrowLeft, RotateCcw, Plus, Minus, FileText } from 'lucide-react';
@@ -161,6 +162,7 @@ function diffDecorationExtension(diffLines: DiffLine[]) {
 }
 
 export function VersionPreviewView({ ydoc, versionId, documentId, onExit, workspacePath, filePath }: VersionPreviewViewProps) {
+  const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<EditorView | null>(null);
   const [pastText, setPastText] = useState<string>('');
@@ -202,7 +204,7 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
               if (active) {
                 setIsGitVersion(false);
                 const idx = snapshots.indexOf(snapMeta);
-                setVersionLabel(snapMeta.label || `Version ${snapshots.length - idx}`);
+                setVersionLabel(snapMeta.label || t('history.versionNumber', { number: snapshots.length - idx }));
                 setVersionTime(new Date(snapMeta.created_at).toLocaleString());
                 setVersionWordCount(snapMeta.word_count ?? null);
               }
@@ -216,14 +218,14 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
           if (active) {
             setIsGitVersion(true);
             if (versionId === 'HEAD') {
-              setVersionLabel('Uncommitted changes');
-              setVersionTime('vs latest commit (HEAD)');
+              setVersionLabel(t('history.uncommittedChanges'));
+              setVersionTime(t('versionPreview.vsLatestCommit'));
             } else if (checkpoint) {
-              setVersionLabel(checkpoint.message || `Checkpoint: ${versionId.substring(0, 7)}`);
-              setVersionTime('Git Checkpoint');
+              setVersionLabel(checkpoint.message || t('versionPreview.checkpointPrefix', { hash: versionId.substring(0, 7) }));
+              setVersionTime(t('versionPreview.gitCheckpoint'));
             } else {
-              setVersionLabel(`Commit: ${versionId.substring(0, 7)}`);
-              setVersionTime('Git Commit');
+              setVersionLabel(t('versionPreview.commitPrefix', { hash: versionId.substring(0, 7) }));
+              setVersionTime(t('versionPreview.gitCommit'));
             }
             setVersionWordCount(gitText.trim() ? gitText.trim().split(/\s+/).length : 0);
           }
@@ -398,7 +400,7 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
             borderTopColor: 'var(--editor-caret-color)',
           }}
         />
-        <span>Loading past snapshot diff…</span>
+        <span>{t('versionPreview.loadingDiff')}</span>
       </div>
     );
   }
@@ -409,14 +411,14 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
     : null;
 
   const handleFullRestore = async () => {
-    const confirmed = await showConfirmDialog('Restore Version', 'Replace current document with this full version? Your current version is saved as a checkpoint first.');
+    const confirmed = await showConfirmDialog(t('versionPreview.restoreConfirmTitle'), t('versionPreview.restoreConfirmMessage'));
     if (!confirmed) return;
     if (isGitVersion && filePath) {
       const saved = await createCheckpoint(filePath, `Before restoring ${versionId.slice(0, 7)}`);
       if (!saved) {
         const proceed = await showConfirmDialog(
-          'Restore Without a Checkpoint?',
-          'The current version could not be saved as a git checkpoint first, so this restore cannot be undone. Restore anyway?',
+          t('history.dialogs.restoreWithoutCheckpointTitle'),
+          t('history.dialogs.restoreWithoutCheckpointMessage'),
         );
         if (!proceed) return;
       }
@@ -445,10 +447,10 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
             onClick={onExit}
             className="flex items-center gap-1 cursor-pointer hover:opacity-70 transition-opacity"
             style={{ color: 'var(--editor-text-color)' }}
-            title="Exit diff view"
+            title={t('versionPreview.exitDiffView')}
           >
             <ArrowLeft className="w-4 h-4" />
-            <span className="text-xs font-medium">Back</span>
+            <span className="text-xs font-medium">{t('common.back')}</span>
           </button>
           <div className="flex items-center gap-1.5 text-xs opacity-70">
             <FileText className="w-3.5 h-3.5" />
@@ -458,7 +460,7 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
         <div className="flex items-center gap-3 text-xs">
           {versionWordCount != null && (
             <span className="opacity-60 flex items-center gap-1">
-              {versionWordCount.toLocaleString()} words
+              {t('versionPreview.wordsCount', { count: versionWordCount })}
               {wordCountDelta !== null && wordCountDelta !== 0 && (
                 <span style={{
                   color: wordCountDelta > 0
@@ -485,10 +487,10 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
               backgroundColor: 'var(--ds-primary)',
               color: 'var(--ds-primary-contrast)',
             }}
-            title="Replace current document with this version"
+            title={t('versionPreview.restoreVersionTooltip')}
           >
             <RotateCcw className="w-3 h-3" />
-            Restore Version
+            {t('versionPreview.restoreVersion')}
           </button>
         </div>
       </div>
@@ -511,16 +513,16 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
                   ? [
                       {
                         id: 'cm_diff_revert_line',
-                        label: dl.type === 'delete' ? 'Restore Deleted Line' : 'Revert Added Line',
+                        label: dl.type === 'delete' ? t('versionPreview.restoreDeletedLine') : t('versionPreview.revertAddedLine'),
                         onSelect: () => handleRevertLine(dlIdx),
                       },
                       {
                         id: 'cm_diff_copy_line',
-                        label: 'Copy Line',
+                        label: t('versionPreview.copyLine'),
                         onSelect: () => {
                           void navigator.clipboard
                             .writeText(dl.text)
-                            .catch(() => showToast('Could not copy line.'));
+                            .catch(() => showToast(t('versionPreview.couldNotCopyLine')));
                         },
                       },
                     ]
@@ -529,12 +531,12 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
                 ...diffItems,
                 {
                   id: 'cm_diff_restore_full',
-                  label: 'Restore This Full Version…',
+                  label: t('versionPreview.restoreFullVersion'),
                   onSelect: () => void handleFullRestore(),
                 },
                 {
                   id: 'cm_diff_exit',
-                  label: 'Exit Version Preview',
+                  label: t('versionPreview.exitVersionPreview'),
                   onSelect: () => onExit(),
                 },
               ];
@@ -554,7 +556,7 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
         <div className="text-[10px] text-right mt-2 opacity-50"
           style={{ color: 'var(--editor-deleted-text-color)' }}
         >
-          Click any + or - line to show options (revert / copy)
+          {t('versionPreview.clickHint')}
         </div>
 
         {/* Inline restored flash */}
@@ -567,7 +569,7 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
             }}
           >
             <RotateCcw className="w-3 h-3" />
-            Reverted line change
+            {t('versionPreview.revertedLineChange')}
           </div>
         )}
       </div>
@@ -597,7 +599,7 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
                 color: 'var(--ds-primary-contrast)',
               }}
             >
-              Revert
+              {t('versionPreview.revert')}
             </button>
             <button
               onClick={async () => {
@@ -612,7 +614,7 @@ export function VersionPreviewView({ ydoc, versionId, documentId, onExit, worksp
                 border: '1px solid var(--ds-border)',
               }}
             >
-              Copy
+              {t('common.copy')}
             </button>
             <button
               onClick={() => setActiveWidget(null)}
