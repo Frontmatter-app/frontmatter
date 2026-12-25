@@ -1,10 +1,9 @@
 # Changelog
 
-## Unreleased
+## v1.3.0
 
-- Replaced the built-in Git, GitHub OAuth/API, and repository-permissions stack with an integrated workspace terminal powered by `portable-pty` and `@xterm/xterm`.
 - Added a resizable, theme-aware terminal drawer rooted at the open workspace folder, toggled via ``Cmd/Ctrl+` ``, **View → Show Terminal**, or the title bar terminal button.
-- Simplified document history to use local SQLite snapshots and kept automatic `.app/` `.gitignore` protection when a workspace lives inside a git repository.
+
 
 ## v1.2.0
 
